@@ -6,6 +6,26 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.2.7",
+		date = "29 November 2026",
+		sections = {
+			{ "New", {
+				{ "A proper setup.", "The first time you install OneCast, a short setup walks you through it: what OneCast does, your cast key, a controller's buttons, the fishing settings most people change, and a theme. Run it again any time from Options > General, or with /onecast setup." },
+				{ "Forever Profiteer prices.", "If you use Forever Profiteer, your stats can now show what your catch is worth at auction using its prices. Choose it in Options > Fishing > Auction prices from, or leave that on Automatic." },
+				{ "New catch card.", "Catch something none of your characters has caught before and a card drops in at the top of the screen: what it is, how rare it is, and how far your collection has come. Click it to open its page, or Shift-click it to link the catch in chat. Under Options > Alerts > Show new catches as, choose the card, the raid warning or nothing." },
+				{ "Alerts as cards.", "Rare and wanted catch alerts now show as a card, with the catch's icon, where you've placed your cards. Prefer the raid warning's big text? Choose Raid warning under Options > Alerts > Show catch alerts as." },
+				{ "A better skill-up.", "Skill-ups now show as a card: your new rank on a bar, about how many catches the next point takes, and when a rank is full, that it's time to learn the next one. Click it for your ranks. Prefer the old rising \"+1 Fishing\"? Choose Classic under Options > Alerts > Skill-up pop-up style." },
+				{ "Place your alerts.", "Options > Alerts > Move dims the screen under a grid and lets you drag the cards and the skill-up pop-up where you want them. They snap to the grid and the middle of the screen; hold Shift to place them freely." },
+				{ "Reset a page.", "A Reset page button at the foot of the options puts every setting on the page you're looking at back to its default, after asking. Your cast key and the key while your pole is on stay as they are." },
+			} },
+			{ "Changed", {
+				{ "Tidier options.", "Alerts are now in sections (rare and wanted catches, new for your collection, skill-ups, sound and placement), with buttons to preview each. The stats window's settings are split into opening, closing and the window, and selling has a section of its own." },
+				{ "Which addon priced it.", "With more than one price addon installed, a fish's price each now says which one the auction price came from, instead of just AH." },
+				{ "Pole key and cast key.", "Choosing your cast key as the key while your pole is on now tells you it's not needed, and making your pole key the cast key clears it, since the cast key does it all the time." },
+			} },
+		},
+	},
+	{
 		version = "1.2.6",
 		date = "27 November 2026",
 		sections = {

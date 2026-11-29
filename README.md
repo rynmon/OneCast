@@ -5,7 +5,7 @@
 Every cast, reel and lure is still your own press. OneCast never fishes for you.
 
 ## Getting started
-1. Log in. A small welcome window asks for your cast key: click the button and press the key you want. (Change it any time at the top of **Options → Fishing**, or with `/onecast setup`.)
+1. Log in. The first time, a short setup walks you through OneCast: your cast key (click the button and press the key you want), a controller's buttons, the main fishing settings and a theme. Run it again from **Options → General** or with `/onecast setup`; the cast key is also at the top of **Options → Fishing**.
 2. Stand by the water and press it to cast. With no pole on, the first press puts one on for you and the next one casts.
 3. Press it again when the bobber splashes to reel in.
 
@@ -18,7 +18,7 @@ Every cast, reel and lure is still your own press. OneCast never fishes for you.
 ### 🎣 One-button fishing
 - One key casts, then the same key reels in your bobber using the game's soft-interact.
 - With no pole on, the key equips the best one in your bags.
-- **Key while your pole is on (optional):** a second key, such as Space, that casts and reels only while your pole is on and does its usual job (jumping) the rest of the time and in a fight. The game's own key bindings aren't changed. Set it under the cast key in **Options → Fishing**.
+- **Key while your pole is on (optional):** a second key, such as Space, that casts and reels only while your pole is on and does its usual job (jumping) the rest of the time and in a fight. The game's own key bindings aren't changed. Set it under the cast key in **Options → Fishing**. It can't be the cast key itself, which already fishes all the time.
 - Your weapons are remembered and put back after a break (you choose how long), when combat starts, or with **Done fishing**.
 - Your keys go straight back to normal when the line comes in or combat starts.
 - **Auto loot while fishing:** auto loot comes on with your pole and goes back to how you had it after.
@@ -42,7 +42,7 @@ A stats window that opens as you cast, with three tabs:
 
 And around it:
 - **What was inside:** open a trunk, crate or clam you fished up and its contents are counted, valued and drawn under it as a tree.
-- **Skill-ups:** +1 Fishing pops up on screen as your skill rises.
+- **Skill-ups:** a card pops up as your skill rises, with your rank on a bar, about how many catches the next point takes, and a nudge when it's time to learn the next rank. Click it for your ranks. The classic rising "+1 Fishing" is still a choice (**Options → Alerts → Skill-up pop-up style**).
 - **Your wanted list:** right-click a catch to add it, for an alert when you catch it. Or want a number of them, like 20 Stonescale Eels, with progress on its row.
 - The session carries on through breaks, `/reload` and weapon swaps until you press **Reset**, or starts a new one by itself if you'd rather: after a break of the length you choose, each time you log in, each new day, or when you press Done fishing. The one before goes into your session history.
 - Click any catch to open it in the collection. **Right-click** for your wanted list, where it bites best, its **Wowhead** page or a chat link.
@@ -80,6 +80,7 @@ And around it:
 
 - **Every fish in WoW Forever** and the **treasure** you can fish up: 114 catches across fish, special catches, trophy fish, bloated fish and treasure like **The 1 Ring** and the **Rumsey Rums**. Shared across all your characters, including what you caught before installing.
 - **How rare is it?** Every catch has a rarity, from Common to Very rare, with its odds (The 1 Ring is about 1 in 2,000 catches), zone by zone.
+- **New catch card:** catch something none of your characters has caught before and a card drops in at the top of the screen, with how rare it is and your collection's progress. Click it to open its page, or Shift-click to link it in chat. Rare and wanted catch alerts use the same card (or the raid warning, if you prefer), and **Options → Alerts → Move** places the cards and the skill-up pop-up on a snapping grid.
 - **Who caught it:** a catch's tooltip says how rare it is and which of your characters caught it, in your bags, chat links or the auction house.
 - **Its own page:** your catches on every character, when and where you first caught it, every zone it's caught in on a **map**, and the **recipes** it's used in, with who sells each recipe and a waypoint to the nearest seller.
 - **Search everything:** catches, zones, pools, recipes, gear, ranks and settings, from the collection's search box or `/onecast search`.
@@ -100,7 +101,7 @@ And around it:
 - Vendor value of everything caught, and per hour of fishing, counting what was inside the trunks and crates you opened.
 - **Cook or sell?** Hover a catch to see what it's worth cooked against raw, with the other ingredients' cost taken off. A fish's page names its best use, and the session's worth says how much more your catch makes cooked with the recipes you know.
 - **Sell your fishing junk** at a vendor in one click, or automatically: only the grey items you fished up.
-- Auction value with **Auctionator**, **TradeSkillMaster** or **Naowh Forever**, and with more than one installed, choose whose prices to use. Open the auction house and scan your whole catch with Auctionator in one click.
+- Auction value with **Auctionator**, **TradeSkillMaster**, **Naowh Forever** or **Forever Profiteer**, and with more than one installed, choose whose prices to use (a fish's price says which one it came from). Open the auction house and scan your whole catch with Auctionator in one click.
 
 ### ✨ Rare catch alerts
 - A raid-warning flash and sound for anything green or better (you choose the quality).
@@ -199,7 +200,7 @@ And around it:
 | Command | What it does |
 |---|---|
 | `/onecast` | Open options |
-| `/onecast setup` | Choose your cast key |
+| `/onecast setup` | The setup: cast key, controller, fishing settings and theme |
 | `/onecast stats` | Show or hide the stats window (`/onecast session`, `spots` or `alltime` for a tab) |
 | `/onecast search <words>` | Search catches, zones, recipes, gear, ranks and settings |
 | `/onecast book` | Fishing collection (`/onecast camp` for the Camp page) |
@@ -227,7 +228,7 @@ And around it:
 - Lures work with a pole in your main hand, and take 5 seconds to apply. WoW only lets addons use items on your own press, so a lure can't go on by itself.
 - **OneCast is in German, French, Spanish, Brazilian Portuguese, Russian, Simplified Chinese and Korean**, following your game's language, or the one you pick under **Language** in the options. The translations are machine-made, so a phrase may read oddly: corrections are welcome in a CurseForge comment or a GitHub issue. Taiwanese Chinese and Italian clients see English.
 - Pools move, so a mark shows where one has been, not where one is now.
-- Auction values need Auctionator, TradeSkillMaster or Naowh Forever installed.
+- Auction values need Auctionator, TradeSkillMaster, Naowh Forever or Forever Profiteer installed.
 
 ## Feedback
 ![The Feedback page: pick Bug, Idea or Data report, write it on the left, copy the message with your setup on the right, and paste it on CurseForge or GitHub](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/feedback.png?v=1.0.8)

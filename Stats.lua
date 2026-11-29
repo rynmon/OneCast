@@ -19,8 +19,9 @@ local Stats = {}
 ns.Stats = Stats
 
 local ACTIVE_GAP = 2 * 60         -- gaps between casts longer than this aren't fishing time
-local LOG_SIZE = 100
-local SCALE_MIN, SCALE_MAX, SCALE_STEP = 50, 200, 5 -- percent
+-- How many are kept: catches in the log, finished sessions, and fishing messages noted.
+local KEEP = { log = 100, history = 40, noted = 8 }
+local SCALE = { min = 50, max = 200, step = 5 } -- the window's scale, in percent
 
 -- Layout, in pixels from the top of the inset panel: the skill bar, the zone strip, the section
 -- header, three headline tiles, a few detail rows, then the list, which takes the rest.
@@ -291,6 +292,19 @@ local function SetWantedCount(itemID, target, name)
 	RefreshIfShown()
 end
 
+-- A rare or wanted catch said on screen: the raid warning's `text` (and `sound`), or with
+-- "Show catch alerts as" on Card, the card with `header` over the catch's name.
+function Stats.CatchAlert(l, text, header, sound)
+	if ns.db and ns.db.alertStyle == "card" and ns.Mini and ns.Mini.AlertCard then
+		ns.Mini.AlertCard(l, header)
+		return
+	end
+	ns.RaidWarning(text)
+	if sound and not (ns.db and ns.db.alertSound == false) then -- Play sounds with alerts
+		PlaySound(sound)
+	end
+end
+
 local function CountWanted(loot)
 	for _, l in ipairs(loot) do
 		local w = Wanted(l.id)
@@ -301,12 +315,11 @@ local function CountWanted(loot)
 			if ns.db and ns.db.goalAlerts == false then
 				-- Counted, but quietly.
 			elseif not w.target then
-				ns.RaidWarning(L["Caught "] .. name .. "!")
-				PlaySound(SOUNDKIT.RAID_WARNING)
+				Stats.CatchAlert(l, L["Caught "] .. name .. "!", L["Wanted catch!"], SOUNDKIT.RAID_WARNING)
 				ns.Print(L["wanted catch: "] .. (l.link or name))
 			elseif before < w.target and w.got >= w.target then
-				ns.RaidWarning(string.format(L["Got your %d %s!"], w.target, name))
-				PlaySound(SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.RAID_WARNING)
+				Stats.CatchAlert(l, string.format(L["Got your %d %s!"], w.target, name),
+					string.format(L["All %d you wanted!"], w.target), SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.RAID_WARNING)
 				ns.Print(string.format(L["you've caught the %d %s you wanted. Right-click it to want more, or take it off the list."],
 					w.target, name))
 			elseif before < w.target / 2 and w.got >= w.target / 2 and w.target >= 6 then
@@ -623,6 +636,14 @@ local function NaowhPrices()
 	return type(naowh) == "table" and type(naowh.AuctionPrice) == "function" and naowh or nil
 end
 
+-- Forever Profiteer's prices: what one sells for now (its hourly prices from the Forever Profiteer
+-- desktop app, and its own scans), read from its namespace (ForeverProfiteer.Prices.Sell).
+function Stats.ProfiteerPrices()
+	local fp = _G.ForeverProfiteer
+	local prices = type(fp) == "table" and fp.Prices
+	return type(prices) == "table" and type(prices.Sell) == "function" and prices or nil
+end
+
 -- Auctionator itself, not Naowh Forever's stand-in for it ("Prices for Other Addons"), which
 -- answers Auctionator's API when Auctionator isn't installed: those prices are Naowh's.
 function Stats.RealAuctionator()
@@ -658,7 +679,17 @@ local SOURCES = {
 				return ok and type(price) == "number" and price > 0 and price or nil
 			end
 		end },
+	{ key = "profiteer", name = "Forever Profiteer",
+		installed = function() return Stats.ProfiteerPrices() ~= nil end,
+		price = function(itemID)
+			local prices = Stats.ProfiteerPrices()
+			if prices then
+				local ok, price = pcall(prices.Sell, itemID)
+				return ok and type(price) == "number" and price > 0 and price or nil
+			end
+		end },
 }
+Stats.PRICE_SOURCES = SOURCES
 
 -- The installed price addons, in the automatic order, for the options' list.
 function Stats.PriceSources()
@@ -673,7 +704,7 @@ end
 
 -- Auction price per unit and where it came from. "Auction prices from" (auctionSource) picks
 -- one source; Automatic, or a choice that isn't installed, takes the first with a price:
--- Auctionator, then TradeSkillMaster, then Naowh Forever.
+-- Auctionator, then TradeSkillMaster, then Naowh Forever, then Forever Profiteer.
 local function AuctionPrice(itemID)
 	local choice = ns.db and ns.db.auctionSource or "auto"
 	if choice ~= "auto" then
@@ -996,7 +1027,7 @@ local function AddToLog(zone, loot)
 			icon = l.icon, quality = l.quality, quantity = l.quantity })
 		charDB.lastCaught[l.id] = { time = now, zone = zone }
 	end
-	for i = #charDB.log, LOG_SIZE + 1, -1 do
+	for i = #charDB.log, KEEP.log + 1, -1 do
 		charDB.log[i] = nil
 	end
 end
@@ -1062,10 +1093,7 @@ local function AlertIfRare(loot)
 		if not IsWanted(l.id) and l.quality and l.quality >= db.alertQuality then
 			local color = Stats.QualityColor(l.quality)
 			local text = (color and color.hex or "|cffffffff") .. (l.name or "?") .. "|r"
-			ns.RaidWarning(L["Caught "] .. text .. "!")
-			if db.alertSound ~= false then
-				PlaySound(SOUNDKIT.RAID_WARNING)
-			end
+			Stats.CatchAlert(l, L["Caught "] .. text .. "!", L["Rare catch!"], db.alertSound ~= false and SOUNDKIT.RAID_WARNING)
 			ns.Print(L["rare catch: "] .. (l.link or text))
 		end
 	end
@@ -1095,7 +1123,6 @@ end
 -- Session history: each finished session, newest first, for the All-time records tab. A session
 -- ends when a new one starts (after a long break, or a reset).
 -- charDB.history = { { start, time, casts, catches, zone, vendor, skill, best, top, items }, ... }
-local HISTORY_MAX = 40
 ArchiveSession = function(s)
 	if not s or (s.catches or 0) == 0 then
 		return
@@ -1132,7 +1159,7 @@ ArchiveSession = function(s)
 		start = s.start, time = s.activeTime, casts = s.casts, catches = s.catches, zone = zone,
 		vendor = TotalValue(Worth(s), VendorPrice), skill = SkillGained(s), best = best, top = top, items = items,
 	})
-	for i = #charDB.history, HISTORY_MAX + 1, -1 do
+	for i = #charDB.history, KEEP.history + 1, -1 do
 		charDB.history[i] = nil
 	end
 end
@@ -1451,7 +1478,6 @@ end
 -- if a fishing message is ever missed, it shows there and can be matched. Only ones about
 -- fishing, by the game's ID for them or their words, so a zone being discovered or a key pressed
 -- out of turn doesn't fill it up.
-local MAX_NOTED = 8
 local FISHY = { "fish", "hook", "bobber", "lure", "catch", "caught", "line", "reel", "bite", "pool", "school" }
 
 local function AboutFishing(id, message)
@@ -1497,7 +1523,7 @@ local function NoteMessage(event, messageType, message)
 		end
 	end
 	table.insert(list, 1, { text = message, event = event, id = id, count = 1 })
-	list[MAX_NOTED + 1] = nil
+	list[KEEP.noted + 1] = nil
 end
 
 local function OnFishEscaped()
@@ -1684,9 +1710,9 @@ end
 
 local function PriceSources(sources)
 	local names = {}
-	for _, source in ipairs({ "Auctionator", "TSM", "Naowh Forever" }) do
-		if sources[source] then
-			names[#names + 1] = source
+	for _, source in ipairs(Stats.PRICE_SOURCES) do
+		if sources[source.name] then
+			names[#names + 1] = source.name
 		end
 	end
 	return table.concat(names, " and ")
@@ -1714,7 +1740,7 @@ local function GoldTile(value, seconds, what)
 	return Tile(shown, auction and L["gold/hr (AH)"] or L["gold/hr (vendor)"],
 		"What " .. what .. L[" is worth per hour of fishing, at "] .. (auction and "auction" or "vendor") .. " prices."
 		.. (auction and (L["\n\nAuction prices from: "] .. PriceSources(value.sources) .. AUCTION_NOTE)
-			or L[" Auctionator, TSM or Naowh Forever add auction prices."]))
+			or L[" Auctionator, TSM, Naowh Forever or Forever Profiteer add auction prices."]))
 end
 
 -- Vendor and auction gold per hour of fishing, as two tiles.
@@ -1727,7 +1753,7 @@ end
 
 local function AuctionTile(value, seconds, what)
 	local copper, priced = value.auction, value.priced
-	local tip = L["Needs Auctionator, TradeSkillMaster or Naowh Forever, with prices scanned at the auction house."]
+	local tip = L["Needs Auctionator, TradeSkillMaster, Naowh Forever or Forever Profiteer, with prices from the auction house."]
 	if priced then
 		tip = L["What "] .. what .. L[" is worth at auction, per hour of fishing.\n\nPrices from: "] .. PriceSources(value.sources)
 			.. AUCTION_NOTE .. (value.unpriced and L["\nScan at the auction house to price the rest."] or "")
@@ -2085,14 +2111,16 @@ local function FarmTargetView(itemID, zone)
 	local sessionRate = Rate(sessionCount, s.activeTime)
 	local last = charDB.lastCaught and charDB.lastCaught[itemID]
 	local price = VendorPrice(itemID)
-	local ah = AuctionPrice(itemID)
+	local ah, source = AuctionPrice(itemID)
+	-- With more than one price addon, which one this price is from; with one, just "AH".
+	local ahLabel = #Stats.PriceSources() > 1 and source and (" " .. source .. "|r") or L[" AH|r"]
 	local stats = {
 		{ L["This session"], "x" .. sessionCount .. (sessionRate and (SEP .. string.format(L["%.0f/hr"], sessionRate)) or "") },
 		{ L["Best zone"], PlaceText(zones[1]) },
 		{ L["Best spot"], PlaceText(spots[1]) },
 		{ L["Caught"], tostring(life and life.count or 0)
 			.. (last and (SEP .. string.format(L["last %s"], Ago(last.time)) .. GREY .. ", " .. (last.zone or "?") .. "|r") or "") },
-		{ L["Price each"], (price and Coins(price) or "-") .. (ah and (SEP .. Coins(ah) .. GREY .. L[" AH|r"]) or "") },
+		{ L["Price each"], (price and Coins(price) or "-") .. (ah and (SEP .. Coins(ah) .. GREY .. ahLabel) or "") },
 	}
 
 	local icon = life and life.icon or C_Item.GetItemIconByID(itemID)
@@ -2570,8 +2598,8 @@ end
 -- here because Blizzard's bar belongs to its professions UI. Animated: the glint pulses,
 -- a shine sweeps along the fill now and then, and a skill-up slides the bar and flashes.
 local RANK_BLUE = { 0.16, 0.36, 0.86 }
-local SHINE_EVERY = 4    -- seconds between shine sweeps
-local GROW_TIME = 0.6    -- seconds for the bar to slide to a new rank
+-- Seconds: between shine sweeps, for the bar to slide to a new rank, and for the water to slide.
+local BAR_TIME = { shine = 4, grow = 0.6, water = 0.5 }
 
 -- Forever's own profession rank bar, for Fishing: the professions window's frame and backing,
 -- with Fishing's animated water fill (a 60-frame flipbook) and the bright flare at its edge,
@@ -2579,7 +2607,6 @@ local GROW_TIME = 0.6    -- seconds for the bar to slide to a new rank
 -- Blizzard_ProfessionsRankBar.xml, since that template belongs to the professions UI.
 local WATER_FILL, WATER_FLARE = "Skillbar_Fill_Flipbook_Fishing", "Skillbar_Flare_Fishing"
 local WATER_FRAME_HEIGHT = 34 -- each flipbook frame's height in the atlas
-local WATER_SLIDE_TIME = 0.5
 
 local function WaterBar(parent, name)
 	local holder = CreateFrame("Frame", nil, parent)
@@ -2699,7 +2726,7 @@ local function WaterBar(parent, name)
 		flare:SetShown(fraction > 0.01 and fraction < 1 and HasAtlas(WATER_FLARE))
 	end
 	local function Slide(self)
-		local t = math.min(1, (GetTime() - started) / WATER_SLIDE_TIME)
+		local t = math.min(1, (GetTime() - started) / BAR_TIME.water)
 		current = from + (target - from) * (1 - (1 - t) ^ 3)
 		Place(current)
 		if t >= 1 then
@@ -2806,7 +2833,7 @@ local function RankBar(parent, name)
 	move:SetDuration(1.1)
 	move:SetSmoothing("IN_OUT")
 	sweep:SetScript("OnFinished", function()
-		C_Timer.After(SHINE_EVERY, function()
+		C_Timer.After(BAR_TIME.shine, function()
 			local width = fill:GetWidth()
 			if holder:IsVisible() and width > 30 and ns.ReduceMotion() then
 				sweep:GetScript("OnFinished")() -- not now: look again later
@@ -2862,7 +2889,7 @@ local function RankBar(parent, name)
 	-- Slide towards the target rank rather than jumping.
 	local current, target, from, started
 	local function Slide(self)
-		local t = math.min(1, (GetTime() - started) / GROW_TIME)
+		local t = math.min(1, (GetTime() - started) / BAR_TIME.grow)
 		current = from + (target - from) * (1 - (1 - t) ^ 3)
 		self:SetValue(current)
 		spark:SetShown(current > 0.005 and current < 0.995)
@@ -4255,7 +4282,7 @@ local function CreateWindow()
 	f:SetScript("OnMouseWheel", function(_, delta)
 		if IsControlKeyDown() then
 			if not (ns.db and ns.db.lockWindow) then
-				Stats.SetScale(f:GetScale() / ns.TextScale() * 100 + delta * SCALE_STEP)
+				Stats.SetScale(f:GetScale() / ns.TextScale() * 100 + delta * SCALE.step)
 			end
 			return
 		end
@@ -4566,9 +4593,9 @@ end
 -- the grip (`live`), only the window changes; otherwise the setting is saved too, which
 -- also keeps the options slider in step.
 function Stats.SetScale(percent, live)
-	percent = math.max(SCALE_MIN, math.min(SCALE_MAX, percent))
+	percent = math.max(SCALE.min, math.min(SCALE.max, percent))
 	if not live then
-		percent = math.floor(percent / SCALE_STEP + 0.5) * SCALE_STEP
+		percent = math.floor(percent / SCALE.step + 0.5) * SCALE.step
 	end
 	local scale = percent / 100 * ns.TextScale() -- "Larger text" on top of Window scale
 	if frame then

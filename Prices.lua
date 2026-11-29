@@ -50,8 +50,13 @@ end
 
 function Prices.Scan()
 	if not Prices.CanScan() then
-		ns.Print(Prices.NaowhScans() and L["Naowh Forever scans the auction house itself: open it and its prices update."]
-			or L["scanning needs Auctionator installed."])
+		if Prices.NaowhScans() then
+			ns.Print(L["Naowh Forever scans the auction house itself: open it and its prices update."])
+		elseif ns.Stats and ns.Stats.ProfiteerPrices and ns.Stats.ProfiteerPrices() then
+			ns.Print(L["Forever Profiteer keeps its own prices, from its desktop app and its scans: there's nothing to scan here."])
+		else
+			ns.Print(L["scanning needs Auctionator installed."])
+		end
 		return
 	end
 	if not auctionOpen then

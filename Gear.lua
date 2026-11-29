@@ -188,10 +188,6 @@ function Gear.PoleEnchant()
 	return 0
 end
 
-function Gear.ForgetEquipped()
-	equipped = nil
-end
-
 -- The wardrobe's slots, in the character sheet's order: left column, then right.
 Gear.WARDROBE_SLOTS = {
 	{ slot = 1, name = "Head" }, { slot = 2, name = "Neck" }, { slot = 3, name = "Shoulder" },

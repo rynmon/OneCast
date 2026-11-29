@@ -146,6 +146,8 @@ function Collection.SyncCharacter()
 	end
 end
 
+Collection.testCards = 0 -- catches left that show the new catch card anyway (test mode)
+
 -- Called by Stats.lua after a catch is counted. Returns how many fish were new.
 function Collection.OnCatch(loot, zone)
 	if not ns.db or not OneCastCharDB then
@@ -169,6 +171,23 @@ function Collection.OnCatch(loot, zone)
 	if not (ns.db and ns.db.newCatchMessage == false) then
 		for _, l in ipairs(newFish) do
 			ns.Print(L["new for your collection: "] .. (l.link or l.name or "?") .. "!")
+		end
+	end
+	-- And on screen for each, as "Show new catches as" says.
+	if ns.Mini and ns.Mini.NewCatchAlert then
+		for _, l in ipairs(newFish) do
+			ns.Mini.NewCatchAlert(l)
+		end
+		-- Test mode (/onecast newcard test): a card for a catch that isn't new, the collection
+		-- and chat left as they are.
+		if Collection.testCards > 0 and #newFish == 0 then
+			for _, l in ipairs(loot) do
+				if Collection.IsFish(l.id) then
+					Collection.testCards = Collection.testCards - 1
+					ns.Mini.NewCatchAlert(l, true)
+					break
+				end
+			end
 		end
 	end
 	if ns.Book and ns.Book.RefreshIfShown then

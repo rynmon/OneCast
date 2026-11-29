@@ -47,6 +47,7 @@ local defaults = {
 	language = "", -- OneCast's language: a locale ("deDE"), or "" for the game's own
 	alert = true,
 	alertQuality = 2, -- Uncommon
+	alertStyle = "card",    -- rare and wanted catch alerts: the card, or "warning" (the raid warning)
 	openOnCast = true,
 	openOnPole = false,
 	auctionSource = "auto",
@@ -59,10 +60,12 @@ local defaults = {
 	poolTooltip = true,
 	mapStrip = true,
 	newCatchMessage = true,
+	newCatchStyle = "card",  -- a catch new to the collection, on screen: "card", "warning" (raid warning) or "off"
 	goalAlerts = true,
 	alertSound = true,
 	tabBadges = true,
 	skillToast = true,
+	skillToastStyle = "card", -- the skill-up pop-up: "card", or "classic" (the rising +1 Fishing)
 	restoreOnCombat = true,
 	restoreDelay = 60, -- seconds without casting before weapons go back on; 0 = never
 	sessionSummary = true,
@@ -99,6 +102,7 @@ local charDefaults = {
 	lureChoice = 0, -- Lure.NONE
 	conjuredFirst = false,
 }
+ns.CHAR_DEFAULTS = charDefaults -- for Options' "Reset page"
 
 -- The Language setting's "reload now?" (its text is set as it's shown, in the language in use).
 StaticPopupDialogs["ONECAST_LANGUAGE"] = {
@@ -121,7 +125,7 @@ local OPTIONS = ns.Retranslate({
 	{ cmd = "doubleclick", key = "doubleClick", label = L["Double right-click to cast"],
 		tooltip = L["With a fishing pole equipped, double right-click the world to cast. Right-click the bobber to reel in."] },
 	{ cmd = "softinteract", key = "softInteract", label = L["Soft-interact while fishing"],
-		tooltip = L["While the line is out, make the bobber the soft-interact target so the cast key reels it in."] },
+		tooltip = L["Lets the cast key reel in: while your line is out, the game picks out your bobber as what you'd interact with, so a press reels it in wherever you're looking. Turn it off only if another addon sets the game's soft targeting and the two disagree."] },
 	{ cmd = "foodreminder", key = "foodReminder", label = L["Fishing food reminders"],
 		tooltip = L["While your pole is on, say in chat when your fishing food's Well Fed wears off, and which food in your bags to eat. Some cooked fish raise your Fishing skill for 15 minutes; the tackle box has a button to eat the best you have."] },
 	{ cmd = "clean", key = "cleanView", label = L["Hide the game's interface while fishing"],
@@ -182,16 +186,16 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["With your pole on, the cast key opens a clam, bloated fish or unlocked crate you fished up before it casts again, one each press, so you don't have to open them in your bags. Not with your bags full or a loot window open, and one that won't open is left for a minute, so it never stops you fishing."] },
 	{ cmd = "autoloot", key = "autoLootHint", label = L["Offer to turn on auto loot"],
 		tooltip = L["If auto loot is off when you catch something, offer once per login to turn it on, so catches go straight to your bags."] },
-	{ cmd = "alertsound", key = "alertSound", label = L["Play a sound with it"],
-		tooltip = L["The raid warning sound with each rare catch alert. Off, the alert shows without a sound."] },
+	{ cmd = "alertsound", key = "alertSound", label = L["Play sounds with alerts"],
+		tooltip = L["A sound with each alert on screen: rare and wanted catches, a catch new to your collection, and the cards. Off, they show without a sound."] },
 	{ cmd = "skillup", key = "skillToast", label = L["Skill-up pop-up"],
-		tooltip = L["When your Fishing goes up, \"+1 Fishing\" rises and fades on screen, over the mini bar if it's open."] },
+		tooltip = L["When your Fishing goes up, a pop-up says so: a card, or the classic \"+1 Fishing\" (Skill-up pop-up style). It shows where you've placed it (Move), else over the mini bar if it's open."] },
 	{ cmd = "wanted", key = "goalAlerts", label = L["Wanted catch alerts"],
 		tooltip = L["An alert when you catch something on your wanted list (right-click a catch to add it). With a number wanted, a word in chat halfway and an alert when you have them all. They count either way."] },
-	{ cmd = "newcatch", key = "newCatchMessage", label = L["Say when a catch is new for your collection"],
+	{ cmd = "newcatch", key = "newCatchMessage", label = L["New catches in chat"],
 		tooltip = L["A line in chat when you catch something none of your characters has caught before."] },
 	{ cmd = "alert", key = "alert", label = L["Rare catch alert"],
-		tooltip = L["Sound and a raid-warning flash when you catch something at or above the alert quality, Wanted fish have their own alert."] },
+		tooltip = L["An alert on screen when you catch something at or above the alert quality: a card, or the raid warning's big text (Show catch alerts as). Fish on your wanted list have their own alert, below."] },
 	{ cmd = "pools", key = "rememberPools", label = L["Remember fishing pools"],
 		tooltip = L["Hover over a fishing pool with your pole on and cast, and the spot you fished it from is marked on the collection book's zone maps. Pools move, so a mark shows where one has been. Not on Portuguese or Italian clients yet: the game's names for pools there aren't known. /onecast forgetpools clears them."] },
 	{ cmd = "campreminder", key = "campReminder", label = L["Camp buff reminders"],
@@ -221,7 +225,8 @@ local OPTION_PAGES = {
 	{ name = "Fishing",
 		{ "Casting", "castKey", "poleKey", "doubleClick", "softInteract" },
 		{ "Pole and gear", "autoEquip", "fishingOutfit", "restoreDelay", "restoreOnCombat" },
-		{ "Loot and bags", "autoLootFishing", "fastLoot", "openWithCast", "autoLootHint", "bagWarning", "junkMode", "auctionSource" },
+		{ "Loot and bags", "autoLootFishing", "fastLoot", "openWithCast", "autoLootHint", "bagWarning" },
+		{ "Selling and prices", "junkMode", "auctionSource" },
 	},
 	{ name = "Lures",
 		{ "Your lure", "lureChoice", "conjuredFirst", "autoLure" },
@@ -241,11 +246,16 @@ local OPTION_PAGES = {
 		{ "Motion", "reduceMotion" },
 	},
 	{ name = "Stats and sessions",
-		{ "Windows", "openOnCast", "openOnPole", "statsMini", "catchWindow", "closeOnDone", "doneCloses", "escapeCloses", "lockWindow" },
+		{ "Opening", "openOnCast", "openOnPole", "statsMini" },
+		{ "Closing", "closeOnDone", "doneCloses", "escapeCloses" },
+		{ "The window", "catchWindow", "lockWindow" },
 		{ "Sessions", "sessionStart", "sessionBreak", "sessionSummary" },
 	},
 	{ name = "Alerts",
-		{ "Alerts", "alert", "alertSound", "alertQuality", "goalAlerts", "newCatchMessage", "skillToast" },
+		{ "Rare and wanted catches", "alert", "alertQuality", "alertStyle", "goalAlerts" },
+		{ "New for your collection", "newCatchStyle", "newCatchMessage" },
+		{ "Skill-ups", "skillToast", "skillToastStyle" },
+		{ "Sound and placement", "alertSound", "newCatchCardMove", "alertPreview" },
 		{ "Reminders", "foodReminder", "campReminder", "extravaganza" },
 	},
 }
@@ -263,7 +273,7 @@ local OPTION_PARENT = {
 	padStart = "padFishing",
 	padWindow = "padFishing",
 	alertQuality = "alert",
-	alertSound = "alert",
+	skillToastStyle = "skillToast",
 }
 
 local UpdateQuiet -- below: quiet other sounds while fishing
@@ -331,7 +341,7 @@ local CHOICES = ns.Retranslate({
 			end
 		end },
 	auctionSource = { label = L["Auction prices from"], kind = "string",
-		tooltip = L["Which addon the stats take auction prices from, if you have more than one: Automatic takes Auctionator's, then TSM's, then Naowh Forever's, whichever has a price. Only the ones you have installed are listed."],
+		tooltip = L["Which addon the stats take auction prices from, if you have more than one: Automatic takes Auctionator's, then TSM's, then Naowh Forever's, then Forever Profiteer's, whichever has a price. Only the ones you have installed are listed."],
 		list = function()
 			local list = { { "auto", L["Automatic"] } }
 			for _, source in ipairs(ns.Stats and ns.Stats.PriceSources and ns.Stats.PriceSources() or {}) do
@@ -427,7 +437,7 @@ local CHOICES = ns.Retranslate({
 			end
 		end },
 	glyphSize = { label = L["Controller button size"], kind = "string",
-		tooltip = L["How big OneCast draws your controller's buttons: in the button guide under each window, over your bobber, in the welcome and in tooltips."],
+		tooltip = L["How big OneCast draws your controller's buttons: in the button guide under each window, over your bobber, in the setup and in tooltips."],
 		list = function()
 			return { { "normal", L["Normal"] }, { "large", L["Large"] }, { "largest", L["Largest"] } }
 		end,
@@ -493,6 +503,36 @@ local CHOICES = ns.Retranslate({
 		onChange = function()
 			UpdateQuiet(true)
 		end },
+	newCatchStyle = { label = L["Show new catches as"], kind = "string",
+		tooltip = L["When you catch something none of your characters has caught before: a card (what it is, how rare, how far your collection has come; click it for its page), the raid warning's big text in the middle of the screen, or nothing on screen. Changing it shows you one."],
+		list = function()
+			return { { "card", L["Card"] }, { "warning", L["Raid warning"] }, { "off", L["Off"] } }
+		end,
+		onChange = function(_, value)
+			if value ~= "off" and ns.Mini and ns.Mini.PreviewNewCatch then
+				ns.Mini.PreviewNewCatch()
+			end
+		end },
+	skillToastStyle = { label = L["Skill-up pop-up style"], kind = "string",
+		tooltip = L["Card: a card like the catch cards, with your rank on a bar and about how many catches the next point takes, or when it's time to learn the next rank. Click it for your ranks. Classic: \"+1 Fishing\" rising and fading, as before. Changing it shows you one."],
+		list = function()
+			return { { "card", L["Card"] }, { "classic", L["Classic"] } }
+		end,
+		onChange = function()
+			if ns.Mini and ns.Mini.PreviewSkillUp then
+				ns.Mini.PreviewSkillUp()
+			end
+		end },
+	alertStyle = { label = L["Show catch alerts as"], kind = "string",
+		tooltip = L["How rare catch and wanted catch alerts show: the raid warning's big text in the middle of the screen, or a card like the new catch card, where you've placed it (Move, below), with the catch's icon. Choosing Card shows you one."],
+		list = function()
+			return { { "warning", L["Raid warning"] }, { "card", L["Card"] } }
+		end,
+		onChange = function(_, value)
+			if value == "card" and ns.Mini and ns.Mini.PreviewAlertCard then
+				ns.Mini.PreviewAlertCard()
+			end
+		end },
 	alertQuality = { label = L["Alert quality"], kind = "number",
 		tooltip = L["The lowest item quality that triggers the rare catch alert."],
 		list = function()
@@ -510,7 +550,7 @@ local CHOICES = ns.Retranslate({
 -- l10n: keys (page and section names are keys: Hub.lua translates them as it shows them)
 local OPTION_MAIN = {
 	{ "Look", "theme", "themeEffects", "tabSide", "statsScale", "collectionTicks" },
-	{ "General", "language", "minimapButton", "tabBadges", "loginMessage" },
+	{ "General", "setup", "language", "minimapButton", "tabBadges", "loginMessage" },
 	{ "Tooltips and map", "catchTooltip", "poolTooltip", "mapStrip", "rememberPools" },
 }
 -- l10n: end
@@ -1117,7 +1157,7 @@ local function SettingsPage()
 	text:SetPoint("RIGHT", -24, 0)
 	text:SetJustifyH("LEFT")
 	text:SetSpacing(3)
-	text:SetText(L["Every OneCast setting is in its own window, on the Options tab. Your cast key is with the game's key bindings, in OneCast's own section."])
+	text:SetText(L["Every OneCast setting is in its own window, on the Options tab, your cast key included (at the top of Fishing). OneCast's other keys are with the game's key bindings, in OneCast's own section."])
 	local y = -96
 	local function Button(label, onClick, x)
 		local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -1133,6 +1173,10 @@ local function SettingsPage()
 	Button(L["Key bindings"], function()
 		ns.OpenSettings()
 	end, 232)
+	y = y - 32
+	Button(L["Run setup"], function()
+		ns.Setup.Show(1)
+	end)
 	y = y - 46
 	local open = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	open:SetPoint("TOPLEFT", 16, y)
@@ -1552,6 +1596,7 @@ events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 events:SetScript("OnEvent", function(_, event, ...)
 	if event == "ADDON_LOADED" then
 		if ... == ADDON then
+			ns.newInstall = OneCastDB == nil -- the first time OneCast runs: the setup comes up
 			OneCastDB = OneCastDB or {}
 			for k, v in pairs(defaults) do
 				if OneCastDB[k] == nil then
@@ -1572,10 +1617,15 @@ events:SetScript("OnEvent", function(_, event, ...)
 			-- styles and height, the auction source, the report's chat hints): gone from the saves.
 			for _, key in ipairs({ "pageTheme",
 				"reportHint", "milestones", "milestonesSeeded", "milestonesOn",
-				"milestoneAlerts", "sellJunk" }) do
+				"milestoneAlerts", "sellJunk", "biteTest" }) do
 				db[key] = nil
 			end
 			-- A beam colour that followed the theme, or a custom one: the default now.
+			-- "New catch card" was on or off (1.2.7's first builds): now a choice, off staying off.
+			if db.newCatchCard == false then
+				db.newCatchStyle = "off"
+			end
+			db.newCatchCard = nil
 			if db.beamColor == "theme" then
 				db.beamColor = defaults.beamColor
 			end
@@ -1602,8 +1652,8 @@ events:SetScript("OnEvent", function(_, event, ...)
 			UpdateLoot()
 			UpdatePoleKey()
 		end
-		if event == "PLAYER_LOGIN" and ns.Onboarding then
-			ns.Onboarding.OnLogin() -- no cast key yet: the welcome, to choose one
+		if event == "PLAYER_LOGIN" and ns.Setup then
+			ns.Setup.OnLogin() -- a new install, or no cast key yet: the setup
 		end
 	elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
 		local _, _, spellID = ...
@@ -1664,8 +1714,18 @@ SlashCmdList.ONECAST = function(msg)
 	if cmd == "" then
 		ns.Hub.ShowOptions()
 		return
-	elseif cmd == "setup" or cmd == "welcome" or cmd == "key" then
-		ns.Onboarding.Show() -- choose the cast key
+	elseif cmd == "setup" or cmd == "welcome" then
+		ns.Setup.Show(1) -- the setup, from the start
+		return
+	elseif cmd == "key" then
+		ns.Onboarding.Show() -- the setup, at the cast key
+		return
+	elseif cmd:match("^newcard test") then
+		-- Not in the help: the next few catches show the new catch card as if new, nothing saved.
+		local n = math.max(0, math.min(50, tonumber(cmd:match("^newcard test%s+(%d+)")) or 5))
+		ns.Collection.testCards = n
+		Print(n > 0 and string.format(L["new catch card test: your next %d catches show the card, as if new. Nothing is saved."], n)
+			or L["new catch card test: off."])
 		return
 	elseif cmd == "keys" or cmd == "settings" then
 		OpenSettings() -- the game's options: the cast key is set there
@@ -1779,7 +1839,7 @@ SlashCmdList.ONECAST = function(msg)
 	end
 	Print("v" .. ns.VERSION .. L[" | key: "] .. BoundKeysText() .. L[" | spell: "] .. tostring(fishingName))
 	Print(L["/onecast - open options"])
-	Print(L["/onecast setup - choose your cast key"])
+	Print(L["/onecast setup - the setup: cast key, controller, fishing and look"])
 	Print(L["/onecast new - what's new in each version"])
 	Print(L["/onecast pad - what OneCast sees of your controller, if it isn't behaving"])
 	Print(L["/onecast search <words> - search catches, zones, recipes, gear, ranks and settings"])

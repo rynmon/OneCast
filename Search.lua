@@ -178,6 +178,11 @@ function Search.Find(query)
 			Add("setting", "castKey", name, name .. GREY .. L[" (setting, Fishing)|r"], ns.Onboarding.Show)
 		end
 	end
+	-- The setup, from Options > General.
+	local setup = L["Run setup"]
+	if (Has(setup, query) or Has(L["OneCast setup"], query)) and ns.Setup then
+		Add("setting", "setup", setup, setup .. GREY .. string.format(L[" (setting, %s)|r"], L["General"]), function() ns.Setup.Show(1) end)
+	end
 	-- The key while your pole is on: OneCast's own, on the Fishing page under the cast key.
 	local poleKey = L["Key while your pole is on"]
 	if Has(poleKey, query) then

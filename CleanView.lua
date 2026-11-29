@@ -31,7 +31,8 @@ local KEEP = {
 	"OneCastStatsFrame", "OneCastMiniFrame", "OneCastCatchWindow", "OneCastSkillToast", "OneCastHubTabs",
 	"OneCastTackleButton", "OneCastApplyLureButton", "OneCastTackleWindow", "OneCastBookFrame",
 	"OneCastWardrobeFrame", "OneCastJourneyFrame", "OneCastCampFrame", "OneCastContestFrame", "OneCastFeedbackFrame", "OneCastOptionsWindow",
-	"OneCastWhatsNewFrame", "OneCastWelcome", "OneCastMenu", "OneCastItemMenu",
+	"OneCastWhatsNewFrame", "OneCastSetup", "OneCastMenu", "OneCastItemMenu",
+	"OneCastNewCatch1", "OneCastNewCatch2", "OneCastNewCatch3", "OneCastNewCatchMover", "OneCastSkillCard",
 	"GameTooltip", "ItemRefTooltip",
 }
 local function Keepers()

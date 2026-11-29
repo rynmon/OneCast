@@ -1,7 +1,6 @@
--- OneCast's welcome: the cast key chosen in OneCast itself, not found in the game's Key
--- Bindings. A new player sees a small window at login while no key casts: one button, click it
--- and press the key you want. The same button is the "Cast and reel key" row at the top of
--- Options > Fishing, and /onecast setup opens the window any time.
+-- The cast key chosen in OneCast itself, not found in the game's Key Bindings: one button, click
+-- it and press the key you want. It's in the setup (Setup.lua) and the "Cast and reel key" row at
+-- the top of Options > Fishing.
 --
 -- The key is bound with the game's own SetBinding and saved to the binding set in use, the way
 -- the Key Bindings page does it, so the two always agree. Out of combat only (the game doesn't
@@ -13,7 +12,6 @@ local L = ns.L -- translations (Locale.lua)
 local Onboarding = {}
 ns.Onboarding = Onboarding
 
-local MAX_SHOWN = 3 -- times the window comes up by itself at login before it leaves you be
 local RED, GREY, WHITE = "|cffff2020", "|cff9d9d9d", "|cffffffff"
 
 -- Keys that are only part of a combination, never one on their own.
@@ -127,6 +125,13 @@ local function Finish(button, key)
 	StopCapture(button)
 	local text = KeyName(key)
 	if button.pole then
+		-- The cast key already casts and reels, pole on or off: as this one too it would do nothing.
+		if tContains({ GetBindingKey(Command()) }, key) then
+			ns.Print(string.format(L["%s is your cast key already: it casts and reels all the time, so it isn't needed for while your pole is on too."],
+				WHITE .. text .. "|r"))
+			button:Refresh()
+			return
+		end
 		local ok, why = Onboarding.BindPole(key)
 		if not ok then
 			ns.Print(L["couldn't set the cast key: "] .. why .. ".")
@@ -151,6 +156,11 @@ local function Finish(button, key)
 		ns.Print(string.format(L["your cast key is %s now (it was %s before)."], WHITE .. text .. "|r", detail))
 	else
 		ns.Print(string.format(L["your cast key is %s now."], WHITE .. text .. "|r"))
+	end
+	-- It was the key while your pole is on as well: that's the cast key's job now.
+	if ns.db and ns.db.poleKey == key and Onboarding.BindPole(nil) then
+		ns.Print(string.format(L["%s was your key while your pole is on too: that's cleared, as the cast key does it all the time."],
+			WHITE .. text .. "|r"))
 	end
 	button:Refresh()
 	if button.onChange then
@@ -243,218 +253,12 @@ function Onboarding.CaptureButton(parent, width, height, onChange, labels)
 	return b
 end
 
--- The welcome window ----------------------------------------------------------------------------
--- The key's what it's about: a line on what it does, the big button to choose it, and under a
--- rule, the other ways to fish, a row each: the mouse's double right-click, and a controller's
--- button with the combination that puts the pole on. The window is as tall as what it says.
-local WIDTH, EDGE = 500, 18
-local PICTURE = 48 -- the room for a way's picture, left of its text
-local welcome
-
--- One of the other ways: its picture, its name in gold and what to do, in a panel of its own.
-local function WayPanel(parent)
-	local p = CreateFrame("Frame", nil, parent)
-	p:SetWidth(WIDTH - 2 * EDGE - 8)
-	local bg = p:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0, 0, 0, 0.3)
-	p.picture = p:CreateTexture(nil, "ARTWORK")
-	p.picture:SetPoint("TOPLEFT", 12, -10)
-	p.glyph = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	p.glyph:SetPoint("TOPLEFT", 8, -8)
-	p.name = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	p.name:SetPoint("TOPLEFT", 12 + PICTURE, -10)
-	p.text = p:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	p.text:SetPoint("TOPLEFT", p.name, "BOTTOMLEFT", 0, -5)
-	p.text:SetWidth(WIDTH - 2 * EDGE - 8 - 12 - PICTURE - 12)
-	p.text:SetJustifyH("LEFT")
-	p.text:SetSpacing(4)
-	return p
-end
-
--- A way's text set, its panel as tall as it needs.
-local function SetWay(p, name, text)
-	p.name:SetText(name)
-	p.text:SetText(text)
-	local height = 10 + (p.name:GetStringHeight() or 14) + 5 + (p.text:GetStringHeight() or 14) + 12
-	p:SetHeight(math.max(64, height))
-	return p:GetHeight()
-end
-
--- The ways that are on, one under another, and the window sized round them.
-local function PaintWays(f)
-	local ways, height = {}, 0
-	f.mouseWay:Hide()
-	f.padWay:Hide()
-	if ns.db and ns.db.doubleClick then
-		local p = f.mouseWay
-		if ns.UI and ns.UI.HasAtlas("newplayertutorial-icon-mouse-rightbutton") then
-			p.picture:SetAtlas("newplayertutorial-icon-mouse-rightbutton")
-			p.picture:SetSize(33, 44)
-		else
-			p.picture:SetTexture("Interface\\Icons\\INV_Misc_Gear_01")
-			p.picture:SetSize(36, 36)
-		end
-		p.glyph:SetText("")
-		height = height + SetWay(p, "Mouse", L["With your fishing pole on, double right-click the water to cast. "]
-			.. L["Double right-click again to reel in."])
-		ways[#ways + 1] = p
-	end
-	local C = ns.Controller
-	if C and C.Glyph and ns.db and ns.db.padFishing then
-		local p = f.padWay
-		local button = ns.db.padButton or "PAD1"
-		p.picture:SetTexture(nil)
-		p.glyph:SetText(C.Glyph(button, 40))
-		local start = C.StartLabel and C.StartLabel(ns.db.padStart)
-		local lines = { L["With your fishing pole on, "] .. C.Glyph(button, 28) .. L[" casts and reels. No key needed."] }
-		if start and start ~= L["Off"] then
-			lines[#lines + 1] = L["No pole on? "] .. start .. L[" puts it on."]
-		end
-		lines[#lines + 1] = L["|cffffd100Change these in Options > Controller.|r"]
-		height = height + SetWay(p, "Controller", table.concat(lines, "\n"))
-		ways[#ways + 1] = p
-	end
-	f.waysHeader:SetShown(#ways > 0)
-	f.rule:SetShown(#ways > 0)
-	local previous = f.waysHeader
-	for _, p in ipairs(ways) do
-		p:ClearAllPoints()
-		p:SetPoint("TOP", previous, "BOTTOM", 0, previous == f.waysHeader and -8 or -6)
-		p:Show()
-		previous = p
-	end
-	-- Everything above the rule, the rule and header, the ways, and the frame round the inset.
-	local top = EDGE + f.heading:GetStringHeight() + 10 + f.intro:GetStringHeight() + 16 + 44 + 10
-		+ f.result:GetStringHeight()
-	local below = #ways > 0 and (16 + 1 + 8 + f.waysHeader:GetStringHeight() + 8 + height + 6 * (#ways - 1)) or 0
-	f:SetHeight(math.floor(60 + top + below + EDGE + 30))
-end
-
-local function CreateWelcome()
-	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastWelcome", "Welcome to OneCast", "Interface\\Icons\\Trade_Fishing")
-	f:SetSize(WIDTH, 480)
-	f:SetPoint("CENTER", 0, 80)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	ns.UI.EscapeCloses(f)
-
-	local heading = inset:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-	f.heading = heading
-	heading:SetPoint("TOP", 0, -EDGE)
-	heading:SetText(L["One key to fish"])
-
-	local intro = inset:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.intro = intro
-	intro:SetPoint("TOP", heading, "BOTTOM", 0, -10)
-	intro:SetWidth(WIDTH - 4 * EDGE)
-	intro:SetJustifyH("CENTER")
-	intro:SetSpacing(3)
-	intro:SetText(L["Press it to cast. When the bobber splashes, press it again to reel in. "]
-		.. L["That's all there is to it."])
-
-	f.result = inset:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.capture = Onboarding.CaptureButton(inset, 320, 44, function(text, replaced)
-		f.result:SetText(L["|cff20ff20Done!|r Press "] .. WHITE .. text .. L["|r with your fishing pole on."]
-			.. (replaced and ("\n" .. GREY .. L["It was "] .. replaced .. " before.|r") or ""))
-		f.done:SetText(L["Done"])
-		PaintWays(f)
-	end, {
-		unbound = L["Click, then press a key"],
-		bound = function(text) return L["Your key: "] .. WHITE .. text .. "|r  " .. GREY .. "(change)|r" end,
-	})
-	f.capture:SetPoint("TOP", intro, "BOTTOM", 0, -16)
-	f.capture:SetNormalFontObject("GameFontNormalLarge")
-	f.capture:SetHighlightFontObject("GameFontHighlightLarge")
-
-	f.result:SetPoint("TOP", f.capture, "BOTTOM", 0, -10)
-	f.result:SetWidth(WIDTH - 4 * EDGE)
-	f.result:SetJustifyH("CENTER")
-	f.result:SetSpacing(3)
-	f.result:SetText(GREY .. L["A Shift, Ctrl or Alt combination or a side mouse button works too.\n"]
-		.. L["Change it any time in Options > Fishing.|r"])
-
-	-- The other ways, under a rule.
-	f.rule = inset:CreateTexture(nil, "ARTWORK")
-	f.rule:SetColorTexture(0.62, 0.48, 0.24, 0.5)
-	f.rule:SetHeight(1)
-	f.rule:SetPoint("TOP", f.result, "BOTTOM", 0, -16)
-	f.rule:SetWidth(WIDTH - 2 * EDGE)
-	f.waysHeader = inset:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	f.waysHeader:SetPoint("TOP", f.rule, "BOTTOM", 0, -8)
-	f.waysHeader:SetText(L["Other ways to fish"])
-	f.mouseWay = WayPanel(inset)
-	f.padWay = WayPanel(inset)
-
-	local later = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	later:SetSize(110, 24)
-	later:SetText(L["Later"])
-	later:SetPoint("BOTTOMLEFT", 8, 3)
-	later:SetScript("OnClick", function()
-		f:Hide()
-	end)
-
-	f.done = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	f.done:SetSize(110, 24)
-	f.done:SetPoint("BOTTOMRIGHT", -8, 3)
-	f.done:SetScript("OnClick", function()
-		if ns.db then
-			ns.db.welcomeDone = true
-		end
-		f:Hide()
-	end)
-
-	f:SetScript("OnShow", function(self)
-		self.capture:Refresh()
-		PaintWays(self)
-		self.done:SetText(Onboarding.Bound() and L["Done"] or L["Skip"])
-	end)
-	f:SetScript("OnHide", function(self)
-		StopCapture(self.capture)
-	end)
-	f:Hide()
-	if ns.Controller then
-		ns.Controller.Navigate(f, true)
-	end
-	return f
-end
-
+-- The setup (Setup.lua) took the welcome window's place: /onecast setup, and the cast key's
+-- search result, open it at the cast key.
 function Onboarding.Show()
-	if InCombatLockdown() then
-		ns.Print(L["the welcome window opens out of combat: /onecast setup."])
-		return
+	if ns.Setup then
+		ns.Setup.Show(2)
 	end
-	welcome = welcome or CreateWelcome()
-	welcome:Show()
-end
-
--- At login: the window, for a player with no way to cast yet who hasn't seen it too often;
--- otherwise a line in chat.
-local function ControllerReady()
-	local C = ns.Controller
-	return C and C.Active and C.Active() and ns.db and ns.db.padFishing
-end
-
-function Onboarding.OnLogin()
-	C_Timer.After(2, function()
-		if Onboarding.Bound() or (welcome and welcome:IsShown()) then
-			return
-		end
-		local db = ns.db or {}
-		local shown = db.welcomeShown or 0
-		if not db.welcomeDone and shown < MAX_SHOWN and not ControllerReady() and not InCombatLockdown() then
-			db.welcomeShown = shown + 1
-			Onboarding.Show()
-		else
-			ns.Print(L["no cast key yet: /onecast setup to choose one, or double right-click with a pole."])
-		end
-	end)
 end
 
 local events = CreateFrame("Frame")

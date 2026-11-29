@@ -765,7 +765,7 @@ local CATEGORY = {
 	Controller = { icon = "Interface\\Icons\\INV_Misc_EngGizmos_17", blurb = L["Fish with a controller: the button that casts and reels, the one that opens OneCast, prompts and rumble."] },
 	Accessibility = { icon = "Interface\\Icons\\INV_Misc_Spyglass_03", blurb = L["Bigger text and controller buttons, shaded rows, and calmer windows with less moving."] },
 	["Stats and sessions"] = { icon = "Interface\\Icons\\INV_Misc_Book_09", blurb = L["When the stats window, mini bar and catch window open and close, the window lock, and when a fishing session starts and ends."] },
-	["Alerts"] = { icon = "Interface\\Icons\\INV_Misc_Bell_01", blurb = L["Rare catch alerts, wanted catches, skill-ups and reminders."] },
+	["Alerts"] = { icon = "Interface\\Icons\\INV_Misc_Bell_01", blurb = L["How OneCast tells you about rare and wanted catches, new ones for your collection and skill-ups (cards or raid warnings, where you place them), and its reminders."] },
 }
 
 local function ArrowButton(parent, which)
@@ -1059,7 +1059,7 @@ local function CreateOptions()
 			return O.KeyText() or L["not bound"]
 		end
 		local function Enter()
-			Hover(line, L["Cast and reel key"], KEY_TIP, Now(), "setup")
+			Hover(line, L["Cast and reel key"], KEY_TIP, Now(), "key")
 		end
 		line:SetScript("OnEnter", Enter)
 		line:SetScript("OnLeave", Unhover)
@@ -1113,6 +1113,114 @@ local function CreateOptions()
 		line.Update = function()
 			button:Refresh()
 		end
+		line.SetActive = function() end
+		return line
+	end
+
+	-- A row that's a button: its name on the left, the button on the right.
+	local function ButtonRow(key, label, buttonText, tip, cmd, onClick)
+		local line = Line(key)
+		line:EnableMouse(true)
+		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		text:SetPoint("LEFT", LABEL_LEFT, 0)
+		text:SetPoint("RIGHT", -(CONTROL_WIDTH + 8), 0)
+		text:SetJustifyH("LEFT")
+		text:SetWordWrap(false)
+		text:SetText(label)
+		local button = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
+		button:SetSize(CONTROL_WIDTH, ROW - 2)
+		button:SetPoint("RIGHT", -2, 0)
+		button:SetText(buttonText)
+		button:SetScript("OnClick", function()
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			onClick()
+		end)
+		local function Enter()
+			Hover(line, label, tip, nil, cmd)
+		end
+		line:SetScript("OnEnter", Enter)
+		line:SetScript("OnLeave", Unhover)
+		button:SetScript("OnEnter", Enter)
+		button:SetScript("OnLeave", function() Unhover(line) end)
+		if ns.Controller then
+			ns.Controller.NoStop(line) -- the button's the stop
+		end
+		line.Update = function() end
+		line.SetActive = function(_, on)
+			button:SetEnabled(on)
+			text:SetAlpha(on and 1 or 0.45)
+		end
+		return line
+	end
+
+	-- The setup (Setup.lua) again: a button that opens it from the start.
+	local SETUP_TIP = L["The steps OneCast showed when it was installed: your cast key, a controller's buttons, "]
+		.. L["the fishing settings most people change, and the look. Everything in it is here too."]
+	local function SetupRow()
+		return ButtonRow("setup", L["OneCast setup"], L["Run setup"], SETUP_TIP, "setup", function()
+			if ns.Setup then
+				ns.Setup.Show(1)
+			end
+		end)
+	end
+
+	-- Where the new catch card appears: a sample to drag (Mini.lua).
+	local function CardPlaceRow()
+		return ButtonRow("newCatchCardMove", L["Card and pop-up positions"], L["Move"],
+			L["Dims the screen and shows a sample card and skill-up pop-up: drag each to where it should appear. Right-click one to put it back."],
+			nil, function()
+				if ns.Mini and ns.Mini.MoveNewCatchCard then
+					ns.Mini.MoveNewCatchCard()
+				end
+			end)
+	end
+
+	-- Every notification, to see each as it'll show with the settings as they are: a button each.
+	local PREVIEW_TIP = L["See each notification as it'll show with your settings: a catch new to your collection, a rare catch alert (the card or the raid warning, by Show catch alerts as) and a skill-up (by Skill-up pop-up style)."]
+	local function PreviewRow()
+		local line = Line("alertPreview")
+		line:EnableMouse(true)
+		local buttons = {
+			{ L["New catch"], function() ns.Mini.PreviewNewCatch() end },
+			{ L["Catch alert"], function() ns.Mini.PreviewCatchAlert() end },
+			{ L["Skill-up"], function() ns.Mini.PreviewSkillUp() end },
+		}
+		local function Enter()
+			Hover(line, L["Preview"], PREVIEW_TIP)
+		end
+		-- Its name where every row's is, the buttons sharing the rest of the row, right-aligned with
+		-- the other rows' buttons.
+		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		text:SetPoint("LEFT", LABEL_LEFT, 0)
+		text:SetJustifyH("LEFT")
+		text:SetWordWrap(false)
+		text:SetText(L["Preview"])
+		local GAP_BETWEEN = 4
+		local room = LIST_WIDTH - LABEL_LEFT - math.ceil(text:GetStringWidth() or 60) - 12 - 2
+		local width = math.floor(math.min(120, (room - 2 * GAP_BETWEEN) / #buttons))
+		local right = -2
+		for i = #buttons, 1, -1 do
+			local spec = buttons[i]
+			local b = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
+			b:SetSize(width, ROW - 2)
+			b:SetPoint("RIGHT", right, 0)
+			b:SetText(spec[1])
+			b:SetScript("OnClick", function()
+				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+				if ns.Mini then
+					spec[2]()
+				end
+			end)
+			b:SetScript("OnEnter", Enter)
+			b:SetScript("OnLeave", function() Unhover(line) end)
+			right = right - width - GAP_BETWEEN
+		end
+		line:SetScript("OnEnter", Enter)
+		line:SetScript("OnLeave", Unhover)
+		if ns.Controller then
+			ns.Controller.NoStop(line) -- the buttons are the stops
+		end
+		line.Update = function() end
 		line.SetActive = function() end
 		return line
 	end
@@ -1336,6 +1444,12 @@ local function CreateOptions()
 				row = KeyRow()
 			elseif key == "poleKey" then
 				row = PoleKeyRow()
+			elseif key == "setup" then
+				row = SetupRow()
+			elseif key == "newCatchCardMove" then
+				row = CardPlaceRow()
+			elseif key == "alertPreview" then
+				row = PreviewRow()
 			elseif choices[key] then
 				row = choices[key].list and ChoiceRow(key, choices[key]) or SliderRow(key, choices[key])
 			elseif byKey[key] then
@@ -1502,14 +1616,58 @@ local function CreateOptions()
 	keys:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(L["Key bindings"])
-		GameTooltip:AddLine(L["Set your cast key. It's in the game's options, where key bindings are set."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["The game's key bindings, at OneCast's own section: Apply lure, Tackle box, the OneCast window and the rest. Your cast key is set at the top of Fishing too."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	keys:SetScript("OnLeave", GameTooltip_Hide)
 	f.all = keys
 
+	-- Every setting on the page on show back to its default, after asking. Not your cast key
+	-- or the key while your pole is on: they're keys you chose, not settings.
+	local NOT_RESET = { castKey = true, poleKey = true, setup = true, newCatchCardMove = true, alertPreview = true }
+	function f.ResetPage(name)
+		local count = 0
+		for _, cat in ipairs(categories) do
+			if cat.name == name then
+				for _, section in ipairs(cat.sections) do
+					for i = 2, #section do
+						local key = section[i]
+						local spec = choices[key] or byKey[key]
+						if spec and not NOT_RESET[key] then
+							local default = (spec.char and ns.CHAR_DEFAULTS or ns.DEFAULTS or {})[key]
+							if default ~= nil and OptionValue(key, spec.char) ~= default then
+								SetOption(key, default)
+								count = count + 1
+							end
+						end
+					end
+				end
+			end
+		end
+		f:Refresh()
+		ns.Print(count > 0 and string.format(L["%s: %d settings back to their defaults."], L[name], count)
+			or string.format(L["%s: every setting is at its default already."], L[name]))
+	end
+	local reset = ns.UI.GoldButton(f, 140, 22)
+	reset:SetPoint("LEFT", keys, "RIGHT", 8, 0)
+	reset:SetText(L["Reset page"])
+	reset:SetScript("OnClick", function()
+		local name = ns.db and ns.db.optionsPage or "General"
+		StaticPopup_Show("ONECAST_RESET_PAGE", L[name], nil, name)
+	end)
+	reset:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(L["Reset page"])
+		GameTooltip:AddLine(L["Puts every setting on this page back to its default, after asking. Your cast key and the key while your pole is on stay as they are."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	reset:SetScript("OnLeave", GameTooltip_Hide)
+
 	-- Every row shows its setting's value, and those that belong to another follow it.
 	function f:Refresh()
+		if ns.Setup and ns.Setup.Refresh then
+			ns.Setup.Refresh() -- the same settings, if the setup's open too
+		end
 		for _, line in ipairs(self.rows) do
 			line.Update()
 			if type(line.parent) == "table" then
@@ -1529,6 +1687,20 @@ local function CreateOptions()
 	Hub.Attach("options", f)
 	return f
 end
+
+StaticPopupDialogs["ONECAST_RESET_PAGE"] = ns.Retranslate({
+	text = L["Put every setting on the %s page back to its default?"],
+	button1 = RESET or "Reset",
+	button2 = CANCEL or "Cancel",
+	OnAccept = function(_, name)
+		if optionsFrame and optionsFrame.ResetPage and name then
+			optionsFrame.ResetPage(name)
+		end
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+})
 
 -- `category`, if given, is the one to show ("Fishing", "Controller").
 function Hub.ShowOptions(category)

@@ -33,7 +33,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `Lure.lua` | Lure data, the character's choice, whether one is on the pole, and the presses that apply it |
 | `TackleBox.lua` | The tackle box button (secure, hidden in combat) and its settings window, built from the stats window's parts (`ns.UI`) |
 | `Pools.lua` | Fishing pools' tooltips (what each gives) and remembering where you fished them, for the book's maps; pool names in other languages are put back into English first |
-| `Stats.lua` | Session, zone and lifetime stats, personal bests and notable catches, the stats window (Session, Spots and Records), and the parts every window is built from (`ns.UI`) |
+| `Stats.lua` | Session, zone and lifetime stats, personal bests and notable catches, the stats window (Session, Spots and Records), and the parts every window is built from (`ns.UI`). Close to Lua's limit of 200 locals at a file's top level (193): put new helpers on `Stats` and group constants in tables |
 | `Prices.lua` | Handing the catch to Auctionator's search |
 | `ZoneLevels.lua` | Zone fishing levels (Classic Era data) and notes on Forever zones |
 | `ZoneNames.lua` | Area IDs for every zone name, translating the zone tables on non-English clients |
@@ -55,7 +55,8 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `Search.lua` | One search across catches, zones, pools, recipes, gear, ranks and settings |
 | `Controller.lua` | Controller support: the fishing and window buttons, window navigation in the gamepad interface, button icons and rumble |
 | `CleanView.lua` | "Hide the game's interface while fishing": UIParent faded (never hidden: that taints Blizzard's frames), OneCast's own frames and the tooltips kept |
-| `Onboarding.lua` | The welcome window and the cast key capture, bound with the game's own `SetBinding` |
+| `Onboarding.lua` | The cast key capture, bound with the game's own `SetBinding`, and the key while your pole is on |
+| `Setup.lua` | The setup window: a few steps on first install (and from Options > General), its rows built from the same settings as the Options page |
 | `Bobber.lua` | The light beam on your bobber, drawn on the nameplate the game gives the soft-interact target |
 | `Media/*.tga` | Button glyphs: white with a dark outline, tinted gold in game |
 
@@ -71,7 +72,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 - **Spots, hours and skill-ups:** each zone's totals keep `spots` by sub-zone (`GetSubZoneText` at the cast). Lifetime items keep `hours`, catches by realm hour (`GetGameTime`), which the collection copies for the book's time of day. `OneCastCharDB.skill` counts catches since the last skill-up; the next-point estimate uses Classic's rule of thumb (1 catch per point to 75, then one more per 25 points).
 - **Session summary** prints after `ACTIVE_GAP` (2 minutes) without a cast, once per stretch of new catches.
 - **Zone levels** are keyed by English zone name, and `ZoneNames.lua` swaps those for the client's own at load, by area ID (`C_Map.GetAreaInfo`), so they match `GetRealZoneText` in any language. A new zone needs an area ID there. OneCast counts real getaways (`ERR_FISH_ESCAPED`), and zones without data are judged from them. `Stats.ZoneStatus` holds that judgement, and the stats window's zone strip, and the book's Zones view both read it.
-- **Auction prices** come from Auctionator (`GetAuctionPriceByItemID`), TSM (`dbmarket`) or Naowh Forever (`NaowhForever.AuctionPrice`, its namespace; its stand-in for Auctionator's API is told apart by Auctionator not being loaded). The scan hands every caught item to Auctionator's `MultiSearchExact`.
+- **Auction prices** come from Auctionator (`GetAuctionPriceByItemID`), TSM (`dbmarket`) Naowh Forever (`NaowhForever.AuctionPrice`, its namespace; its stand-in for Auctionator's API is told apart by Auctionator not being loaded) or Forever Profiteer (`ForeverProfiteer.Prices.Sell`, its namespace: what one sells for now, from its desktop app's hourly prices and its own scans). The scan hands every caught item to Auctionator's `MultiSearchExact`.
 - **Wanted items** are account-wide (`OneCastDB.wanted`); stats are per character (`OneCastCharDB`).
 - **Collection:** `OneCastDB.collection.items[itemID].byChar[character]` holds each character's count and zones, copied from that character's `OneCastCharDB` at login and after each catch, so earlier catches count and nothing is counted twice. Any "Meat" trade good you fish up that isn't in `FishData.lua` joins the book as a discovered fish.
 

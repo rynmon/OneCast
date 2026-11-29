@@ -53,10 +53,6 @@ for key, z in pairs(data.zones or {}) do
 	end
 end
 
-function Atlas.Players()
-	return data.players or 0
-end
-
 function Atlas.Zone(zone)
 	return zone and byName[zone] or nil
 end
