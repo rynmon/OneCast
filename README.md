@@ -69,7 +69,8 @@ And around it:
 ![Your bobber marked with a column of light and a glowing ring on the water, in Stormwind's canals at night](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/bobber-beam.png?v=0.9.0)
 
 - Turn on **Mark your bobber** and a **column of light** rises from it, with a glowing ring on the water, so you can tell your splash from everyone else's.
-- Pick its colour (arcane, gold, ice blue, your class colour and more, or any colour you like), the glow alone or the game's gear icon instead, and raise or lower it to sit right on your bobber.
+- Or pick another look: a **halo** turning round your bobber, **ripples** spreading over the water, **orbiting lights**, **sparkles**, a **beacon** hovering above it, the glow alone or the game's gear icon.
+- Pick its colour (arcane, gold, ice blue, your class colour and more, or any colour you like), and raise or lower it to sit right on your bobber.
 
 ### 📖 The fishing collection
 ![The collection book: every fish, with the ones you've caught in colour and how many](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/collection.png?v=1.0.8)

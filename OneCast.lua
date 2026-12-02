@@ -299,9 +299,11 @@ local CHOICES = ns.Retranslate({
 			return value .. " min"
 		end },
 	bobberStyle = { label = L["Marker"], kind = "string",
-		tooltip = L["How your bobber is marked: glowing with a light beam rising from it, the glow alone, the game's gear icon over it, or the beam and the icon."],
+		tooltip = L["How your bobber is marked, each in your Beam colour with a pool of light on the water: a light beam rising from it, the glow alone, a halo turning round it, ripples spreading over the water, lights orbiting it, sparkles twinkling round it, or a beacon hovering above it. Or the game's gear icon, alone or with the beam."],
 		list = function()
-			return { { "beam", L["Light beam"] }, { "glow", L["Glow"] }, { "icon", L["Gear icon"] }, { "both", L["Beam and icon"] } }
+			return { { "beam", L["Light beam"] }, { "glow", L["Glow"] }, { "halo", L["Halo"] }, { "ripples", L["Ripples"] },
+				{ "orbit", L["Orbiting lights"] }, { "sparkle", L["Sparkles"] }, { "beacon", L["Beacon"] },
+				{ "icon", L["Gear icon"] }, { "both", L["Beam and icon"] } }
 		end,
 		onChange = function()
 			if ns.Bobber then

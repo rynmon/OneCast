@@ -283,6 +283,10 @@ Findings = function()
 	for _, f in ipairs(ns.Journey and ns.Journey.Findings and ns.Journey.Findings() or {}) do
 		add(f.key, f.text, nil, f.title, f.detail)
 	end
+	-- Lures and fishing foods new to OneCast (below).
+	for _, f in ipairs(Report.NewFindings()) do
+		add(f.key, f.text, nil, f.title, f.detail)
+	end
 	-- Where a Blueprint or Seasonal Fish Steaks dropped, unless it's the source already confirmed.
 	local drops = OneCastCharDB.campDrops or {}
 	local dropIDs = {}
@@ -691,4 +695,176 @@ end
 
 function Report.Toggle()
 	ns.Feedback.ToggleReport()
+end
+
+-- Lures and fishing foods OneCast doesn't know --------------------------------------------------
+-- New ones in Forever show up the way the known ones do: a lure is a spell that puts a timed
+-- Fishing bonus on your pole (enchants 263-266, and 8773 for Camper's Lure), a fishing food leaves
+-- you Well Fed with Fishing skill (Food.WELL_FED). One OneCast doesn't list is noted, with the item
+-- behind it (the bag item whose spell it was), and goes into the data report's findings.
+-- OneCastCharDB.newFinds = { lures = { [enchantID] = find }, foods = { [itemID] = find } }.
+local KNOWN_LURE_ENCHANTS = { [263] = true, [264] = true, [265] = true, [266] = true, [8773] = true }
+local SPELL_WINDOW = 8   -- seconds from a lure's spell to its enchant on the pole
+local FOOD_WINDOW = 40   -- seconds from starting to eat to being Well Fed
+
+local function NewFinds()
+	if not OneCastCharDB then
+		return nil
+	end
+	OneCastCharDB.newFinds = OneCastCharDB.newFinds or { lures = {}, foods = {} }
+	return OneCastCharDB.newFinds
+end
+
+local function Secret(v)
+	return issecretvalue and issecretvalue(v)
+end
+
+-- The item in the bags whose Use is `spellID`, if one is.
+local function ItemForSpell(spellID)
+	if not (C_Item and C_Item.GetItemSpell) then
+		return nil
+	end
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local id = C_Container.GetContainerItemID(bag, slot)
+			if id then
+				local _, itemSpell = C_Item.GetItemSpell(id)
+				if itemSpell == spellID then
+					return id
+				end
+			end
+		end
+	end
+end
+
+local function KnownLureSpell(spellID)
+	for _, lure in ipairs(ns.Lure and ns.Lure.LIST or {}) do
+		if lure.spell == spellID then
+			return true
+		end
+	end
+	return false
+end
+
+local function KnownFood(itemID)
+	for _, food in ipairs(ns.Food and ns.Food.LIST or {}) do
+		if food[1] == itemID then
+			return true
+		end
+	end
+	return false
+end
+
+-- The timed Fishing bonus on the pole in your hand, from its tooltip: "Fishing Lure (+25 Fishing
+-- Skill) (10 min)". 0 if there's none.
+local function PoleLureBonus()
+	local data = C_TooltipInfo and C_TooltipInfo.GetInventoryItem and C_TooltipInfo.GetInventoryItem("player", INVSLOT_MAINHAND or 16)
+	local fishing = (ns.GetFishingName and ns.GetFishingName() or "Fishing"):lower()
+	for _, line in ipairs(data and data.lines or {}) do
+		local text = line.leftText
+		if type(text) == "string" and not Secret(text) then
+			local lower = text:lower()
+			if (lower:find(fishing, 1, true) or lower:find("fishing", 1, true)) and text:match("%(%d+[^%d%)]+%)%s*$") then
+				local n = text:match("%+%s*(%d+)")
+				if n then
+					return tonumber(n)
+				end
+			end
+		end
+	end
+	return 0
+end
+
+local lastSpell -- { spell, item, at }: the last spell cast from an item, not a known lure's
+local wasFed = false
+
+local finder = CreateFrame("Frame")
+for _, event in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_SUCCEEDED",
+	"UNIT_INVENTORY_CHANGED", "UNIT_AURA" }) do
+	finder:RegisterUnitEvent(event, "player")
+end
+finder:SetScript("OnEvent", function(_, event, ...)
+	if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+		local _, _, spellID = ...
+		if type(spellID) ~= "number" or Secret(spellID) or KnownLureSpell(spellID) then
+			return
+		end
+		-- The item behind it, while it's still in the bags (the last one goes as the spell ends).
+		local item = ItemForSpell(spellID)
+		if item then
+			lastSpell = { spell = spellID, item = item, at = GetTime() }
+		elseif lastSpell and lastSpell.spell == spellID then
+			lastSpell.at = GetTime()
+		end
+	elseif event == "UNIT_INVENTORY_CHANGED" then
+		-- A new lure: a spell just cast from an item, and a timed Fishing bonus on the pole that
+		-- isn't one of the known lures' enchants.
+		if not (lastSpell and GetTime() - lastSpell.at <= SPELL_WINDOW) then
+			return
+		end
+		if not (ns.Lure and ns.Lure.MainHandPole and ns.Lure.MainHandPole()) then
+			return
+		end
+		local has, _, _, enchantID = GetWeaponEnchantInfo()
+		if not has or type(enchantID) ~= "number" or Secret(enchantID) or KNOWN_LURE_ENCHANTS[enchantID] then
+			return
+		end
+		local finds = NewFinds()
+		local bonus = PoleLureBonus()
+		if finds and bonus > 0 and not finds.lures[enchantID] then
+			finds.lures[enchantID] = { spell = lastSpell.spell, item = lastSpell.item, bonus = bonus,
+				name = C_Item.GetItemNameByID(lastSpell.item), zone = GetRealZoneText(), time = GetServerTime() }
+			Report.Forget()
+		end
+	else
+		-- A new fishing food: Well Fed with Fishing skill, just after eating something OneCast
+		-- doesn't list.
+		local bonus = ns.Food and ns.Food.Active and ns.Food.Active()
+		local fed = bonus ~= nil
+		if fed and not wasFed and lastSpell and GetTime() - lastSpell.at <= FOOD_WINDOW and not KnownFood(lastSpell.item) then
+			local finds = NewFinds()
+			if finds and not finds.foods[lastSpell.item] then
+				finds.foods[lastSpell.item] = { spell = lastSpell.spell, bonus = bonus,
+					name = C_Item.GetItemNameByID(lastSpell.item), zone = GetRealZoneText(), time = GetServerTime() }
+				Report.Forget()
+			end
+		end
+		wasFed = fed
+	end
+end)
+
+-- The data report's findings for them: { key, text, title, detail } each.
+function Report.NewFindings()
+	local out = {}
+	local finds = OneCastCharDB and OneCastCharDB.newFinds
+	if not finds then
+		return out
+	end
+	local enchants = {}
+	for id in pairs(finds.lures or {}) do
+		enchants[#enchants + 1] = id
+	end
+	table.sort(enchants)
+	for _, id in ipairs(enchants) do
+		local f = finds.lures[id]
+		local name = f.name or ("item " .. (f.item or "?"))
+		out[#out + 1] = { key = "lure:" .. id,
+			text = string.format("A lure OneCast doesn't know: %s (%s), +%d Fishing (enchant %d, spell %d), used in %s",
+				name, tostring(f.item or "?"), f.bonus or 0, id, f.spell or 0, f.zone or "?"),
+			title = name, detail = string.format("A lure OneCast doesn't know yet: +%d Fishing on your pole.", f.bonus or 0) }
+	end
+	local foods = {}
+	for id in pairs(finds.foods or {}) do
+		foods[#foods + 1] = id
+	end
+	table.sort(foods)
+	for _, id in ipairs(foods) do
+		local f = finds.foods[id]
+		local name = f.name or ("item " .. id)
+		out[#out + 1] = { key = "food:" .. id,
+			text = string.format("A fishing food OneCast doesn't know: %s (%d), Well Fed +%d Fishing (spell %d), eaten in %s",
+				name, id, f.bonus or 0, f.spell or 0, f.zone or "?"),
+			title = name, detail = string.format("A fishing food OneCast doesn't know yet: Well Fed with +%d Fishing.", f.bonus or 0) }
+	end
+	return out
 end

@@ -6,6 +6,22 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.2.8",
+		date = "2 December 2026",
+		sections = {
+			{ "New", {
+				{ "Five new bobber markers.", "Mark your bobber has new looks under Options > While fishing > Marker: a Halo turning round your bobber, Ripples spreading over the water, Orbiting lights, Sparkles, and a Beacon hovering above it. All in your Beam colour." },
+			} },
+			{ "Changed", {
+				{ "New lures and foods in your data report.", "If you use a lure or eat a fishing food OneCast doesn't know yet, your data report (Feedback page) now lists it with its Fishing bonus, so it can be added for everyone." },
+				{ "A livelier bobber beam.", "Mark your bobber's light now rises out of the water as your bobber lands, with a ring closing in on it, and two strands of light wind up the column. A dark veil under the light keeps it clear on bright water, snow or sand, and everything moves more smoothly." },
+			} },
+			{ "Fixed", {
+				{ "Bobber beam with Reduce motion.", "With Reduce motion on, Mark your bobber's glow and light beam never appeared. They now show at once and hold still. Thanks to the player who reported it on CurseForge, with the cause!" },
+			} },
+		},
+	},
+	{
 		version = "1.2.7",
 		date = "29 November 2026",
 		sections = {
