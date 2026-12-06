@@ -17,6 +17,7 @@ Every cast, reel and lure is still your own press. OneCast never fishes for you.
 
 ### 🎣 One-button fishing
 - One key casts, then the same key reels in your bobber using the game's soft-interact.
+- **Early recast window (optional):** correcting a cast that missed a pool takes one more press of the same key. Enable it under **Options → Fishing**. For 1.5 seconds after each cast, the key stops and casts again; afterwards it reels normally. Adjust the window from 0.25 to 3 seconds. Off by default. Each recast needs your own press; OneCast does not detect whether the bobber landed in a pool. Right-click the bobber to collect a bite during this window.
 - With no pole on, the key equips the best one in your bags.
 - **Key while your pole is on (optional):** a second key, such as Space, that casts and reels only while your pole is on and does its usual job (jumping) the rest of the time and in a fight. The game's own key bindings aren't changed. Set it under the cast key in **Options → Fishing**. It can't be the cast key itself, which already fishes all the time.
 - Your weapons are remembered and put back after a break (you choose how long), when combat starts, or with **Done fishing**.

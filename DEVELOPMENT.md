@@ -14,6 +14,34 @@ Forever runs the modern (Midnight-era) addon API but `loadstring_untainted` is m
 
 Each cast and reel is still one hardware press; nothing is automated.
 
+### Optional early recast window
+
+`quickRecast` is off by default. With it on, `quickRecastWindow` (1.5 seconds by default,
+0.25–3 seconds) temporarily routes the usual cast/pole/controller keys to
+`OneCastQuickRecastButton` after a Fishing channel starts. A fresh press runs a native
+`/stopcasting` + `/cast` macro, limited to Fishing and out of combat. After the window,
+the existing `INTERACTTARGET` binding handles reeling. Gear/lure preparation still
+uses the original cast button. An early bite can be collected by right-clicking the bobber.
+
+The expiry timer only changes bindings; it never casts or interacts. A serial token
+invalidates old callbacks, and `PreClick` rechecks the deadline, current Fishing
+channel and equipped pole. If an event or timer was delayed, a stale recast press is
+discarded and the next press uses the normal binding. Old channel-stop GUIDs cannot
+clear a newer cast. Combat, channel stops and world transitions clear the window;
+leaving the world also follows the normal line-in/gear idle cleanup path. No secure
+snippets, pool-boundary detection or synthetic/repeated input are used.
+
+The checkbox and slider use `OPTIONS`, `CHOICES`, `OPTION_PAGES` and `OPTION_PARENT`,
+so both settings surfaces share the same callbacks. Existing saved durations are kept.
+
+For the mocked core checks, install `lupa` (`python -m pip install lupa`) and run
+`python tools/test_quick_recast.py`. They exercise the real `OneCast.lua` with mocked
+WoW APIs, not the native secure engine or the full gear/lure modules. A player has
+confirmed keyboard recasting in Forever with the same core flow and a 2-second
+window; controller, combat and delayed-event scenarios still need independent
+in-game coverage. If a number-pad key suddenly stops working, check Num Lock:
+`NUMPAD0` and `INSERT` are different inputs.
+
 ### Files
 
 | File | What it holds |
