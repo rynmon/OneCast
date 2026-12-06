@@ -31,6 +31,8 @@ local defaults = {
 	reduceMotion = false,    -- accessibility: OneCast's animations stopped
 	doubleClick = true,
 	softInteract = true,
+	quickRecast = false,
+	quickRecastWindow = 1.5,
 	soundBoost = true,
 	quietOthers = false,
 	quietLevel = 0, -- percent of the player's own music, ambience and dialog volume
@@ -126,6 +128,8 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["With a fishing pole equipped, double right-click the world to cast. Right-click the bobber to reel in."] },
 	{ cmd = "softinteract", key = "softInteract", label = L["Soft-interact while fishing"],
 		tooltip = L["Lets the cast key reel in: while your line is out, the game picks out your bobber as what you'd interact with, so a press reels it in wherever you're looking. Turn it off only if another addon sets the game's soft targeting and the two disagree."] },
+	{ cmd = "quickrecast", key = "quickRecast", label = L["Recast with the fishing key at the start"],
+		tooltip = L["For a short time after each cast, pressing your fishing key stops that cast and casts again. Afterwards the same key reels in as usual. Every recast needs a new press; the addon does not check whether the bobber is in a pool. An early bite can still be collected by right-clicking the bobber."] },
 	{ cmd = "foodreminder", key = "foodReminder", label = L["Fishing food reminders"],
 		tooltip = L["While your pole is on, say in chat when your fishing food's Well Fed wears off, and which food in your bags to eat. Some cooked fish raise your Fishing skill for 15 minutes; the tackle box has a button to eat the best you have."] },
 	{ cmd = "clean", key = "cleanView", label = L["Hide the game's interface while fishing"],
@@ -223,7 +227,7 @@ local OPTIONS = ns.Retranslate({
 -- l10n: keys (page and section names are keys: Hub.lua translates them as it shows them)
 local OPTION_PAGES = {
 	{ name = "Fishing",
-		{ "Casting", "castKey", "poleKey", "doubleClick", "softInteract" },
+		{ "Casting", "castKey", "poleKey", "doubleClick", "softInteract", "quickRecast", "quickRecastWindow" },
 		{ "Pole and gear", "autoEquip", "fishingOutfit", "restoreDelay", "restoreOnCombat" },
 		{ "Loot and bags", "autoLootFishing", "fastLoot", "openWithCast", "autoLootHint", "bagWarning" },
 		{ "Selling and prices", "junkMode", "auctionSource" },
@@ -264,6 +268,7 @@ local OPTION_PAGES = {
 -- Greyed out and indented while the option they belong to is off.
 -- { key, value }: the setting belongs to that choice, and is greyed out unless it's chosen.
 local OPTION_PARENT = {
+	quickRecastWindow = "quickRecast",
 	sessionBreak = { "sessionStart", "break" },
 	beamColor = "bobberMarker",
 	bobberStyle = "bobberMarker",
@@ -283,6 +288,10 @@ local UpdateLoot -- below: auto loot while fishing
 -- page are both built from this. A `list` setting is a dropdown of { value, text } pairs; the others
 -- are sliders from `min` to `max` in `step`s, shown with `format`. `char` keeps it per character.
 local CHOICES = ns.Retranslate({
+	quickRecastWindow = { label = L["Early recast window"], kind = "number", min = 0.25, max = 3, step = 0.25,
+		tooltip = L["Seconds after each cast during which your fishing key stops and recasts instead of reeling in. Each new cast starts a new window. Outside this window the key retrieves the catch normally."],
+		format = function(value) return string.format("%.2f s", value) end,
+		onChange = function() ns.RefreshQuickRecast() end },
 	sessionStart = { label = L["Start a new session"], kind = "string",
 		tooltip = L["When OneCast starts a new session by itself. The one before goes into your session history (the Records tab), so you can still see how it went. Reset always starts one."],
 		list = function()
@@ -587,6 +596,7 @@ _G.BINDING_NAME_ONECAST_WINDOW = L["OneCast window (the page you last used)"]
 local db
 local fishingName
 local fishing = false
+local quickRecast = { serial = 0 }
 local lastRightClick = 0
 -- Borrowed CVars by group, each cvar -> { original = value, ours = value }: "cast" for the
 -- length of one cast, "quiet" for as long as the pole is equipped. No CVar is in both.
@@ -900,6 +910,60 @@ local function CheckBagSpace()
 	end
 end
 
+-- Timers only change what the next physical press does. They never cast or interact.
+local function CancelQuickRecastTimer()
+	quickRecast.serial = quickRecast.serial + 1
+	if quickRecast.timer then
+		quickRecast.timer:Cancel()
+		quickRecast.timer = nil
+	end
+end
+
+local function QuickRecastSeconds()
+	local seconds = tonumber(db and db.quickRecastWindow) or defaults.quickRecastWindow
+	if seconds ~= seconds then seconds = defaults.quickRecastWindow end
+	return math.max(0.25, math.min(3, seconds))
+end
+
+local function QuickRecastReady()
+	return db and db.quickRecast and fishing and quickRecast.started and fishingName
+		and quickRecast.button and quickRecast.button:GetAttribute("macrotext")
+		and GetTime() - quickRecast.started < QuickRecastSeconds()
+end
+
+local function BindReelKeys()
+	if InCombatLockdown() then return end
+	ClearOverrideBindings(reelOwner)
+	if not fishing then return end
+	local recast = QuickRecastReady()
+	local function Bind(key)
+		if recast then
+			SetOverrideBindingClick(reelOwner, true, key, "OneCastQuickRecastButton", "LeftButton")
+		else
+			SetOverrideBinding(reelOwner, true, key, "INTERACTTARGET")
+		end
+	end
+	for _, key in ipairs(ns.CastKeys()) do Bind(key) end
+	if ns.Controller then
+		for _, key in ipairs(ns.Controller.ReelKeys()) do Bind(key) end
+	end
+end
+
+function ns.RefreshQuickRecast()
+	CancelQuickRecastTimer()
+	if InCombatLockdown() then return end
+	BindReelKeys()
+	if QuickRecastReady() then
+		local serial = quickRecast.serial
+		local remaining = QuickRecastSeconds() - (GetTime() - quickRecast.started)
+		quickRecast.timer = C_Timer.NewTimer(remaining, function()
+			if serial ~= quickRecast.serial then return end
+			quickRecast.timer = nil
+			BindReelKeys()
+		end)
+	end
+end
+
 local function StartReelMode()
 	if InCombatLockdown() then
 		return
@@ -913,19 +977,17 @@ local function StartReelMode()
 	if db.soundBoost then
 		LeaseCVars("cast", SOUND_CVARS)
 	end
-	for _, key in ipairs(ns.CastKeys()) do
-		SetOverrideBinding(reelOwner, true, key, "INTERACTTARGET")
-	end
 	-- A controller's fishing button reels too: its cast binding steps aside first.
 	if ns.Controller then
 		ns.Controller.Update()
-		for _, key in ipairs(ns.Controller.ReelKeys()) do
-			SetOverrideBinding(reelOwner, true, key, "INTERACTTARGET")
-		end
 	end
+	ns.RefreshQuickRecast()
 end
 
 local function StopReelMode()
+	CancelQuickRecastTimer()
+	quickRecast.started = nil
+	quickRecast.castGUID = nil
 	if not InCombatLockdown() then
 		ClearOverrideBindings(reelOwner)
 	end
@@ -939,6 +1001,22 @@ local equippingPress = false -- the key went down and equipped a pole, and hasn'
 local reelEndedAt = 0        -- when the line last came in
 local doubleClickArmed = false -- a double right-click's mouse-up is about to cast
 local REEL_RELEASE_WINDOW = 1 -- seconds a key-up still counts as releasing that reel-in
+
+-- A secure macro on a fresh hardware press, with the same key-down/up preference as
+-- the normal cast button. No SecureHandler snippets (unavailable on Forever).
+quickRecast.button = CreateFrame("Button", "OneCastQuickRecastButton", UIParent, "SecureActionButtonTemplate")
+quickRecast.button:RegisterForClicks("AnyUp", "AnyDown")
+quickRecast.button:SetAttribute("type", "macro")
+quickRecast.button:HookScript("PreClick", function(self)
+	if InCombatLockdown() then return end
+	local _, _, _, _, _, _, _, spellID = UnitChannelInfo("player")
+	local valid = QuickRecastReady() and spellID and not (issecretvalue and issecretvalue(spellID))
+		and SpellName(spellID) == fishingName and HasFishingPole()
+	self:SetAttribute("type", valid and "macro" or nil)
+	-- If a timer/event was delayed, a stale recast binding must never cancel a later
+	-- catch or another channel. Give the next press back to native interaction.
+	if not valid then ns.RefreshQuickRecast() end
+end)
 
 -- The secure cast button. Attributes are set once, out of combat, at login.
 local button = CreateFrame("Button", BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
@@ -1206,6 +1284,7 @@ local function SetupSettings()
 	ns.optionSettings = {}
 
 	local ON_CHANGE = {
+		quickRecast = function() ns.RefreshQuickRecast() end,
 		minimapButton = UpdateMinimapVisibility,
 		catchWindow = function()
 			if ns.CatchWindow then
@@ -1535,6 +1614,12 @@ local function ApplyFishingSpell()
 	if fishingName and not InCombatLockdown() and button:GetAttribute("spell") ~= fishingName then
 		button:SetAttribute("spell", fishingName)
 	end
+	if fishingName and not InCombatLockdown() then
+		-- The second condition also accepts the old channel state in the click that
+		-- just stopped it; some clients update UnitChannelInfo only afterwards.
+		quickRecast.button:SetAttribute("macrotext", "/stopcasting [nocombat,channeling:" .. fishingName
+			.. "]\n/cast [nocombat,nochanneling][nocombat,channeling:" .. fishingName .. "] " .. fishingName)
+	end
 end
 
 local function IsFishingSpell(spellID)
@@ -1586,6 +1671,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_LEAVING_WORLD")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -1658,9 +1744,11 @@ events:SetScript("OnEvent", function(_, event, ...)
 			ns.Setup.OnLogin() -- a new install, or no cast key yet: the setup
 		end
 	elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
-		local _, _, spellID = ...
+		local _, castGUID, spellID = ...
 		if IsFishingSpell(spellID) then
 			fishing = true
+			quickRecast.started = GetTime()
+			quickRecast.castGUID = castGUID
 			StartReelMode()
 			Watch()
 			CheckBagSpace()
@@ -1669,9 +1757,19 @@ events:SetScript("OnEvent", function(_, event, ...)
 			ns.Gear.OnCast()
 		end
 	elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+		local _, castGUID = ...
+		-- A cancelled cast's late STOP must not clear the new cast's bindings.
+		if quickRecast.castGUID and castGUID and quickRecast.castGUID ~= castGUID then return end
 		if fishing then
 			StopWatch()
 			LineIn()
+		end
+	elseif event == "PLAYER_LEAVING_WORLD" then
+		StopWatch()
+		if fishing then
+			LineIn() -- also start the normal gear idle timer when a loading screen ends a cast
+		else
+			StopReelMode()
 		end
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		-- Past a loading screen, a line that was out is gone.
@@ -1681,6 +1779,9 @@ events:SetScript("OnEvent", function(_, event, ...)
 		end
 		UpdatePoleKey() -- the gear's known by now, if it wasn't at login
 	elseif event == "PLAYER_REGEN_DISABLED" then
+		CancelQuickRecastTimer()
+		quickRecast.started = nil
+		quickRecast.castGUID = nil
 		ns.Gear.OnCombatStart()
 		-- Last chance before lockdown: give every key back to its normal binding.
 		fishing = false
@@ -1703,6 +1804,8 @@ events:SetScript("OnEvent", function(_, event, ...)
 		UpdateLoot()
 		UpdatePoleKey()
 	elseif event == "PLAYER_LOGOUT" then
+		CancelQuickRecastTimer()
+		quickRecast.started = nil
 		-- CVars are saved on logout; never save ours.
 		ReleaseCVars("cast")
 		ReleaseCVars("quiet")

@@ -10,6 +10,7 @@ ns.CHANGELOG = {
 		date = "2 December 2026",
 		sections = {
 			{ "New", {
+				{ "Optional early recast window.", "Under Options > Fishing, enable Recast with the fishing key at the start. For the first 1.5 seconds after each cast, the same key stops and casts again; afterwards it reels normally. Adjust the window from 0.25 to 3 seconds. Off by default. Every recast needs a fresh press; no pool detection or autonomous fishing." },
 				{ "Five new bobber markers.", "Mark your bobber has new looks under Options > While fishing > Marker: a Halo turning round your bobber, Ripples spreading over the water, Orbiting lights, Sparkles, and a Beacon hovering above it. All in your Beam colour." },
 			} },
 			{ "Changed", {
