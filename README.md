@@ -27,7 +27,7 @@ Every cast, reel and lure is still your own press. OneCast never fishes for you.
 - Warns you when you cast with full bags.
 
 ### 🎮 Controller support
-- A **fishing button** that casts and reels while your pole is on, and goes back to normal the moment the pole comes off or combat starts.
+- A **fishing button** that casts and reels while your pole is on, and goes back to normal the moment the pole comes off or combat starts. If it's also your Interact button, it still interacts with an NPC, chest or mailbox in front of you.
 - **Window navigation:** in Forever's gamepad interface, OneCast's windows join the game's own. The D-pad moves, A presses and B closes, side tabs included.
 - Your controller's own **button icons**, at a size you choose, and **rumble** with rare-catch alerts.
 - Works in Forever's gamepad interface and with a gamepad on in the standard one (ConsolePort and the like).

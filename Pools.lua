@@ -39,6 +39,7 @@ local function IsPoolName(name)
 	end
 	return false
 end
+Pools.IsPoolName = IsPoolName
 
 -- The zone map the player is on, skipping up from any smaller map, with their position on it.
 local function ZonePosition()

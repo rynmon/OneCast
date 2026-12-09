@@ -4,7 +4,8 @@
 --    button casts and reels in place of whatever it normally does, A / Cross by default, and a
 --    second opens the OneCast window. With both triggers held (or one, your choice) the fishing
 --    button works with no pole on too, so the first press can put the pole on. Everything goes
---    back the moment the pole comes off or combat starts.
+--    back the moment the pole comes off or combat starts. A button that's normally Interact (X
+--    on many pads) is Interact again while there's something in front of you to interact with.
 -- 2. Window navigation. In Forever's gamepad interface, OneCast's windows join the game's own
 --    navigation (the D-pad moves between buttons, A presses, B closes), with the side tabs part
 --    of whichever page is open.
@@ -219,6 +220,73 @@ windowButton:SetScript("OnClick", function()
 	end
 end)
 
+-- Something to interact with, as the game's own Interact has it (the soft-interact target): an
+-- NPC, a chest, a mailbox. Not a bobber (yours stays a moment after the line comes in), a pool or
+-- another player, or the fishing button would stop casting beside them. What can't be read doesn't
+-- count either: casting comes first.
+local function InteractInFront()
+	local guid = UnitGUID("softinteract")
+	if Secret(guid) or type(guid) ~= "string" or guid:find("^Player%-") then
+		return false
+	end
+	if guid:find("^GameObject%-") then
+		local id = tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)") or "")
+		local name = UnitName("softinteract")
+		if not id or id == ns.BOBBER_ID or Secret(name) or type(name) ~= "string" then
+			return false
+		end
+		return not ns.Pools.IsPoolName(name)
+	end
+	return true
+end
+
+local inFront = false    -- InteractInFront, when the buttons were last taken
+local given = {}         -- keys that interact for now, instead of OneCast's job
+local binding = false    -- Update is changing bindings: not news to it
+local ownJob             -- what the fishing button does without OneCast (for /onecast pad)
+
+-- What a key does without OneCast. Only right with OneCast's own overrides cleared.
+local function OwnJob(key)
+	local ok, action = pcall(GetBindingAction, key, true)
+	return ok and type(action) == "string" and not Secret(action) and action or ""
+end
+
+-- A key is the game's Interact button. The gamepad interface doesn't say what its buttons do (the
+-- job reads as ""): there it's the controller button bound to Interact, or X / Square, the game's
+-- own choice, if none is.
+local function IsInteract(key, job)
+	if job ~= "" then
+		return job:find("INTERACT", 1, true) ~= nil
+	end
+	if not Controller.Native() then
+		return false
+	end
+	local padBound = false
+	for _, bound in ipairs({ GetBindingKey("INTERACTTARGET") }) do
+		if bound == key then
+			return true
+		end
+		padBound = padBound or bound:find("^PAD") ~= nil
+	end
+	return not padBound and key == "PAD3"
+end
+
+-- Take a key for one of OneCast's buttons, or for Interact if that's its own job and there's
+-- something to interact with. Returns the key's own job.
+local function Take(key, buttonName, wasGiven)
+	local job = OwnJob(key)
+	if inFront and IsInteract(key, job) then
+		given[key] = true
+		SetOverrideBinding(owner, true, key, "INTERACTTARGET") -- as reeling in does
+		return job
+	end
+	SetOverrideBindingClick(owner, true, key, buttonName, "LeftButton")
+	if wasGiven[key] and buttonName == BUTTON_NAME and ns.IgnoreRelease then
+		ns.IgnoreRelease() -- the press that emptied the chest may still be down: no cast as it comes up
+	end
+	return job
+end
+
 -- Take or give back the buttons, as things stand now. Never in combat: bindings are locked
 -- then, and combat's start gives them back first.
 function Controller.Update()
@@ -230,19 +298,26 @@ function Controller.Update()
 			Controller.WindowHidden(frame)
 		end
 	end
+	binding = true
 	ClearOverrideBindings(owner)
+	binding = false
 	held = false
+	local wasGiven = given
+	given = {}
 	local key = Controller.Active() and Controller.FishingKey()
 	-- While a line is out, the reel bindings (OneCast.lua) have the keys.
 	if not key or (ns.IsFishing and ns.IsFishing()) or WindowFocused() then
 		return
 	end
 	if ns.HasFishingPole and ns.HasFishingPole() then
-		SetOverrideBindingClick(owner, true, key, BUTTON_NAME, "LeftButton")
+		inFront = InteractInFront()
 		local window = Controller.WindowKey()
+		binding = true
+		ownJob = Take(key, BUTTON_NAME, wasGiven)
 		if window then
-			SetOverrideBindingClick(owner, true, window, windowButton:GetName(), "LeftButton")
+			Take(window, windowButton:GetName(), wasGiven)
 		end
+		binding = false
 		held = true
 		if not noticed and ns.db and not ns.db.padNoticeSeen then
 			noticed = true
@@ -253,6 +328,13 @@ function Controller.Update()
 	end
 	if ns.Mini and ns.Mini.Refresh then
 		ns.Mini.Refresh()
+	end
+end
+
+-- What's in front of you changed: an Interact button changes hands with it.
+local function CheckInFront()
+	if held and InteractInFront() ~= inFront then
+		Controller.Update()
 	end
 end
 
@@ -1146,6 +1228,9 @@ function Controller.MiniItems()
 	end
 	local fishing = ns.IsFishing and ns.IsFishing()
 	if not (held or fishing) then
+		if ns.HasFishingPole and ns.HasFishingPole() then
+			return {} -- it's on already: a window or a fight has the buttons
+		end
 		local entry = Controller.StartPrefix() and Valid(ns.db.padStart or "both", Controller.STARTS)
 		if not entry then
 			return {}
@@ -1154,9 +1239,12 @@ function Controller.MiniItems()
 			or entry[1] == "left" and { "PADLTRIGGER", key } or { "PADRTRIGGER", key }
 		return { { keys, L["Put your pole on"] } }
 	end
-	local items = { { { key }, fishing and "Reel in" or "Cast" } }
+	local items = {}
+	if fishing or not given[key] then
+		items[1] = { { key }, fishing and "Reel in" or "Cast" }
+	end
 	local window = Controller.WindowKey()
-	if window and not fishing then
+	if window and not fishing and not given[window] then
 		items[#items + 1] = { { window }, "OneCast" }
 	end
 	return items
@@ -1203,6 +1291,8 @@ function Controller.Status()
 	ns.Print(L["buttons taken now: "] .. YesNo(held) .. L[" | a window has the focus: "] .. YesNo(WindowFocused())
 		.. L[" | it's OneCast's: "] .. YesNo(OursFocused()) .. L[" | more options on X: "] .. YesNo(navBound)
 		.. L[" | the game's navigation found: "] .. YesNo(manager ~= nil))
+	ns.Print(string.format(L["the fishing button's own job: %s | something to interact with: %s"],
+		(ownJob and ownJob ~= "" and ownJob or "?") .. (key and IsInteract(key, ownJob or "") and " (Interact)" or ""), YesNo(InteractInFront())))
 	local names = {}
 	local function Name(frame)
 		local ok, name = pcall(function()
@@ -1282,6 +1372,8 @@ local function SetStart(on)
 	ClearOverrideBindings(startOwner)
 	if on then
 		SetOverrideBindingClick(startOwner, true, Controller.FishingKey(), BUTTON_NAME, "LeftButton")
+	elseif ns.HasFishingPole and ns.HasFishingPole() then
+		Controller.Update() -- the pole went on: the button's own job can be read again
 	end
 end
 
@@ -1339,10 +1431,16 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("UPDATE_BINDINGS")
 -- Each only if this client has it: an unknown event's name is an error.
 for _, name in ipairs({ "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_ACTIVE_CHANGED",
-	"GAME_PAD_CONFIGS_CHANGED", "INPUT_DEVICE_INTERFACE_TRANSITION" }) do
+	"GAME_PAD_CONFIGS_CHANGED", "PLAYER_SOFT_INTERACT_CHANGED", "INPUT_DEVICE_INTERFACE_TRANSITION" }) do
 	if ns.RegisterAnyEvent then
 		ns.RegisterAnyEvent(events, { name })
 	end
+end
+-- Several events at once (a swap of gear, a set of bindings) are one look.
+local queued = false
+local function RunQueued()
+	queued = false
+	Controller.Update()
 end
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_REGEN_DISABLED" then
@@ -1353,9 +1451,14 @@ events:SetScript("OnEvent", function(_, event)
 		ClearOverrideBindings(adjustOwner)
 		held, navBound, startHeld = false, false, false
 		adjustOn, padHeld = nil, nil
-	else
+	elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+		if held then
+			C_Timer.After(0, CheckInFront)
+		end
+	elseif not queued and not (event == "UPDATE_BINDINGS" and binding) then
 		-- After OneCast's own handlers, and the pole's swap, have settled.
-		C_Timer.After(0, Controller.Update)
+		queued = true
+		C_Timer.After(0, RunQueued)
 	end
 end)
 
@@ -1384,7 +1487,7 @@ function Controller.Tick(elapsed)
 		and not (ns.IsFishing and ns.IsFishing()) and not WindowFocused()
 	if (want and true or false) ~= held then
 		Controller.Update()
-	elseif held then
+	elseif held and not given[Controller.FishingKey()] then
 		Claim(owner, Controller.FishingKey(), BUTTON_NAME)
 	end
 end

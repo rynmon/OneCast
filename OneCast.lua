@@ -940,6 +940,12 @@ local reelEndedAt = 0        -- when the line last came in
 local doubleClickArmed = false -- a double right-click's mouse-up is about to cast
 local REEL_RELEASE_WINDOW = 1 -- seconds a key-up still counts as releasing that reel-in
 
+-- A controller's fishing button was the game's Interact until now (Controller.lua): a key-up with
+-- no key-down before it is that press ending, as with a reel-in.
+function ns.IgnoreRelease()
+	reelEndedAt = GetTime()
+end
+
 -- The secure cast button. Attributes are set once, out of combat, at login.
 local button = CreateFrame("Button", BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
 button:RegisterForClicks("AnyUp", "AnyDown")

@@ -6,6 +6,15 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.2.9",
+		date = "9 December 2026",
+		sections = {
+			{ "Fixed", {
+				{ "Casting on X.", "With X / Square as your controller's fishing button, it now opens mailboxes and chests and talks to NPCs in front of you instead of casting. Thanks to user_elgzep50myg5bssc for reporting it!" },
+			} },
+		},
+	},
+	{
 		version = "1.2.8",
 		date = "2 December 2026",
 		sections = {

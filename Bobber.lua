@@ -14,6 +14,7 @@ local Bobber = {}
 ns.Bobber = Bobber
 
 local BOBBER_ID = 35591    -- the fishing bobber's object ID, the sixth part of its GUID
+ns.BOBBER_ID = BOBBER_ID   -- for Controller.lua
 local GLOW = "BonusChest-CircleGlow"
 local RING = "PowerSwirlAnimation-YellowRing"
 local SPARK = "Interface\\Cooldown\\star4"
