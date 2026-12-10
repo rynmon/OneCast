@@ -813,7 +813,7 @@ end
 
 -- One card: `l` the catch, { id, name, link, icon, quality }; `header` the gold line over its name.
 -- opts.preview: over the windows (asked for from the setup or the options); opts.quiet: no
--- sound; opts.progress: the collection's progress in the corner.
+-- sound; opts.progress: the collection's progress in the corner, or { caught, total } for it.
 local function ShowCard(l, header, opts)
 	local c, i = FreeCard()
 	c.itemID, c.link = l.id, l.link
@@ -839,7 +839,9 @@ local function ShowCard(l, header, opts)
 		c.sub:SetText("")
 	end
 	local caught, total = 0, 0
-	if opts.progress and ns.Collection and ns.Collection.Progress then
+	if type(opts.progress) == "table" then
+		caught, total = opts.progress[1], opts.progress[2]
+	elseif opts.progress and ns.Collection and ns.Collection.Progress then
 		caught, total = ns.Collection.Progress()
 	end
 	c.progress:SetText(total > 0 and string.format(L["%d of %d"], caught, total) or "")
@@ -859,13 +861,14 @@ local function ShowCard(l, header, opts)
 	return c
 end
 
--- New for the collection (New catch card): `preview` and `test` say so in its heading.
-function Mini.NewCatchCard(l, preview, test, quiet)
+-- New for the collection (New catch card): `preview` and `test` say so in its heading. `progress`:
+-- { caught, total } for its corner, when the collection has moved on since (two new at once).
+function Mini.NewCatchCard(l, preview, test, quiet, progress)
 	if not l or (ns.db and ns.db.newCatchStyle and ns.db.newCatchStyle ~= "card" and not preview and not test) then
 		return
 	end
 	return ShowCard(l, (preview or test) and L["New for your collection (preview)"] or L["New for your collection!"],
-		{ preview = preview, quiet = quiet, progress = true })
+		{ preview = preview, quiet = quiet, progress = progress or true })
 end
 
 -- A rare or wanted catch, with "Rare catch alerts as" on Card: the card in place of the raid
@@ -903,8 +906,9 @@ function Mini.PreviewNewCatchCard(quiet)
 end
 
 -- A catch new to the collection, as "Show new catches as" says: the card, the raid warning, or
--- nothing. `test` (/onecast newcard test) shows it even with Off, as the card.
-function Mini.NewCatchAlert(l, test)
+-- nothing. `test` (/onecast newcard test) shows it even with Off, as the card. `progress`: as for
+-- NewCatchCard.
+function Mini.NewCatchAlert(l, test, progress)
 	local style = ns.db and ns.db.newCatchStyle or "card"
 	if style == "warning" then
 		local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
@@ -913,7 +917,7 @@ function Mini.NewCatchAlert(l, test)
 			PlaySound(SOUNDKIT.RAID_WARNING)
 		end
 	elseif style ~= "off" or test then
-		Mini.NewCatchCard(l, false, test)
+		Mini.NewCatchCard(l, false, test, nil, progress)
 	end
 end
 

@@ -175,8 +175,10 @@ function Collection.OnCatch(loot, zone)
 	end
 	-- And on screen for each, as "Show new catches as" says.
 	if ns.Mini and ns.Mini.NewCatchAlert then
-		for _, l in ipairs(newFish) do
-			ns.Mini.NewCatchAlert(l)
+		-- Two new at once (Luremaster's extra fish): each card counts up to itself, 11 then 12.
+		local caught, total = Collection.Progress()
+		for i, l in ipairs(newFish) do
+			ns.Mini.NewCatchAlert(l, nil, { caught - (#newFish - i), total })
 		end
 		-- Test mode (/onecast newcard test): a card for a catch that isn't new, the collection
 		-- and chat left as they are.
