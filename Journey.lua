@@ -41,7 +41,7 @@ Journey.RANKS = ns.Retranslate({
 		needs = { level = 20, skill = 125 }, fishFrom = 150, fishTo = 224,
 		where = { zone = "Stranglethorn Vale", x = 0.276, y = 0.774, label = L["Old Man Heming, Booty Bay"] } },
 	{ key = "artisan", name = "Artisan", cap = 300, from = 225, icon = "Interface\\Icons\\INV_Misc_Fish_14",
-		how = L["Nat Pagle's quest, Nat Pagle, Angler Extreme, on his island off Dustwallow Marsh: bring him one of each fish below."],
+		how = L["Nat Pagle's quest, Nat Pagle, Angler Extreme, on his island off Dustwallow Marsh. He only gives it from level 35, with Fishing 225: bring him one of each fish below."],
 		needs = { level = 35, skill = 225 }, fishFrom = 225, fishTo = 425, natFish = true,
 		where = { zone = "Dustwallow Marsh", x = 0.586, y = 0.602, label = L["Nat Pagle, Dustwallow Marsh"] } },
 })
