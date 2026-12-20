@@ -13,17 +13,29 @@ local ns = {}
 local chunk = assert(loadfile("Changelog.lua"))
 chunk("OneCast", ns) -- the addon's own `local ADDON, ns = ...`
 
+local function Bullets(list)
+	for _, bullet in ipairs(list) do
+		print("- **" .. bullet[1] .. "** " .. bullet[2])
+	end
+	print()
+end
+
 for _, release in ipairs(ns.CHANGELOG) do
 	if release.version == wanted then
 		print("Released " .. release.date .. ".")
 		print()
+		local feature = release.feature
+		if feature then
+			print("## " .. feature.title)
+			print()
+			print(feature.text)
+			print()
+			Bullets(feature.points)
+		end
 		for _, section in ipairs(release.sections) do
 			print("### " .. section[1])
 			print()
-			for _, bullet in ipairs(section[2]) do
-				print("- **" .. bullet[1] .. "** " .. bullet[2])
-			end
-			print()
+			Bullets(section[2])
 		end
 		print("Type `/onecast new` in game to see these notes any time.")
 		os.exit(0)

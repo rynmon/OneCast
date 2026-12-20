@@ -565,6 +565,11 @@ function Hub.IsMouseOverTabs()
 	return rail and rail:IsShown() and rail:IsMouseOver() or false
 end
 
+-- A page's name, by its tab's key.
+function Hub.Label(key)
+	return tabsByKey[key] and tabsByKey[key].label or ""
+end
+
 -- Open a page by its tab's key.
 function Hub.Open(key)
 	local def = tabsByKey[key] or tabsByKey.session
