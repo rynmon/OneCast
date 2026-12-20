@@ -28,6 +28,7 @@ ns.CHANGELOG = {
 				{ "What's biting now.", "A new page for the fish that keep hours, like Nightfin Snapper and Stonescale Eel: which are in, for how long, and where. It also lists what bites where you are. Open it from its tab, or type /onecast biting.", open = "biting" },
 				{ "Biting alerts.", "Tick a fish on that page, and a card tells you when it starts biting and when it's at its best." },
 				{ "AM/PM times.", "Show every time as 6:00 PM rather than 18:00. Turn it on in Options > General.", open = "options:General" },
+				{ "Start a character over.", "If you copied one character's saved settings to another, its catches came too and count twice. Type /onecast startover on the copy to clear them." },
 			} },
 			{ "Improved", {
 				{ "A tidier row of side tabs.", "They're in groups now. Journey and achievements share a tab, and so do What's new and feedback: switch between them along the top." },

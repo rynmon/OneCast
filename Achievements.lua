@@ -63,7 +63,7 @@ A.LIST = ns.Retranslate({
 			icon = "Interface\\Icons\\INV_Misc_PocketWatch_01" },
 		{ id = "time", title = L["Patience"], text = L["Spend %s fishing."], steps = { HOUR, 10 * HOUR, 50 * HOUR, 100 * HOUR },
 			show = "hours", icon = "Interface\\Icons\\Spell_Nature_TimeStop" },
-		{ id = "gold", title = L["Paid in fish"], text = L["Bring in %s in one session."], steps = { 5 * GOLD, 25 * GOLD, 100 * GOLD },
+		{ id = "gold", title = L["Paid in fish"], text = L["Bring in %s in one session."], steps = { 5 * GOLD, 25 * GOLD, 250 * GOLD },
 			show = "gold", icon = "Interface\\Icons\\INV_Misc_Coin_01" },
 		{ id = "friend", title = L["Old friends"], text = L["Catch the same fish %s times."], steps = { 100, 500, 1000 },
 			icon = "Interface\\Icons\\INV_Misc_Fish_21" },

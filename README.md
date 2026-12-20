@@ -239,6 +239,7 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 | `/onecast journey` | The Fishing ranks, and where to learn the next |
 | `/onecast done` | Done fishing: weapons and gear back on |
 | `/onecast reset` | Start a new session |
+| `/onecast startover` | Clear this character's fishing history, such as one copied from another character |
 | `/onecast plan` | Where to fish for gold, Cooking, Fishing or new catches |
 | `/onecast biting` | Which fish are biting at this hour, and for how long |
 | `/onecast route` | A route round this zone's fishing pools, on or off (`/onecast route next` skips a place). In Booty Bay, a short one of its own |

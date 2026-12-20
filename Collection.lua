@@ -146,6 +146,56 @@ function Collection.SyncCharacter()
 	end
 end
 
+-- Starting over: a character whose saved variables were copied from another's (its WTF folder)
+-- brings the other's catches with it, and they'd count twice. Everything fished goes; settings
+-- stay, and so do achievements, which belong to the account.
+local FISHED = { "log", "lifetime", "session", "zoneStats", "history", "bests", "notable", "lastCaught", "skill",
+	"lureRates", "containerLoot", "camp", "campDrops", "extravaganza", "journeyFinds", "newFinds", "cookRecipes",
+	"messagesWhileFishing", "reportFindings", "reportID" }
+
+-- This character out of the account's records, and a note for the next load to clear its own: the
+-- pages hold on to those tables, so they go as OneCast loads, before anything reads them.
+function Collection.StartOver()
+	local key, guid, store = CharKey(), UnitGUID and UnitGUID("player"), Store()
+	for itemID, entry in pairs(store.items) do
+		entry.byChar[key] = nil
+		if not next(entry.byChar) then
+			store.items[itemID] = nil
+		elseif entry.firstChar == key then
+			entry.firstTime, entry.firstChar, entry.firstZone = nil, nil, nil
+		end
+	end
+	store.chars[key] = nil
+	local achievements = ns.db.achievements
+	if achievements and achievements.chars and guid then
+		achievements.chars[guid] = nil
+	end
+	OneCastCharDB.startOver = true
+end
+
+function Collection.FinishStartOver()
+	if not OneCastCharDB.startOver then
+		return
+	end
+	for _, key in ipairs(FISHED) do
+		OneCastCharDB[key] = nil
+	end
+	OneCastCharDB.startOver = nil
+end
+
+StaticPopupDialogs["ONECAST_START_OVER"] = ns.Retranslate({
+	text = L["Clear %s's fishing history?\n\nIts catches, sessions and records go, here and in your collection's totals. Settings and earned achievements stay. This can't be undone, and reloads the game's interface."],
+	button1 = L["Clear it"],
+	button2 = CANCEL or "Cancel",
+	OnAccept = function()
+		Collection.StartOver()
+		ReloadUI()
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+})
+
 Collection.testCards = 0 -- catches left that show the new catch card anyway (test mode)
 
 -- Called by Stats.lua after a catch is counted. Returns how many fish were new.
