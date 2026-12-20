@@ -257,3 +257,8 @@ Every report pasted in the comments goes into OneCast's **fishing atlas**, relea
 ---
 
 Working on OneCast itself? See [DEVELOPMENT.md](DEVELOPMENT.md) for how it works and how releases are built.
+
+## Licence and credits
+OneCast is Copyright (C) 2026 rynmon, and free software under the [GNU General Public License, version 3](LICENSE), from version 1.3.0 on. You can use, change and share it under those terms. It comes with no warranty.
+
+Some of its Classic figures are worked out from GPL-licensed world databases: [CMaNGOS Classic-DB](https://github.com/cmangos/classic-db) (odds, zone levels, vendors and recipe sellers) and [VMaNGOS](https://github.com/vmangos/core) (where pools appear and what trunks hold). Thank you to both!
