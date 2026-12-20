@@ -6,6 +6,38 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.3.0",
+		date = "20 December 2026",
+		sections = {
+			{ "Plan my session", {
+				{ "Where to fish, for what you want.", "Pick a goal: money, Cooking skill, Fishing skill, new catches or trunk pools. OneCast lists the zones in your reach, best first, with what an hour in each should bring and any lure or food you'd need. Open it from its tab, or type /onecast plan." },
+				{ "Pool routes.", "Follow a loop past every place a zone's pools can appear, drawn on the world map, with a waypoint that moves on as you reach each one. Choose which pools to pass, only the best trunks, or a short loop round Booty Bay. Pool places come from Classic's data, plus any you've found." },
+				{ "Pools or open water?", "For money, each zone shows which of the two should pay more. Pools are worked out from Classic's odds, so take them as an estimate." },
+			} },
+			{ "New", {
+				{ "Cook your catch.", "The stats window's new Cooking row says about how many skill-ups the fish in your bags would give. Click it for what to cook, what you're short of and which fish to catch next. At 300 Cooking, it shows which fish sell for more cooked." },
+				{ "Cook next key.", "Set it in the game's key bindings. With your Cooking window open, each press cooks the next fish on that list." },
+				{ "Cooking ranks.", "Fisherman's journey can now show Cooking's ranks too: where to learn each one, what you need and the fish recipes that level you through it." },
+				{ "Your pool catches, counted apart.", "Stats now show what you catch from pools, and the gold an hour, next to open water. Point at a pool before you cast, so OneCast knows it's one." },
+				{ "What the water's worth.", "A pool's tooltip shows what a catch there is worth, and the world map card shows a zone's gold an hour." },
+				{ "How old your prices are.", "With Auctionator, OneCast shows when you last scanned, and reminds you at the auction house after three days. Turn the reminder off in Options > Fishing." },
+				{ "Suggest a better translation.", "If OneCast isn't in English for you, the Feedback page has a form for wording that could be better." },
+			} },
+			{ "Changed", {
+				{ "Records at auction prices.", "Your best gold an hour now uses auction prices if you have a price addon, and each finished session keeps what it was worth that day. Sessions from before this update show vendor prices only." },
+				{ "Controller buttons as pictures.", "The options show your controller's own button symbols instead of names like A / Cross." },
+				{ "Fuller translations.", "Many buttons, tooltips and messages that were still in English are now in your language." },
+			} },
+			{ "Fixed", {
+				{ "Fishing Extravaganza error.", "An error could appear when a character nearby yelled." },
+				{ "Numbers instead of names.", "Items you hadn't come across yet could show as \"item 12345\". Their names now load by themselves." },
+				{ "Buffs in a fight.", "Getting into combat could make OneCast say your fishing food or camp buff had run out when it hadn't." },
+				{ "Two new fish at once.", "Both New catch cards showed the same collection count. Each now shows its own." },
+				{ "Nat Pagle's quest.", "Fisherman's journey now says it needs level 35 as well as 225 Fishing." },
+			} },
+		},
+	},
+	{
 		version = "1.2.9",
 		date = "9 December 2026",
 		sections = {

@@ -118,12 +118,13 @@ local function PolePlan()
 	return plan
 end
 
+-- Each way a slot is filled: its colour and its words, the words looked up as they're shown.
 local HOW_TEXT = {
-	auto = GREY .. "Automatic|r",
-	chosen = GOOD .. L["Your pick|r"],
-	kept = GREY .. L["As you wear it|r"],
-	missing = RED .. L["Not in your bags|r"],
-	none = GREY .. L["Nothing to wear|r"],
+	auto = { GREY, L["Automatic|r"] },
+	chosen = { GOOD, L["Your pick|r"] },
+	kept = { GREY, L["As you wear it|r"] },
+	missing = { RED, L["Not in your bags|r"] },
+	none = { GREY, L["Nothing to wear|r"] },
 }
 
 local function Mark(on, text)
@@ -148,13 +149,13 @@ local function SlotMenu(info)
 			break
 		end
 		local text = Icon(c.id) .. (ItemName(c.link) or "?")
-			.. (c.bonus > 0 and (GOOD .. "  +" .. c.bonus .. "|r") or "") .. (c.worn and (GREY .. "  (worn)|r") or "")
+			.. (c.bonus > 0 and (GOOD .. "  +" .. c.bonus .. "|r") or "") .. (c.worn and (GREY .. L["  (worn)|r"]) or "")
 		entries[#entries + 1] = { Mark(choice == c.id, text), function()
 			G.SetChoice(info.slot, c.id)
 			Wardrobe.Refresh()
 		end }
 	end
-	ns.UI.ShowMenu(info.name, entries)
+	ns.UI.ShowMenu(ns.Gear.SlotName(info.name), entries)
 end
 
 local function PoleMenu()
@@ -255,7 +256,7 @@ local function SlotButton(parent, info, x, y, right)
 		if self.link then
 			GameTooltip:SetHyperlink(self.link)
 		else
-			GameTooltip:SetText(self.info.name)
+			GameTooltip:SetText(ns.Gear.SlotName(self.info.name))
 		end
 		local plan = self.plan
 		if plan then
@@ -299,10 +300,11 @@ local function Paint(b, plan)
 	end
 	b.glow:SetShown(plan.changes and true or false)
 	b.bonus:SetText((plan.bonus or 0) > 0 and ("+" .. plan.bonus) or "")
-	b.name:SetText(b.info.name)
+	b.name:SetText(ns.Gear.SlotName(b.info.name))
 	local name = ItemName(plan.link)
-	b.item:SetText(name and ((color and color.hex or "|cffffffff") .. name .. "|r") or (GREY .. "Empty|r"))
-	b.how:SetText((HOW_TEXT[plan.how] or "") .. (plan.changes and (GOOD .. L["  · goes on|r"]) or ""))
+	b.item:SetText(name and ((color and color.hex or "|cffffffff") .. name .. "|r") or (GREY .. L["Empty|r"]))
+	local how = HOW_TEXT[plan.how]
+	b.how:SetText((how and (how[1] .. L[how[2]]) or "") .. (plan.changes and (GOOD .. L["  · goes on|r"]) or ""))
 	-- The card: green where it adds Fishing (brighter where it goes on), red where your pick is
 	-- missing, grey where there's nothing to wear; as tall as its words.
 	local card = b.card

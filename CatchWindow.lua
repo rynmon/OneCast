@@ -177,7 +177,7 @@ function CatchWindow.Refresh()
 	local fit = Fit()
 	offset = math.max(0, math.min(offset, #rows - fit))
 	frame.title:SetText(L["Caught this session"])
-	frame.count:SetText(#rows > 0 and (GREY .. #rows .. (#rows == 1 and " kind" or " kinds") .. "|r") or "")
+	frame.count:SetText(#rows > 0 and (GREY .. string.format(#rows == 1 and L["%d kind|r"] or L["%d kinds|r"], #rows)) or "")
 	for i, row in ipairs(frame.rows) do
 		local r = i <= fit and rows[offset + i]
 		if r then
@@ -187,7 +187,7 @@ function CatchWindow.Refresh()
 			row.icon:SetTexture(r.icon)
 			row.icon:SetDesaturated(false)
 			ns.Stats.TreeRow(row, r.child, r.last)
-			row.name:SetText(r.label or r.name or ("item:" .. tostring(r.id)))
+			row.name:SetText(r.label or r.name or (L["item "] .. tostring(r.id)))
 			row.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
 			row.border:SetVertexColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
 			row.right:SetText(r.right or "")

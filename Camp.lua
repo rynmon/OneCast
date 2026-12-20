@@ -30,7 +30,7 @@ Camp.CRAFTS = ns.Retranslate({
 		blueprint = 273141, blueprintName = "Blueprint: Fishing Rack", buff = 1280341, buffName = "Uncommon Fishing",
 		blueprintFrom = L["drops from Gelihast in Blackfathom Deeps, not on every kill. Other players can trade it to you."],
 		blueprintKnown = { name = "Gelihast", npc = 6243 }, -- confirmed: a drop from it isn't news
-		blueprintShort = "Gelihast, Blackfathom Deeps",
+		blueprintShort = L["Gelihast, Blackfathom Deeps"],
 		blueprintWhere = { zone = "Ashenvale", x = 0.145, y = 0.142, label = L["Blackfathom Deeps, for Gelihast's Blueprint"] },
 		effect = L["Uncommon Fishing for an hour: extra rewards while you fish, and the Fish Bowl's stats."],
 		reagents = { { 4470, 2, "Simple Wood" }, { 8925, 1, "Crystal Vial" }, { 8365, 2, "Raw Mithril Head Trout" } },
@@ -56,21 +56,19 @@ Camp.CAMPFIRES = ns.Retranslate({
 	{ name = "Expert Campfire", recipe = 1291341, holds = 10, blueprint = 273101,
 		from = L["Learned from Blueprint: Expert Campfire (Cooking 200), dropped by Slavecrusher Grox, about 1 kill in 23. Made with Thick Logs."] },
 })
+-- A buff's or campfire's name in the game's language, else the English one kept here.
+local function SpellName(spellID, english)
+	return C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID) or english
+end
+
 Camp.FEATURE_MINUTES = 15  -- a placed feature stands this long
 Camp.SIT_SECONDS = 60      -- time by the fire before its benefits arrive
 Camp.COOLDOWN_MINUTES = 60 -- shared by every camp feature
 
-local byBuff = {}
-for _, craft in ipairs(Camp.CRAFTS) do
-	if craft.buff then
-		byBuff[craft.buff] = craft
-	end
-end
-
 Camp.Count = ns.ItemCount
 
 function Camp.ItemName(itemID, fallback)
-	return C_Item.GetItemNameByID(itemID) or fallback
+	return ns.ItemName(itemID, fallback)
 end
 
 -- True if the recipe is learned, false if not, nil if the game can't say.
@@ -81,16 +79,12 @@ end
 -- The camp fishing buff on you now, if any: the craft that gives it and seconds left. The
 -- Hut's is the stronger, so it wins if both are somehow on.
 function Camp.ActiveBuff()
-	if not (C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID) then
-		return nil
-	end
 	local found, left
 	for _, craft in ipairs(Camp.CRAFTS) do
 		if craft.buff then
-			local aura = C_UnitAuras.GetPlayerAuraBySpellID(craft.buff)
-			local expires = aura and aura.expirationTime
-			if expires and not (issecretvalue and issecretvalue(expires)) then
-				found, left = craft, expires > 0 and math.max(0, expires - GetTime()) or nil
+			local on, _, expires = ns.PlayerAura(craft.buff)
+			if on then
+				found, left = craft, expires and expires > 0 and math.max(0, expires - GetTime()) or nil
 			end
 		end
 	end
@@ -145,6 +139,10 @@ local function Secret(v)
 	return issecretvalue and issecretvalue(v)
 end
 
+-- Corpses counted already: a loot window can be opened again, and the game can say it's ready
+-- more than once. { [creature's GUID .. item ID] = true }, for the session.
+local counted = {}
+
 function Camp.OnLootReady()
 	if not OneCastCharDB or not GetNumLootItems then
 		return
@@ -152,10 +150,17 @@ function Camp.OnLootReady()
 	for slot = 1, GetNumLootItems() do
 		local link = GetLootSlotLink(slot)
 		local id = link and not Secret(link) and tonumber(link:match("item:(%d+)"))
+		local guid
 		if id and Camp.TRACKED_DROPS[id] then
-			local guid = GetLootSourceInfo and GetLootSourceInfo(slot)
+			guid = GetLootSourceInfo and GetLootSourceInfo(slot)
 			if Secret(guid) then
 				guid = nil
+			end
+		end
+		local seen = guid and (guid .. ":" .. id)
+		if id and Camp.TRACKED_DROPS[id] and not (seen and counted[seen]) then
+			if seen then
+				counted[seen] = true
 			end
 			local kind, npc = nil, nil
 			if guid then
@@ -193,9 +198,9 @@ function Camp.StatusText()
 		return nil
 	end
 	if left then
-		return string.format(L["%s  ·  %dm"], craft.buffName, math.ceil(left / 60))
+		return string.format(L["%s  ·  %dm"], SpellName(craft.buff, craft.buffName), math.ceil(left / 60))
 	end
-	return craft.buffName
+	return SpellName(craft.buff, craft.buffName)
 end
 
 local function RefreshViews()
@@ -206,7 +211,8 @@ local function RefreshViews()
 end
 
 -- Auras change all the time, in combat above all: only a buff starting or ending matters.
--- When one runs out, say so once: the next hour needs another sit by the fire.
+-- When one runs out, say so once: the next hour needs another sit by the fire. Not looked at in
+-- combat, when the game can hide auras (which isn't one running out), but once after.
 local had -- the buff's craft key, false for none, nil before login
 local function CheckBuff()
 	local craft = Camp.ActiveBuff()
@@ -217,7 +223,7 @@ local function CheckBuff()
 	if had and not now and ns.db and ns.db.campReminder then
 		for _, gone in ipairs(Camp.CRAFTS) do
 			if gone.key == had then
-				local buff = C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(gone.buff) or gone.buffName
+				local buff = C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(gone.buff) or SpellName(gone.buff, gone.buffName)
 				local item = ns.ItemLink(gone.item, gone.name)
 				ns.Print(buff .. L[" has worn off. Sit by a campfire with a "] .. item .. L[" to get it again."])
 			end
@@ -230,6 +236,7 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterUnitEvent("UNIT_AURA", "player")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
 events:RegisterEvent("LOOT_READY")
 -- A recipe learned: Forever calls it LEARNED_SPELL_IN_SKILL_LINE, older clients LEARNED_SPELL_IN_TAB.
@@ -238,8 +245,8 @@ events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_LOGIN" then
 		local craft = Camp.ActiveBuff()
 		had = craft and craft.key or false
-	elseif event == "UNIT_AURA" then
-		if had ~= nil then
+	elseif event == "UNIT_AURA" or event == "PLAYER_REGEN_ENABLED" then
+		if had ~= nil and not InCombatLockdown() then
 			CheckBuff()
 		end
 	elseif event == "LOOT_READY" then
@@ -284,9 +291,7 @@ local function ItemHover(region, itemID, extra)
 	region:SetScript("OnMouseUp", function()
 		if IsModifiedClick and IsModifiedClick("CHATLINK") then
 			local link = select(2, C_Item.GetItemInfo(itemID))
-			if link and ChatEdit_InsertLink then
-				ChatEdit_InsertLink(link)
-			end
+			ns.InsertChatLink(link)
 		end
 	end)
 	page.hovers[#page.hovers + 1] = region
@@ -382,11 +387,11 @@ local function PaintCraft(c, width)
 	local hasBlueprint = craft.blueprint and Camp.Count(craft.blueprint) > 0
 	local status, color
 	if known then
-		status, color = GOOD .. "Learned|r", { 0.12, 1, 0 }
+		status, color = GOOD .. L["Learned|r"], { 0.12, 1, 0 }
 	elseif hasBlueprint then
 		status, color = GOLD .. L["Blueprint in your bags|r"], { 1, 0.82, 0 }
 	elseif rank and rank < craft.skill then
-		status, color = BAD .. "Needs " .. craft.skill .. " Fishing|r", { 1, 0.25, 0.25 }
+		status, color = BAD .. string.format(L["Needs %d Fishing|r"], craft.skill), { 1, 0.25, 0.25 }
 	else
 		status, color = GREY .. L["Not learned yet|r"], { 0.5, 0.5, 0.5 }
 	end
@@ -394,7 +399,7 @@ local function PaintCraft(c, width)
 	c.icon:SetTexture(C_Item.GetItemIconByID(craft.item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 	local made = Camp.Count(craft.item)
 	c.made:SetText(made > 0 and made or "")
-	c.name:SetText(craft.name)
+	c.name:SetText(Camp.ItemName(craft.item, craft.name))
 	c.status:SetText(status)
 	c.effect:SetText(craft.effect or craft.does)
 	c.effect:SetWidth(width - 12 - 34 - 10 - PAD)
@@ -478,9 +483,9 @@ function Camp.PaintPage()
 		now.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(craft.buff))
 			or C_Item.GetItemIconByID(craft.item))
 		now.icon:SetDesaturated(false)
-		now.title:SetText(GOOD .. craft.buffName .. "|r")
+		now.title:SetText(GOOD .. SpellName(craft.buff, craft.buffName) .. "|r")
 		now.sub:SetText((timeLeft and string.format(L["%d more minutes, "], math.ceil(timeLeft / 60)) or "")
-			.. L["from a "] .. craft.name .. ".")
+			.. L["from a "] .. Camp.ItemName(craft.item, craft.name) .. ".")
 		now:SetColor(0.12, 1, 0)
 	else
 		now.icon:SetTexture(C_Item.GetItemIconByID(Camp.CRAFTS[#Camp.CRAFTS].item))
@@ -517,7 +522,7 @@ function Camp.PaintPage()
 		local fire = row.fire
 		row.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(fire.recipe))
 			or "Interface\\Icons\\Spell_Fire_Fire")
-		row.name:SetText(fire.name)
+		row.name:SetText(SpellName(fire.recipe, fire.name))
 		row.holds:SetText(GREY .. L["holds|r "] .. fire.holds)
 		Place(row, Rt, y, 22)
 		y = y + 22
@@ -539,7 +544,7 @@ function Camp.PaintPage()
 		end
 		if show then
 			any = true
-			row.label:SetText(GOLD .. c.buffName .. "|r")
+			row.label:SetText(GOLD .. SpellName(c.buff, c.buffName) .. "|r")
 			row.value:SetText(string.format(r.catches == 1 and L["%d catch"] or L["%d catches"], r.catches))
 			Place(row, Rt, y, 20)
 			y = y + 22
@@ -580,7 +585,7 @@ function Camp.PaintPage()
 				chip:ClearAllPoints()
 				chip:SetPoint("TOPLEFT", Rt, "TOPLEFT", x, -y)
 				chip:Show()
-				chip.id, chip.n, chip.buffName = item.id, item.n, c.buffName
+				chip.id, chip.n, chip.buffName = item.id, item.n, SpellName(c.buff, c.buffName)
 				x = x + 30
 			end
 			y = y + 34
@@ -596,7 +601,7 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastCampFrame", "Camp",
+	local f, inset = UI.CreateShell("OneCastCampFrame", L["Camp"],
 		C_Item.GetItemIconByID(279966) or "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth")
 	page = f
 	f.strings, f.hovers = {}, {}

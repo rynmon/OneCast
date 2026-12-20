@@ -304,7 +304,7 @@ function TackleBox.RefreshFood()
 	if bonus then
 		food.icon:SetTexture(C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(F.WELL_FED) or "Interface\\Icons\\INV_Misc_Fish_14")
 		food.text:SetText(string.format(L["Well Fed: |cff20ff20+%d|r Fishing%s"], bonus,
-			left and (L["|cff9d9d9d  ·  "] .. Lure.Clock(left) .. " left|r") or ""))
+			left and string.format(L["|cff9d9d9d  ·  %s left|r"], Lure.Clock(left)) or ""))
 	elseif best then
 		food.icon:SetTexture(C_Item.GetItemIconByID(best[1]))
 		food.text:SetText(string.format(L["%s  |cff20ff20+%d|r|cff9d9d9d  x%d|r"], F.Name(best), best[2], F.Count(best)))
@@ -487,7 +487,10 @@ local function CreateWindow()
 	food.eat:Hide()
 	food.eat:SetSize(64, 22)
 	food.eat:SetText(L["Eat"])
-	food.eat:SetAttribute("type", "item")
+	-- Its attributes wait for the end of a fight when the window is first opened in one (DockEat).
+	if not InCombatLockdown() then
+		food.eat:SetAttribute("type", "item")
+	end
 	-- As the lure buttons: the press and the release, since the game uses the item on whichever
 	-- "Cast on key down" (ActionButtonUseKeyDown) says. Only the release, it does nothing with that on.
 	food.eat:RegisterForClicks("AnyUp", "AnyDown")
@@ -591,6 +594,8 @@ end)
 DockEat = function()
 	local eat = window and window.food and window.food.eat
 	if eat and not InCombatLockdown() then
+		eat:SetAttribute("type", "item")
+		TackleBox.RefreshFood() -- its item, if the window was made in a fight
 		eat:SetParent(window.food)
 		eat:ClearAllPoints()
 		eat:SetPoint("RIGHT", -2, 0)

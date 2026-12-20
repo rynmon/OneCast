@@ -719,7 +719,10 @@ local function Secret(v)
 	return issecretvalue and issecretvalue(v)
 end
 
--- The item in the bags whose Use is `spellID`, if one is.
+-- The item in the bags whose Use is `spellID`, if one is. Asked on every spell you cast, so each
+-- item's own spell is kept once the game has the item ([item ID] = spell ID, or false for none).
+local itemSpells = {}
+
 local function ItemForSpell(spellID)
 	if not (C_Item and C_Item.GetItemSpell) then
 		return nil
@@ -728,7 +731,13 @@ local function ItemForSpell(spellID)
 		for slot = 1, C_Container.GetContainerNumSlots(bag) do
 			local id = C_Container.GetContainerItemID(bag, slot)
 			if id then
-				local _, itemSpell = C_Item.GetItemSpell(id)
+				local itemSpell = itemSpells[id]
+				if itemSpell == nil then
+					itemSpell = select(2, C_Item.GetItemSpell(id))
+					if itemSpell or (C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(id)) then
+						itemSpells[id] = itemSpell or false
+					end
+				end
 				if itemSpell == spellID then
 					return id
 				end
@@ -784,6 +793,9 @@ for _, event in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_CHANNEL_START",
 	finder:RegisterUnitEvent(event, "player")
 end
 finder:SetScript("OnEvent", function(_, event, ...)
+	if InCombatLockdown() then
+		return -- nobody lures or eats in a fight, and spells and auras come thick and fast in one
+	end
 	if event == "UNIT_SPELLCAST_START" or event == "UNIT_SPELLCAST_CHANNEL_START" or event == "UNIT_SPELLCAST_SUCCEEDED" then
 		local _, _, spellID = ...
 		if type(spellID) ~= "number" or Secret(spellID) or KnownLureSpell(spellID) then

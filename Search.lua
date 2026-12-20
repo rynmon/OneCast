@@ -18,7 +18,7 @@ local function Has(text, query)
 end
 
 local function ItemName(id, fallback)
-	return C_Item.GetItemNameByID(id) or fallback or ("item " .. id)
+	return ns.ItemName(id, fallback)
 end
 
 local function Icon(id)
@@ -136,7 +136,7 @@ function Search.Find(query)
 		end
 		local odds = ns.ODDS and ns.ODDS[fish.id]
 		if odds and odds.pool and Has(odds.pool[1], query) then
-			Add("pool", odds.pool[1], odds.pool[1], odds.pool[1] .. GREY .. " (pool: " .. name .. ")|r", OpenFish(fish.id))
+			Add("pool", odds.pool[1], odds.pool[1], odds.pool[1] .. GREY .. string.format(L[" (pool: %s)|r"], name), OpenFish(fish.id))
 		end
 		for _, zone in ipairs(fish.zones or {}) do
 			zones[zone] = true
@@ -155,13 +155,13 @@ function Search.Find(query)
 		end
 	end
 	for _, g in ipairs(ns.Journey and ns.Journey.GEAR or {}) do
-		local name = ItemName(g.id)
+		local name = ItemName(g.id, g.name)
 		if Has(name, query) and ns.Journey.ForYourFaction(g) then
 			Add("gear", g.id, name, Icon(g.id) .. name .. GREY .. L[" (fishing gear)|r"], OpenJourney("gear"))
 		end
 	end
 	for _, r in ipairs(ns.Journey and ns.Journey.RANKS or {}) do
-		local name = r.name .. L[" Fishing"]
+		local name = L[r.name] .. L[" Fishing"]
 		if Has(name, query) then
 			Add("rank", r.name, name, name .. GREY .. L[" (rank)|r"], OpenJourney("ranks"))
 		end

@@ -2,7 +2,7 @@
 ## Title: OneCast
 ## Notes: One-button fishing for WoW Forever: the same key (or a double right-click) casts and reels.
 ## Author: rynmon
-## Version: 1.2.9
+## Version: 1.3.0
 ## SavedVariables: OneCastDB
 ## SavedVariablesPerCharacter: OneCastCharDB
 ## IconTexture: Interface\Icons\INV_Misc_Fish_68
@@ -38,6 +38,8 @@ Food.lua
 Cooking.lua
 TackleBox.lua
 Pools.lua
+PoolSpots.lua
+Routes.lua
 Prices.lua
 Camp.lua
 Report.lua
@@ -53,6 +55,7 @@ Junk.lua
 Bobber.lua
 Wardrobe.lua
 Journey.lua
+Plan.lua
 Search.lua
 Controller.lua
 Onboarding.lua

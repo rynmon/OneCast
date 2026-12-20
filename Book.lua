@@ -20,7 +20,7 @@ local MAX_RECIPES, MAX_CHARS = 4, 4
 local MAP_W, MAP_H = 300, 200 -- the fish page's map before it's sized to the page
 -- Zones view, in pixels: the height a page has for rows, and what each kind of line takes.
 local ZONES_TOP = 50
-local ZONE_ROW, RUNG_ROW = 24, 30
+local RUNG_ROW = 30
 
 local CATEGORIES = ns.Retranslate({
 	{ key = "all", label = L["All"] },
@@ -37,8 +37,8 @@ local WHEN_TEXT = ns.Retranslate({
 	night = L["In Classic it bites only at night, 18:00-06:00 realm time."],
 	day = L["In Classic it bites only by day, 06:00-18:00 realm time."],
 })
-local CAT_NAME = { fish = "Fish", special = L["Special catch"], trophy = L["Trophy fish"], bloated = L["Bloated fish"],
-	treasure = "Treasure" }
+local CAT_NAME = ns.Retranslate({ fish = "Fish", special = L["Special catch"], trophy = L["Trophy fish"], bloated = L["Bloated fish"],
+	treasure = "Treasure" })
 local CAT_LEAD = ns.Retranslate({
 	fish = L["A fish"],
 	special = L["An unusual catch"],
@@ -47,8 +47,8 @@ local CAT_LEAD = ns.Retranslate({
 	treasure = L["Treasure fished up from the water"],
 })
 local SHOW = { "all", "caught", "missing", "reach", "rare" }
-local SHOW_LABEL = { all = L["Showing: all"], caught = L["Showing: caught"], missing = L["Showing: missing"],
-	reach = L["Showing: in reach"], rare = L["Showing: rare"] }
+local SHOW_LABEL = ns.Retranslate({ all = L["Showing: all"], caught = L["Showing: caught"], missing = L["Showing: missing"],
+	reach = L["Showing: in reach"], rare = L["Showing: rare"] })
 
 -- Rare and Very rare, by Classic's odds.
 local function IsRare(fish)
@@ -91,7 +91,7 @@ local TryCreate, HasAtlas, SizedFont = ns.UI.TryCreate, ns.UI.HasAtlas, ns.UI.Si
 -- Fish data ------------------------------------------------------------------------------
 
 local function FishName(fish)
-	return C_Item.GetItemNameByID(fish.id) or fish.name or ("item " .. fish.id)
+	return ns.ItemName(fish.id, fish.name)
 end
 
 local function FishIcon(fish)
@@ -120,18 +120,17 @@ local function EasiestSkill(fish)
 	return best
 end
 
--- In reach: a fish with a known zone your Fishing (gear, lure and food included) already covers, and
--- not one that only bites during an event.
-local function InReach(fish)
-	if fish.event then
-		return false
-	end
-	local needed = EasiestSkill(fish)
+-- Your Fishing with gear, lure and food, or nil before you've learned it.
+local function EffectiveSkill()
 	local rank, _, modifier = ns.Stats.FishingSkill()
-	if not needed or not rank then
-		return false
-	end
-	return rank + (modifier or 0) >= needed
+	return rank and rank + (modifier or 0)
+end
+
+-- In reach: a fish with a known zone your Fishing (`effective`) already covers, and not one that
+-- only bites during an event.
+local function InReach(fish, effective)
+	local needed = not fish.event and effective and EasiestSkill(fish)
+	return needed and effective >= needed or false
 end
 
 local function AllFish()
@@ -186,6 +185,7 @@ end
 -- The fish on show: chosen category, caught/missing, zone and search, easiest waters first.
 local function Filtered()
 	local out = {}
+	local effective = state.show == "reach" and EffectiveSkill() -- once, not for every fish
 	for _, fish in ipairs(AllFish()) do
 		if (state.cat == "all" or fish.cat == state.cat)
 			and (not state.search or (ns.Search and ns.Search.MatchesFish(fish, state.search))
@@ -193,7 +193,7 @@ local function Filtered()
 			local info = ns.Collection.Get(fish.id)
 			local caught = info.total > 0
 			local shown = state.show == "all" or (state.show == "rare" and IsRare(fish))
-				or (state.show == "reach" and not caught and InReach(fish))
+				or (state.show == "reach" and not caught and InReach(fish, effective))
 				or ((state.show == "caught" or state.show == "missing") and (state.show == "caught") == caught)
 			if shown
 				and (not state.where or FoundIn(fish, info, state.where)) then
@@ -280,7 +280,7 @@ local function Summary(fish)
 		for _, prof in ipairs(order) do
 			parts[#parts + 1] = string.format(byProf[prof] == 1 and L["%d %s recipe"] or L["%d %s recipes"], byProf[prof], prof)
 		end
-		text = text .. " Used in " .. table.concat(parts, " and ") .. "."
+		text = text .. string.format(L[" Used in %s."], table.concat(parts, L[" and "]))
 	end
 	if fish.when then
 		text = text .. " " .. WHEN_TEXT[fish.when]
@@ -1005,7 +1005,7 @@ local function ZoneRows(fish, info)
 	end
 	for zone in pairs(info.zones) do
 		if not seen[zone] then
-			rows[#rows + 1] = { zone = zone, tag = L["found by you"] }
+			rows[#rows + 1] = { zone = zone, tag = "found by you" } -- a key of TAG_TEXT, which has its words
 			seen[zone] = true
 		end
 	end
@@ -1015,7 +1015,7 @@ end
 -- "Used in": the recipes it goes into, each with its own tooltip. Returns the y below.
 local function RenderRecipes(pool, fish, x, y, width)
 	local page = pool.page
-	y = y + Heading(pool, "Used in", x, y, 32)
+	y = y + Heading(pool, L["Used in"], x, y, 32)
 	local recipes = fish.recipes or {}
 	-- Catch to cook to sell: each Cooking recipe's worth a fish, against selling it raw.
 	local uses, raw = {}, nil
@@ -1064,7 +1064,7 @@ local function RenderRecipes(pool, fish, x, y, width)
 					tip:AddLine(string.format(L["%d of these make %d."], use.need, use.makes), 0.8, 0.8, 0.8)
 				end
 				for _, extra in ipairs(use.extras) do
-					tip:AddLine(string.format(L["Also takes %d %s."], extra[2], C_Item.GetItemNameByID(extra[1]) or ("item " .. extra[1])),
+					tip:AddLine(string.format(L["Also takes %d %s."], extra[2], ns.ItemName(extra[1])),
 						0.8, 0.8, 0.8)
 				end
 				if use.food then
@@ -1088,7 +1088,7 @@ local function RenderRecipes(pool, fish, x, y, width)
 					if s.mine then
 						tip:AddDoubleLine(s.name, where, 1, 1, 1, 0.8, 0.8, 0.8)
 					else
-						tip:AddDoubleLine(s.name .. (s.side == "A" and " (Alliance)" or " (Horde)"), where, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
+						tip:AddDoubleLine(s.name .. " (" .. (s.side == "A" and L["Alliance"] or L["Horde"]) .. ")", where, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5)
 					end
 				end
 				if yours > 0 then
@@ -1150,7 +1150,7 @@ local function RenderLeft(fish, info)
 	local kind = PoolString(pool, QuestFont, 13, INK_SOFT)
 	local skill = EasiestSkill(fish)
 	local rarity = ns.Rarity and ns.Rarity(fish.id)
-	kind:SetText((CAT_NAME[fish.cat] or "Catch") .. (skill and ("  ·  " .. skill .. " Fishing") or "")
+	kind:SetText((CAT_NAME[fish.cat] or L["Catch"]) .. (skill and ("  ·  " .. string.format(L["%d Fishing"], skill)) or "")
 		.. (rarity and ("  ·  " .. ns.RARITY_INK[rarity.key] .. L[rarity.label] .. "|r") or ""))
 	kind:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
 	Hover(pool, x, 30, width, 56, function(tip)
@@ -1210,7 +1210,7 @@ local function RenderLeft(fish, info)
 		end
 	else
 		local tip = (fish.zones and fish.zones[1]) or (fish.more and fish.more[1] and fish.more[1][1])
-		Paragraph(L["Not caught yet."] .. (tip and (" Try " .. tip .. ".") or ""), INK)
+		Paragraph(L["Not caught yet."] .. (tip and string.format(L[" Try %s."], tip) or ""), INK)
 	end
 
 	y = y + 8
@@ -1225,11 +1225,11 @@ local ZONE_GRID_MAX = 16 -- zones shown with the map, before "+N more"
 local MAP_ASPECT = 2 / 3 -- zone maps are 3:2
 local MAP_MIN_H = 120
 
-local TAG_TEXT = {
+local TAG_TEXT = ns.Retranslate({
 	classic = L["From Classic's data: not seen in Forever yet."],
 	reported = L["Reported by players in Forever."],
 	["found by you"] = L["Where you've caught it yourself."],
-}
+})
 
 local function ZoneCell(pool, fish, row, info, x, y, width)
 	local b = PoolButton(pool)
@@ -1274,8 +1274,8 @@ local function ZoneCell(pool, fish, row, info, x, y, width)
 			share, total, reports = ns.Atlas.ItemShare(fish.id, row.zone)
 		end
 		if share then
-			GameTooltip:AddDoubleLine(L["In Forever"], string.format(L["%s catches (%d counted, %d %s)"], ns.OneIn(share * 100),
-				total, reports, reports == 1 and "report" or "reports"), 1, 0.82, 0, 1, 1, 1)
+			GameTooltip:AddDoubleLine(L["In Forever"], string.format(reports == 1 and L["%s catches (%d counted, %d report)"]
+				or L["%s catches (%d counted, %d reports)"], ns.OneIn(share * 100), total, reports), 1, 0.82, 0, 1, 1, 1)
 		end
 		if row.tag then
 			GameTooltip:AddLine(TAG_TEXT[row.tag] or row.tag, 0.8, 0.8, 0.8, true)
@@ -1491,7 +1491,7 @@ local function ZoneStatusText(status)
 	if status.kind == "ok" then
 		return GOOD .. L["no fish get away|r"]
 	elseif status.kind == "short" then
-		return BAD .. status.short .. " short|r"
+		return BAD .. string.format(L["%d short|r"], status.short)
 	elseif status.kind == "getaways" then
 		return BAD .. L["fish get away|r"]
 	elseif status.kind == "outgrown" then
@@ -1534,7 +1534,7 @@ local function RungStatus(level, effective)
 	elseif effective >= level then
 		return GOOD .. L["no getaways|r"], "ok"
 	end
-	return BAD .. (level - effective) .. " short|r", "short"
+	return BAD .. string.format(L["%d short|r"], level - effective), "short"
 end
 
 -- A zone row's columns from the right: the count, as wide as the page's widest so the bars line up
@@ -1676,8 +1676,8 @@ local function RenderZones()
 		b:SetWidth(width)
 		b:SetHeight(rungRow - 4)
 		b.bg:SetShown(i == state.spread)
-		b.left:SetText((group.level and (group.level .. " Fishing") or L["Level unknown"]) .. "  " .. SOFT
-			.. #group.zones .. (#group.zones == 1 and " zone" or " zones") .. "|r")
+		b.left:SetText((group.level and string.format(L["%d Fishing"], group.level) or L["Level unknown"]) .. "  " .. SOFT
+			.. string.format(#group.zones == 1 and L["%d zone|r"] or L["%d zones|r"], #group.zones))
 		b.left:SetTextColor(INK[1], INK[2], INK[3])
 		b.right:SetText((RungStatus(group.level, effective)))
 		-- With the room: the name on top, and under it the fish you've caught at this level.
@@ -1696,7 +1696,7 @@ local function RenderZones()
 		end)
 		b:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(group.level and (group.level .. " Fishing") or L["Level unknown"])
+			GameTooltip:SetText(group.level and string.format(L["%d Fishing"], group.level) or L["Level unknown"])
 			GameTooltip:AddLine(table.concat(group.zones, ", "), 1, 1, 1, true)
 			if total > 0 then
 				GameTooltip:AddLine(string.format(L["You've caught %d of the %d fish known in these zones."], caught, total),
@@ -1735,7 +1735,7 @@ local function RenderZones()
 	sayString:SetText(say)
 	sayString:SetPoint("TOPLEFT", right.page, "TOPLEFT", x, -y)
 	y = y + sayString:GetStringHeight() + 10
-	y = y + Heading(right, "Zones", x, y, 32)
+	y = y + Heading(right, L["Zones"], x, y, 32)
 	local rows, countWidth = {}, 0
 	for _, zone in ipairs(chosen.zones) do
 		local row = RenderZoneRow(right, zone, counts[zone], here, x, y, width, kind)
@@ -1813,7 +1813,7 @@ local function RenderZones()
 	end
 
 	frame.pages[1].title:SetText(L["Where to fish"])
-	frame.pages[2].title:SetText(chosen.level and (chosen.level .. " Fishing") or L["Level unknown"])
+	frame.pages[2].title:SetText(chosen.level and string.format(L["%d Fishing"], chosen.level) or L["Level unknown"])
 	frame.pages[1].number:SetText(1)
 	frame.pages[2].number:SetText(2)
 	frame.pageLabel:SetText(string.format(L["Level %d of %d"], state.spread, #groups))
@@ -2050,7 +2050,8 @@ local function CreateWindow()
 		local entries = {}
 		for _, show in ipairs(SHOW) do
 			local mark = show == state.show and "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t " or "      "
-			local label = SHOW_LABEL[show]:gsub("^Showing: ", "")
+			-- Without its "Showing: ", in any language (Chinese has a wide colon of its own).
+			local label = SHOW_LABEL[show]:gsub("^.-:%s*", ""):gsub("^.-\239\188\154", "")
 			entries[#entries + 1] = { mark .. label:sub(1, 1):upper() .. label:sub(2), function()
 				Book.SetShow(show)
 			end }
@@ -2115,14 +2116,14 @@ local function CreateWindow()
 
 	f.pageLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	-- The spellbook's page-turn arrows either side of "Pages 1-2 of 10".
-	local function PageTip(self, word)
+	local function PageTip(self, catch, pages)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText(state.fishID and (word .. " catch") or (word .. " pages"))
+		GameTooltip:SetText(state.fishID and catch or pages)
 		GameTooltip:Show()
 	end
 	f.next = ns.UI.PageButton(f, "Next")
 	f.next:SetPoint("BOTTOMRIGHT", -22, 1) -- clear of the resize grip
-	f.next:SetScript("OnEnter", function(self) PageTip(self, "Next") end)
+	f.next:SetScript("OnEnter", function(self) PageTip(self, L["Next catch"], L["Next pages"]) end)
 	f.next:SetScript("OnLeave", GameTooltip_Hide)
 	f.next:SetScript("OnClick", function()
 		if state.fishID and state.index then
@@ -2136,7 +2137,7 @@ local function CreateWindow()
 	f.prev = ns.UI.PageButton(f, "Prev")
 	f.pageLabel:SetPoint("RIGHT", f.next, "LEFT", -6, 0)
 	f.prev:SetPoint("RIGHT", f.pageLabel, "LEFT", -6, 0)
-	f.prev:SetScript("OnEnter", function(self) PageTip(self, "Previous") end)
+	f.prev:SetScript("OnEnter", function(self) PageTip(self, L["Previous catch"], L["Previous pages"]) end)
 	f.prev:SetScript("OnLeave", GameTooltip_Hide)
 	f.padScrollLabel = L["Turn pages"] -- with a controller, what the right stick does here
 	-- ...while the selection is on a catch in the grid.
@@ -2266,7 +2267,7 @@ function Book.OpenZoneMenu(owner)
 		end
 		Radio(L["All zones"], nil)
 		if here then
-			Radio("Here: " .. here, here)
+			Radio(string.format(L["Here: %s"], here), here)
 		end
 		root:CreateDivider()
 		for _, zone in ipairs(ZoneChoices()) do

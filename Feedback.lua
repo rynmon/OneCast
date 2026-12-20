@@ -14,7 +14,8 @@ Feedback.LINKS = {
 	{ label = L["CurseForge"], url = "https://www.curseforge.com/wow/addons/onecast/comments" },
 	{ label = L["GitHub"], bug = "https://github.com/rynmon/OneCast/issues/new?template=bug-report.yml",
 		idea = "https://github.com/rynmon/OneCast/issues/new?template=feature-request.yml",
-		data = "https://github.com/rynmon/OneCast/issues/new?template=data-report.yml" },
+		data = "https://github.com/rynmon/OneCast/issues/new?template=data-report.yml",
+		translation = "https://github.com/rynmon/OneCast/issues/new?template=translation.yml" },
 }
 local MAX_LETTERS = 2000
 local LINK_ROW, LINK_WIDTH = 28, 480 -- wide enough for the longest address, whole
@@ -31,10 +32,18 @@ local KINDS = ns.Retranslate({
 		hint = L["What it would do for you, and where in OneCast it would go."] },
 	data = { label = L["Data report"], ask = L["What you've found"],
 		hint = L["Nobody knows Forever's real fishing levels and loot. Your catches can tell: share them. The last line, the code, is all OneCast needs. No names."] },
+	translation = { label = L["Translation"], title = L["Better translation"], ask = L["What should it say?"],
+		hint = L["The words as you see them now, and how you'd put them. One phrase or as many as you like."] },
 })
-local KIND_ORDER = { "bug", "idea", "data" }
+local KIND_ORDER = { "bug", "idea", "data", "translation" }
 local KIND_WIDTH, KIND_STEP = 96, 102 -- three in the column: 10 + 2 * 102 + 96 = 310 of 315
+local KIND_ROW = 26 -- a second row for the fourth, in a language with a translation
 local FOUND_ROWS = 40 -- findings shown at most; the report itself holds them all
+
+-- OneCast is showing a translation, so there's one to improve.
+function Feedback.Translated()
+	return ns.LOCALES ~= nil and ns.LOCALES[ns.locale] ~= nil
+end
 
 local function Draft()
 	local db = ns.db
@@ -42,7 +51,61 @@ local function Draft()
 		return { kind = "bug", text = "", setup = true }
 	end
 	db.feedback = db.feedback or { kind = "bug", text = "", setup = true }
+	-- Left on Translation, then OneCast put in English: there's nothing to translate.
+	if db.feedback.kind == "translation" and not Feedback.Translated() then
+		db.feedback.kind = "bug"
+	end
 	return db.feedback
+end
+
+-- What's written for the kind picked. A translation is kept apart from the bug or idea, and
+-- starts as a form to fill in.
+local function DraftText(draft)
+	if draft.kind ~= "translation" then
+		return draft.text or ""
+	end
+	return draft.translation or (L["Now: "] .. "\n" .. L["Better: "] .. "\n" .. L["Where you saw it: "])
+end
+
+local function SetDraftText(draft, text)
+	draft[draft.kind == "translation" and "translation" or "text"] = text
+end
+
+-- A phrase without its colours and the space at its ends, as it reads on screen.
+local function Plain(text)
+	return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+-- The English of any OneCast phrase written in `text`, on a line of its own or after "Now:", so
+-- whoever corrects it can find it: "Köder = Lure" each.
+local english -- plain translation -> its English phrases
+local function EnglishLines(text)
+	if not english then
+		english = {}
+		for phrase, translation in pairs(ns.LOCALES[ns.locale] or {}) do
+			local key = Plain(translation)
+			if key ~= "" then
+				english[key] = english[key] or {}
+				table.insert(english[key], (Plain(phrase):gsub("\n", " ")))
+			end
+		end
+		for _, list in pairs(english) do
+			table.sort(list)
+		end
+	end
+	local out = {}
+	local now = Plain(L["Now: "])
+	local form = { [now] = true, [Plain(L["Better: "])] = true, [Plain(L["Where you saw it: "])] = true }
+	for line in text:gmatch("[^\n]+") do
+		line = Plain(line)
+		if line:sub(1, #now) == now then
+			line = Plain(line:sub(#now + 1))
+		end
+		if english[line] and not form[line] then -- the form's own labels are phrases too
+			out[#out + 1] = line .. " = " .. table.concat(english[line], " / ")
+		end
+	end
+	return out
 end
 
 -- Settings changed from their defaults, as "key=value", sorted.
@@ -87,11 +150,11 @@ function Feedback.SetupLines()
 	if rank then
 		lines[#lines + 1] = string.format(L["Fishing %d/%d%s"], rank, maxRank or 0, (modifier or 0) > 0 and (" +" .. modifier) or "")
 	end
-	lines[#lines + 1] = "Controller: " .. ((ns.Controller and ns.Controller.Active and ns.Controller.Active()) and "yes" or "no")
+	lines[#lines + 1] = L["Controller: "] .. ((ns.Controller and ns.Controller.Active and ns.Controller.Active()) and L["yes"] or L["no"])
 	local changed = ChangedSettings()
-	lines[#lines + 1] = L["Settings changed: "] .. (#changed > 0 and table.concat(changed, ", ") or "none")
+	lines[#lines + 1] = L["Settings changed: "] .. (#changed > 0 and table.concat(changed, ", ") or L["none"])
 	local addons = OtherAddons()
-	lines[#lines + 1] = L["Other addons: "] .. (#addons > 0 and table.concat(addons, ", ") or "none")
+	lines[#lines + 1] = L["Other addons: "] .. (#addons > 0 and table.concat(addons, ", ") or L["none"])
 	return lines
 end
 
@@ -102,8 +165,20 @@ function Feedback.Text()
 		return ns.Report and ns.Report.Text() or ""
 	end
 	local kind = KINDS[draft.kind] or KINDS.bug
-	local body = (draft.text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local body = DraftText(draft):gsub("^%s+", ""):gsub("%s+$", "")
 	local out = { kind.title, "", body ~= "" and body or L["(nothing written yet)"] }
+	if draft.kind == "translation" then
+		-- Said in English whatever the language: it's for whoever corrects the file.
+		table.insert(out, 2, string.format("Language: %s (%s)", ns.locale, ns.LANGUAGE_NAMES[ns.locale] or ns.locale))
+		local found = EnglishLines(body)
+		if #found > 0 then
+			out[#out + 1] = ""
+			out[#out + 1] = "English:"
+			for _, line in ipairs(found) do
+				out[#out + 1] = line
+			end
+		end
+	end
 	if draft.setup then
 		out[#out + 1] = ""
 		out[#out + 1] = "---"
@@ -248,7 +323,7 @@ local function PaintFound(f)
 			row:SetPoint("TOPLEFT", 0, -y)
 			row:SetWidth(width)
 			local fresh = unshared[finding.key]
-			row.tag:SetText(fresh and (GOOD .. "New|r") or (GREY .. "Shared|r"))
+			row.tag:SetText(fresh and (GOOD .. L["New|r"]) or (GREY .. L["Shared|r"]))
 			local tagWidth = math.ceil(row.tag:GetStringWidth() or 40)
 			row.title:SetWidth(width - 2 * PAD - tagWidth - 8)
 			row.title:SetText(finding.title or finding.text)
@@ -268,7 +343,7 @@ local function PaintFound(f)
 	f.foundScroll:SetVerticalScroll(math.min(f.foundScroll:GetVerticalScroll() or 0, most))
 	f.foundEmpty:SetShown(#found == 0)
 	local count = #found == 0 and "" or (#found - #old > 0
-		and string.format(L["%s%d new|r%s"], GOOD, #found - #old, #old > 0 and (GREY .. ", " .. #old .. " shared|r") or "")
+		and string.format(L["%s%d new|r%s"], GOOD, #found - #old, #old > 0 and (GREY .. string.format(L[", %d shared|r"], #old)) or "")
 		or string.format(L["%s%d, all shared|r"], GREY, #found))
 	f.letters:SetText(count)
 end
@@ -307,11 +382,12 @@ local function Paint()
 	if data then
 		PaintFound(f)
 	else
-		if f.write.edit:GetText() ~= draft.text then
-			f.write.edit:SetText(draft.text or "")
+		local text = DraftText(draft)
+		if f.write.edit:GetText() ~= text then
+			f.write.edit:SetText(text)
 		end
 		f.setup:SetChecked(draft.setup and true or false)
-		f.letters:SetText(string.format(L["%s%d of %d|r"], GREY, #(draft.text or ""), MAX_LETTERS))
+		f.letters:SetText(string.format(L["%s%d of %d|r"], GREY, #text, MAX_LETTERS))
 	end
 	f.copyHeader.text:SetText(data and L["Your report"] or L["Your message"])
 	f.copy.edit:SetText(Feedback.Text())
@@ -326,7 +402,7 @@ Feedback.Paint = Paint
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastFeedbackFrame", "Feedback", "Interface\\Icons\\INV_Letter_15")
+	local f, inset = UI.CreateShell("OneCastFeedbackFrame", L["Feedback"], "Interface\\Icons\\INV_Letter_15")
 	page = f
 	f.strings = {}
 	f:SetSize(PAGE_WIDTH, UI.PAGE_HEIGHT)
@@ -365,9 +441,16 @@ local function CreatePage()
 
 	f.kinds = {}
 	local x = EDGE
+	local second = Feedback.Translated() and KIND_ROW or 0 -- what's under the buttons moves down for it
 	for _, key in ipairs(KIND_ORDER) do
 		local b = UI.GoldButton(Left, KIND_WIDTH, 22)
-		b:SetPoint("TOPLEFT", x, -GAP - HEADER - 48)
+		if key == "translation" then
+			b:SetWidth(2 * KIND_STEP + KIND_WIDTH) -- the whole row: the word is long in some languages
+			b:SetPoint("TOPLEFT", EDGE, -GAP - HEADER - 48 - KIND_ROW)
+			b:SetShown(second > 0)
+		else
+			b:SetPoint("TOPLEFT", x, -GAP - HEADER - 48)
+		end
 		b:SetText(KINDS[key].label)
 		b:SetScript("OnClick", function()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -379,9 +462,9 @@ local function CreatePage()
 	end
 
 	f.ask = Text(Left, "GameFontNormal")
-	f.ask:SetPoint("TOPLEFT", EDGE + 4, -GAP - HEADER - 84)
+	f.ask:SetPoint("TOPLEFT", EDGE + 4, -GAP - HEADER - 84 - second)
 	f.letters = Text(Left)
-	f.letters:SetPoint("TOPRIGHT", -EDGE - 4, -GAP - HEADER - 86)
+	f.letters:SetPoint("TOPRIGHT", -EDGE - 4, -GAP - HEADER - 86 - second)
 	f.letters:SetJustifyH("RIGHT")
 	f.hint = Text(Left)
 	f.hint:SetPoint("TOPLEFT", f.ask, "BOTTOMLEFT", 0, -4)
@@ -390,13 +473,13 @@ local function CreatePage()
 	f.hint:SetTextColor(0.66, 0.66, 0.66)
 
 	local write = Box(Left)
-	write:SetPoint("TOPLEFT", EDGE, -GAP - HEADER - 132)
+	write:SetPoint("TOPLEFT", EDGE, -GAP - HEADER - 132 - second)
 	write:SetPoint("BOTTOMRIGHT", -EDGE, 64)
 	write.edit:SetMaxLetters(MAX_LETTERS)
 	write.edit:SetScript("OnTextChanged", function(self, userInput)
 		if userInput then
-			Draft().text = self:GetText()
-			f.letters:SetText(string.format(L["%s%d of %d|r"], GREY, #Draft().text, MAX_LETTERS))
+			SetDraftText(Draft(), self:GetText())
+			f.letters:SetText(string.format(L["%s%d of %d|r"], GREY, #self:GetText(), MAX_LETTERS))
 			f.copy.edit:SetText(Feedback.Text())
 			f.copy.edit:SetCursorPosition(0)
 		end

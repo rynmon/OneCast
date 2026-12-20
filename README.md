@@ -32,6 +32,13 @@ Every cast, reel and lure is still your own press. OneCast never fishes for you.
 - Your controller's own **button icons**, at a size you choose, and **rumble** with rare-catch alerts.
 - Works in Forever's gamepad interface and with a gamepad on in the standard one (ConsolePort and the like).
 
+### 🧺 Plan my session
+Say what you're after, and OneCast says where to fish. Open it from its tab, or type `/onecast plan`.
+
+- **Pick a goal:** money, Cooking skill, Fishing skill, new catches or trunk pools. The zones in your reach are listed best first, with what an hour in each should bring, and any lure or food you'd need.
+- **Pools or open water?** For money, each zone shows which of the two should pay more. It uses your own catches once you have enough in a zone, and Classic's odds for pools, so take those as an estimate.
+- **Pool routes:** a loop past every place a zone's pools can appear, drawn on the world map, with a waypoint that moves on as you reach each one. Choose which pools to pass, only the best trunks, or a short loop round Booty Bay. They're where pools can appear, so some will be empty.
+
 ### 📊 Session stats
 ![The stats window's Session tab: the Fishing bar, the zone's status, fish, vendor and auction gold per hour, Luremaster's extra fish, your Fishing with gear, and each catch with its share and value, with what opened trunks held under them](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/stats.png?v=1.0.8)
 
@@ -87,7 +94,7 @@ And around it:
 - **Search everything:** catches, zones, pools, recipes, gear, ranks and settings, from the collection's search box or `/onecast search`.
 - **Filter by zone:** show what's missing, what's **in reach** of your skill, or just the rare catches.
 - Catch something none of your characters has and chat tells you it's **new for your collection**.
-- **What's in a pool:** hover a fishing pool and its tooltip lists what it gives, and what you haven't caught yet.
+- **What's in a pool:** hover a fishing pool and its tooltip lists what it gives, what you haven't caught yet, and what a catch there is worth next to open water.
 - **Remembered pools:** cast at a pool and the spot is marked on the book's zone maps.
 
 ### 🗺️ Where to fish next
@@ -96,11 +103,13 @@ And around it:
 - **Zones tab:** a ladder of every zone by the Fishing it needs, with your skill marked on it and how many of each rung's fish you've caught. Click a zone to see its fish.
 - **Is this zone right for you?** A skill bar shows your Fishing, with your gear, lure and food included, and whether fish will get away here. Short of a zone's level? OneCast names a lure in your bags that would cover it.
 - Zones without a known level are judged from your own catches and getaways.
-- **On the world map:** a zone's fishing level, how your skill stands and your fish caught there, on a card you can drag anywhere and size with Ctrl + mouse wheel.
+- **On the world map:** a zone's fishing level, how your skill stands and your fish caught there, and what an hour there is worth, on a card you can drag anywhere and size with Ctrl + mouse wheel.
 
 ### 💰 What your catch is worth
 - Vendor value of everything caught, and per hour of fishing, counting what was inside the trunks and crates you opened.
 - **Cook or sell?** Hover a catch to see what it's worth cooked against raw, with the other ingredients' cost taken off. A fish's page names its best use, and the session's worth says how much more your catch makes cooked with the recipes you know.
+- **Pools or open water?** The session and each zone count them apart: catches and gold an hour from each.
+- **How old are the prices?** With Auctionator, OneCast says when you last scanned, and reminds you at the auction house after three days.
 - **Sell your fishing junk** at a vendor in one click, or automatically: only the grey items you fished up.
 - Auction value with **Auctionator**, **TradeSkillMaster**, **Naowh Forever** or **Forever Profiteer**, and with more than one installed, choose whose prices to use (a fish's price says which one it came from). Open the auction house and scan your whole catch with Auctionator in one click.
 
@@ -210,6 +219,9 @@ And around it:
 | `/onecast journey` | The Fishing ranks, and where to learn the next |
 | `/onecast done` | Done fishing: weapons and gear back on |
 | `/onecast reset` | Start a new session |
+| `/onecast plan` | Where to fish for gold, Cooking, Fishing or new catches |
+| `/onecast route` | A route round this zone's fishing pools, on or off (`/onecast route next` skips a place). In Booty Bay, a short one of its own |
+| `/onecast route trunks` | Only the pools with this zone's best trunk: Mithril Bound ones in Tanaris, Feralas, Azshara and Stranglethorn Vale |
 | `/onecast contest` | The Fishing Extravaganza page |
 | `/onecast riggle` | A waypoint to Riggle Bassbait, for the Fishing Extravaganza |
 | `/onecast catches` | Show or hide the catch window |

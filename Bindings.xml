@@ -26,4 +26,7 @@
 	<Binding name="ONECAST_WINDOW" category="OneCast">
 		OneCast_ToggleWindow()
 	</Binding>
+	<Binding name="ONECAST_COOK" category="OneCast">
+		OneCast_CookNext()
+	</Binding>
 </Bindings>

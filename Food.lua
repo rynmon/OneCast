@@ -24,7 +24,7 @@ Food.LIST = {
 }
 
 function Food.Name(food)
-	return C_Item.GetItemNameByID(food[1]) or food[3]
+	return ns.ItemName(food[1], food[3])
 end
 
 function Food.Count(food)
@@ -42,12 +42,10 @@ end
 
 -- The fishing food buff on you now: its bonus and seconds left, or nil.
 function Food.Active()
-	local aura = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(Food.WELL_FED)
-	if type(aura) ~= "table" then
+	local on, bonus, expires = ns.PlayerAura(Food.WELL_FED)
+	if not on then
 		return nil
 	end
-	local bonus = type(aura.points) == "table" and tonumber(aura.points[1]) or nil
-	local expires = tonumber(aura.expirationTime)
 	return bonus or 0, expires and expires > 0 and math.max(0, expires - GetTime()) or nil
 end
 
@@ -65,11 +63,16 @@ function Food.CoverHint(short)
 	return pick and string.format(L["Eating a %s (+%d) would cover it."], Food.Name(pick), pick[2])
 end
 
--- Worn off while you fish, with more in your bags: chat says which to eat.
+-- Worn off while you fish, with more in your bags: chat says which to eat. Not looked at in
+-- combat: the game can hide auras then, which isn't the food wearing off. Looked at once after.
 local wasActive = false
 local events = CreateFrame("Frame")
 events:RegisterUnitEvent("UNIT_AURA", "player")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function()
+	if InCombatLockdown() then
+		return
+	end
 	local active = Food.Active() ~= nil
 	if wasActive and not active and ns.db and ns.db.foodReminder ~= false
 		and ns.HasFishingPole and ns.HasFishingPole() then

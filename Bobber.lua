@@ -8,7 +8,6 @@
 -- gear icon on it is faded out when you'd rather have the beam alone.
 
 local _, ns = ...
-local L = ns.L -- translations (Locale.lua)
 
 local Bobber = {}
 ns.Bobber = Bobber
@@ -460,13 +459,18 @@ function Bobber.Draw(f, elapsed)
 	f.clock = f.clock + elapsed
 	f:SetScale(ZoomScale())
 	if f.noBeam then
-		-- Only the controller's button over the bobber: no glow, column or ripples.
-		for _, t in ipairs({ f.pool, f.core, f.halo, f.heart, f.ring, f.shade, f.land }) do
-			t:Hide()
+		-- Only the controller's button over the bobber: no glow, column or ripples. Put away
+		-- once, not every frame.
+		if not f.blank then
+			f.blank = true
+			for _, t in ipairs({ f.pool, f.core, f.halo, f.heart, f.ring, f.shade, f.land }) do
+				t:Hide()
+			end
+			Bobber.HideExtras(f)
 		end
-		Bobber.HideExtras(f)
 		return
 	end
+	f.blank = false
 	local S, c = SIZE, f.clock
 	local breath = 0.85 + 0.15 * sin(c * 2.2)
 	-- Arriving as the bobber lands: the light comes up quickly and settles (decelerating), the

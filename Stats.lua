@@ -255,10 +255,10 @@ function Stats.ToggleWanted(itemID, name)
 	charDB.wanted = charDB.wanted or {}
 	if charDB.wanted[itemID] then
 		charDB.wanted[itemID] = nil
-		ns.Print((name or ("item " .. itemID)) .. L[" is off your wanted list."])
+		ns.Print((name or (L["item "] .. itemID)) .. L[" is off your wanted list."])
 	else
 		charDB.wanted[itemID] = { name = name, got = 0 }
-		ns.Print((name or ("item " .. itemID)) .. L[" is on your wanted list: you'll get an alert when you catch it."])
+		ns.Print((name or (L["item "] .. itemID)) .. L[" is on your wanted list: you'll get an alert when you catch it."])
 	end
 	RefreshIfShown()
 end
@@ -284,10 +284,10 @@ local function SetWantedCount(itemID, target, name)
 	if target and target > 0 then
 		w.target = target
 		ns.Print(string.format(L["wanted: %d %s. Progress shows on its row in the stats and on the mini bar."], target,
-			name or ("item " .. itemID)))
+			name or (L["item "] .. itemID)))
 	else
 		w.target = nil
-		ns.Print((name or ("item " .. itemID)) .. L[" is on your wanted list, with no number."])
+		ns.Print((name or (L["item "] .. itemID)) .. L[" is on your wanted list, with no number."])
 	end
 	RefreshIfShown()
 end
@@ -394,11 +394,8 @@ local function SkillParts()
 	local food = ns.Food and ns.Food.Active and ns.Food.Active() or 0
 	-- Forever's Shiny Silver Coin: a +30 Fishing buff (spell 1321323, build 1.60.1.71037), named
 	-- here so it's never taken for gear the game counts.
-	local coin = 0
-	local coinAura = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(1321323)
-	if type(coinAura) == "table" then
-		coin = type(coinAura.points) == "table" and tonumber(coinAura.points[1]) or 30
-	end
+	local coinOn, coinBonus = ns.PlayerAura(1321323)
+	local coin = coinOn and (coinBonus or 30) or 0
 	local gearInGame = gear > 0 and not lureUnknown and modifier >= lure + food + coin + enchants + gear
 	local added = (gear > 0 and not gearInGame) and gear or 0
 	local parts = {}
@@ -409,7 +406,7 @@ local function SkillParts()
 		if p.enchant > 0 then
 			local name = p.link:match("|h%[(.-)%]|h")
 			parts[#parts + 1] = { kind = "enchant", bonus = p.enchant,
-				label = p.slot == 16 and L["Fishing line"] or ("Enchant on " .. (name or L["your gear"])) }
+				label = p.slot == 16 and L["Fishing line"] or string.format(L["Enchant on %s"], name or L["your gear"]) }
 		end
 	end
 	-- What the game's number holds that isn't a lure, food or an enchant OneCast can see.
@@ -983,7 +980,7 @@ local function Value(items)
 		local vendor = VendorPrice(id)
 		if vendor then
 			v.vendor = v.vendor + vendor * item.count
-		else
+		elseif itemRequests[id] then -- not one the game has no data for, which would load for ever
 			v.loading = true
 		end
 		local _, _, quality, _, _, _, _, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(id)
@@ -1005,7 +1002,23 @@ local function Value(items)
 	v.priced = next(v.sources) ~= nil
 	return v
 end
-Stats.Value = Value -- for the tests
+Stats.Value = Value
+
+-- What one of an item sells for, the price addon it's from (nil: a vendor's price), and how many days
+-- old that is (nil where the addon doesn't say).
+function Stats.PriceInfo(itemID)
+	local v = Value({ [itemID] = { count = 1 } })
+	local source = next(v.sources)
+	local age
+	if source == "Auctionator" then
+		local api = Stats.RealAuctionator()
+		if api and api.GetAuctionAgeByItemID then
+			local ok, days = pcall(api.GetAuctionAgeByItemID, ADDON, itemID)
+			age = ok and type(days) == "number" and days or nil
+		end
+	end
+	return v.auction, source, age
+end
 
 local function AddCatch(totals, zone, loot)
 	totals.catches = totals.catches + 1
@@ -1077,7 +1090,9 @@ local function UpdateBests(zone)
 	local s = Session()
 	if s.activeTime >= BEST_MIN_TIME then
 		Best("rate", PerHour(s), zone)
-		Best("vendor", TotalValue(Worth(s), VendorPrice) / s.activeTime * 3600, zone)
+		local v = Value(Worth(s))
+		Best("vendor", v.vendor / s.activeTime * 3600, zone)
+		Best("auction", v.priced and v.auction / s.activeTime * 3600, zone)
 	end
 	Best("skill", SkillGained(s), zone)
 	Best("time", s.activeTime, zone)
@@ -1117,12 +1132,16 @@ function Stats.SessionSummaryText(s)
 	if (s.newFish or 0) > 0 then
 		parts[#parts + 1] = string.format(L["%d new for your collection"], s.newFish)
 	end
+	local cooking = ns.Cooking and ns.Cooking.SummaryText()
+	if cooking then
+		parts[#parts + 1] = cooking
+	end
 	return table.concat(parts, ", ")
 end
 
 -- Session history: each finished session, newest first, for the All-time records tab. A session
 -- ends when a new one starts (after a long break, or a reset).
--- charDB.history = { { start, time, casts, catches, zone, vendor, skill, best, top, items }, ... }
+-- charDB.history = { { start, time, casts, catches, zone, vendor, auction, skill, best, top, items }, ... }
 ArchiveSession = function(s)
 	if not s or (s.catches or 0) == 0 then
 		return
@@ -1155,9 +1174,10 @@ ArchiveSession = function(s)
 		items[i] = nil
 	end
 	charDB.history = charDB.history or {}
+	local value = Value(Worth(s)) -- at today's auction prices: kept, as they'll have moved by the time you look
 	table.insert(charDB.history, 1, {
 		start = s.start, time = s.activeTime, casts = s.casts, catches = s.catches, zone = zone,
-		vendor = TotalValue(Worth(s), VendorPrice), skill = SkillGained(s), best = best, top = top, items = items,
+		vendor = value.vendor, auction = value.priced and value.auction or nil, skill = SkillGained(s), best = best, top = top, items = items,
 	})
 	for i = #charDB.history, KEEP.history + 1, -1 do
 		charDB.history[i] = nil
@@ -1190,7 +1210,7 @@ function Stats.PrintSessionSummary()
 	if not (ns.db and ns.db.sessionSummary) or s.catches <= (s.summarized or 0) then
 		return
 	end
-	local lead = (s.summarized or 0) > 0 and L["session so far: "] or "session: "
+	local lead = (s.summarized or 0) > 0 and L["session so far: "] or L["session: "]
 	s.summarized = s.catches
 	ns.Print(lead .. Stats.SessionSummaryText(s) .. ".")
 end
@@ -1239,6 +1259,46 @@ function Stats.OfferAutoLoot(autoLooted)
 	StaticPopup_Show("ONECAST_AUTOLOOT")
 end
 
+-- Pools and open water, counted apart: totals.ways = { pools = { catches, time, items = { [itemID] =
+-- { count } } }, open = the same }, for the session, each zone and all time. The time between two casts
+-- belongs to the first. From one pool to the next it counts for longer than a break does, as the way
+-- round is part of fishing them.
+local ROUND_GAP = 5 * 60
+local way -- the last cast's: { kind = "pools" or "open", at, zone, session }
+
+local function Way(totals, kind)
+	totals.ways = totals.ways or {}
+	totals.ways[kind] = totals.ways[kind] or { catches = 0, time = 0, items = {} }
+	return totals.ways[kind]
+end
+
+function Stats.WayTime(now, s)
+	local kind = ns.Pools and ns.Pools.AtPool and ns.Pools.AtPool() and "pools" or "open"
+	local gap = way and now - way.at
+	if gap and gap <= (way.kind == "pools" and kind == "pools" and ROUND_GAP or ACTIVE_GAP) then
+		for _, totals in ipairs({ charDB.lifetime, ZoneTotals(way.zone), way.session == s and s or nil }) do
+			local t = Way(totals, way.kind)
+			t.time = t.time + gap
+		end
+	end
+	way = { kind = kind, at = now, zone = CurrentZone(), session = s }
+end
+
+function Stats.WayCatch(fromPool, loot, s, zone)
+	local kind = fromPool and "pools" or "open"
+	if way then
+		way.kind = kind -- what was caught says where the line really was
+	end
+	for _, totals in ipairs({ s, charDB.lifetime, ZoneTotals(zone) }) do
+		local t = Way(totals, kind)
+		t.catches = t.catches + 1
+		for _, l in ipairs(loot) do
+			t.items[l.id] = t.items[l.id] or { count = 0 }
+			t.items[l.id].count = t.items[l.id].count + l.quantity
+		end
+	end
+end
+
 function Stats.OnCast()
 	local now = GetServerTime()
 	Stats.AutoNewSession("cast") -- "Start a new session": after a break, or each new day
@@ -1263,6 +1323,7 @@ function Stats.OnCast()
 			spotTotals.fixes = n
 		end
 	end
+	Stats.WayTime(now, s)
 	if s.lastCast and now - s.lastCast <= ACTIVE_GAP then
 		local gap = now - s.lastCast
 		s.activeTime = s.activeTime + gap
@@ -1386,7 +1447,7 @@ local function OnLootReady(autoLooted)
 		ns.Camp.OnCatch(zone, loot)
 	end
 	if ns.Pools and ns.Pools.OnLoot then
-		ns.Pools.OnLoot(loot)
+		Stats.WayCatch(ns.Pools.OnLoot(loot), loot, s, zone)
 	end
 
 	-- The spot the line went out at, and the realm hour, for each item.
@@ -1409,7 +1470,7 @@ local function OnLootReady(autoLooted)
 	local new = {}
 	if ns.Collection then
 		for _, l in ipairs(loot) do
-			new[l.id] = ns.Collection.IsFish(l.id) and ns.Collection.Get(l.id).total == 0
+			new[l.id] = ns.Collection.IsFish(l.id) and not ns.Collection.HasCaught(l.id)
 		end
 		s.newFish = (s.newFish or 0) + (ns.Collection.OnCatch(loot, zone) or 0)
 	end
@@ -1715,7 +1776,7 @@ local function PriceSources(sources)
 			names[#names + 1] = source.name
 		end
 	end
-	return table.concat(names, " and ")
+	return table.concat(names, L[" and "])
 end
 
 -- What the session's value covers: its catch, and what was inside what you opened.
@@ -1732,22 +1793,29 @@ end
 -- vendor's price, and so does anything worth more there or with no auction price yet.
 local AUCTION_NOTE = L["\n\nJunk, bound items and anything with no auction price (or worth more to a vendor) count at the vendor's price."]
 
+-- How old the auction prices are, as a tooltip's last line.
+local function AgeNote()
+	local age = ns.Prices and ns.Prices.AgeText()
+	return age and "\n\n" .. age or ""
+end
+
 -- Gold per hour of fishing: at auction prices where an addon has them, else the vendor's.
 local function GoldTile(value, seconds, what)
 	local auction = value.priced
 	local copper = auction and value.auction or value.vendor
 	local shown = copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600)
 	return Tile(shown, auction and L["gold/hr (AH)"] or L["gold/hr (vendor)"],
-		"What " .. what .. L[" is worth per hour of fishing, at "] .. (auction and "auction" or "vendor") .. " prices."
-		.. (auction and (L["\n\nAuction prices from: "] .. PriceSources(value.sources) .. AUCTION_NOTE)
+		string.format(auction and L["What %s is worth per hour of fishing, at auction prices."]
+			or L["What %s is worth per hour of fishing, at vendor prices."], what)
+		.. (auction and (L["\n\nAuction prices from: "] .. PriceSources(value.sources) .. L[AUCTION_NOTE] .. AgeNote())
 			or L[" Auctionator, TSM, Naowh Forever or Forever Profiteer add auction prices."]))
 end
 
 -- Vendor and auction gold per hour of fishing, as two tiles.
 local function VendorTile(value, seconds, what)
 	local copper = value.vendor
-	return Tile(copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600), "vendor/hr",
-		"What " .. what .. L[" sells to a vendor for, per hour of fishing."])
+	return Tile(copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600), L["vendor/hr"],
+		string.format(L["What %s sells to a vendor for, per hour of fishing."], what))
 end
 
 
@@ -1755,8 +1823,8 @@ local function AuctionTile(value, seconds, what)
 	local copper, priced = value.auction, value.priced
 	local tip = L["Needs Auctionator, TradeSkillMaster, Naowh Forever or Forever Profiteer, with prices from the auction house."]
 	if priced then
-		tip = L["What "] .. what .. L[" is worth at auction, per hour of fishing.\n\nPrices from: "] .. PriceSources(value.sources)
-			.. AUCTION_NOTE .. (value.unpriced and L["\nScan at the auction house to price the rest."] or "")
+		tip = string.format(L["What %s is worth at auction, per hour of fishing.\n\nPrices from: %s"], what, PriceSources(value.sources))
+			.. L[AUCTION_NOTE] .. (value.unpriced and L["\nScan at the auction house to price the rest."] or "") .. AgeNote()
 	elseif #Stats.PriceSources() > 0 then
 		local names = {}
 		for _, source in ipairs(Stats.PriceSources()) do
@@ -1766,14 +1834,18 @@ local function AuctionTile(value, seconds, what)
 			.. L[". Scan at the auction house to fill them in."]
 	end
 	return Tile(priced and copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600),
-		"auction/hr", tip)
+		L["auction/hr"], tip)
 end
 
 -- What items are worth, to a vendor and at auction: "1g 73s vendor  ·  9g 75s AH".
 local function WorthText(value, items)
-	local text = ShortGold(value.vendor) .. GREY .. (value.loading and L[" vendor (loading)|r"] or " vendor|r")
+	local text = ShortGold(value.vendor) .. GREY .. (value.loading and L[" vendor (loading)|r"] or L[" vendor|r"])
 	if value.priced then
-		text = text .. SEP .. ShortGold(value.auction) .. GREY .. " AH|r"
+		text = text .. SEP .. ShortGold(value.auction) .. GREY .. L[" AH|r"]
+		-- Old prices: an orange mark, with how old on hover.
+		if ns.Prices and select(2, ns.Prices.AgeText()) then
+			text = text .. " |cffff8040!|r"
+		end
 	elseif next(items) and ns.Prices and ns.Prices.CanScan() then
 		text = text .. SEP .. GREY .. L["scan at the AH|r"]
 	end
@@ -1789,6 +1861,10 @@ local function WorthRow(value, items)
 			if value.priced then
 				tooltip:AddDoubleLine(L["At auction"], Coins(value.auction), 1, 0.82, 0, 1, 1, 1)
 			end
+			local age = value.priced and ns.Prices and ns.Prices.AgeText()
+			if age then
+				tooltip:AddLine(age)
+			end
 			-- Catch to cook to sell: the fish worth more cooked, with recipes you know.
 			local gain, fish = 0, 0
 			if ns.Cooking then
@@ -1799,6 +1875,40 @@ local function WorthRow(value, items)
 				tooltip:AddLine(string.format(L["Cook %d of these fish with recipes you know, rather than sell them raw. "]
 					.. L["Each fish's tooltip says how."], fish), 0.8, 0.8, 0.8, true)
 			end
+		end,
+	} }
+end
+
+-- The pools' row: what they've given and their gold an hour, with open water's beside it on hover. A
+-- trunk counts at what one usually holds, opened or not. Nil until a catch has come from a pool.
+local WAY_TIME = 5 * 60 -- seconds of fishing one way before its gold an hour means anything
+function Stats.WaysRow(totals)
+	local ways = totals.ways
+	if not (ways and ways.pools and ways.pools.catches > 0 and ns.Plan) then
+		return nil
+	end
+	local function Text(t)
+		if not t then
+			return GREY .. "-|r"
+		end
+		local text = string.format(t.catches == 1 and L["%d catch"] or L["%d catches"], t.catches)
+		if t.time >= WAY_TIME then
+			local worth = 0
+			for id, item in pairs(t.items) do
+				worth = worth + ns.Plan.Price(id) * item.count
+			end
+			text = text .. SEP .. string.format(L["%s an hour"], ShortGold(worth / t.time * 3600))
+		end
+		return text
+	end
+	return { L["From pools"], Text(ways.pools), {
+		tip = function(tooltip)
+			tooltip:SetText(L["Pools or open water"])
+			tooltip:AddDoubleLine(L["Round the pools"], Text(ways.pools), 1, 0.82, 0, 1, 1, 1)
+			tooltip:AddDoubleLine(L["Open water"], Text(ways.open), 1, 0.82, 0, 1, 1, 1)
+			tooltip:AddLine(" ")
+			tooltip:AddLine(L["The way from pool to pool is counted, and a trunk is worth what one usually holds. Gold an hour shows after five minutes."], 1, 1, 1, true)
+			tooltip:AddLine(L["Point at a pool before you cast at it, so OneCast knows it's one."], 0.6, 0.8, 1, true)
 		end,
 	} }
 end
@@ -1963,7 +2073,7 @@ end
 -- A row is { id, name, icon, quality, right } where `right` is the right-hand text; spot rows
 -- have `spot` and `zone`, fish to pick have `pick`, fish not caught yet have `missing`.
 local function SessionTitle(s)
-	return "Session  " .. Stats.FormatDuration(s.start and GetServerTime() - s.start or 0)
+	return L["Session  "] .. Stats.FormatDuration(s.start and GetServerTime() - s.start or 0)
 end
 
 -- Now: this session, your skill's progress, and what's biting.
@@ -1988,7 +2098,7 @@ local function NowView(zone)
 		end
 	end
 	local tiles = {
-		Tile(rate and string.format("%.0f", rate), "fish/hr", rateTip),
+		Tile(rate and string.format("%.0f", rate), L["fish/hr"], rateTip),
 		VendorTile(value, s.activeTime, what),
 		AuctionTile(value, s.activeTime, what),
 	}
@@ -2061,12 +2171,17 @@ local function NowView(zone)
 	end
 	-- What it's worth, vendor and auction in one row.
 	stats[#stats + 1] = WorthRow(value, worth)
+	stats[#stats + 1] = Stats.WaysRow(s)
 	if ns.Extravaganza then
 		Append(stats, ns.Extravaganza.StatusRows(zone))
 	end
 	local camp = ns.Camp and ns.Camp.StatusText()
 	if camp then
 		stats[#stats + 1] = { L["Camp"], GREEN .. camp .. "|r" }
+	end
+	-- What the fish in your bags would do for your Cooking (Cooking.lua), when there's room.
+	if #stats < STAT_ROWS and ns.Cooking then
+		stats[#stats + 1] = ns.Cooking.SessionRow()
 	end
 
 	local rows, listTitle
@@ -2083,13 +2198,30 @@ local function NowView(zone)
 		local z = charDB.zoneStats[zone]
 		rows, listTitle = z and ShareRows(z.items, charDB.catchSort) or {}, L["Caught here before"]
 	end
+	-- The Cooking row clicked: the list is "Cook your catch" (Cooking.lua) until Back.
+	if Stats.CookListShown() then
+		local cookRows, cookTitle, cookEmpty = ns.Cooking.ListRows()
+		return SessionTitle(s), tiles, stats, cookRows, cookTitle, cookEmpty
+	end
 	return SessionTitle(s), tiles, stats, rows, listTitle, L["Nothing caught here yet. Cast to start."]
+end
+
+-- The session list shows "Cook your catch" in place of the catch (the Cooking row's click).
+function Stats.CookListShown()
+	return charDB and charDB.sessionList == "cook" and ns.Cooking ~= nil and not (ns.db and ns.db.cookHints == false)
+end
+
+function Stats.ShowCookList(on)
+	charDB.sessionList = on and "cook" or nil
+	if frame then
+		Stats.Refresh()
+	end
 end
 
 -- Farm, for one fish: where it comes up most, and how it's going here.
 local function FarmTargetView(itemID, zone)
 	local life = charDB.lifetime.items[itemID]
-	local name = life and life.name or C_Item.GetItemNameByID(itemID) or ("item " .. itemID)
+	local name = life and life.name or ns.ItemName(itemID)
 	local color = Stats.QualityColor(life and life.quality or C_Item.GetItemQualityByID(itemID))
 	local zones, spots = PlacesFor(itemID)
 
@@ -2162,6 +2294,7 @@ local function FarmView(zone)
 		{ L["Best spot"], bestSpot and bestSpot.name or (GREY .. "-|r") },
 		WorthRow(value, zoneWorth),
 	}
+	stats[#stats + 1] = Stats.WaysRow(z)
 
 	if charDB.farmList == "fish" then
 		local rows = SortedItems(charDB.lifetime.items)
@@ -2190,7 +2323,10 @@ local function RecordsView()
 	local tiles = {
 		Tile(bests.rate and string.format("%.0f", bests.rate.value), L["best fish/hr"],
 			BestTip(L["Your most fish per hour in a session."], bests.rate)),
-		Tile(bests.vendor and ShortGold(bests.vendor.value), L["best gold/hr"],
+		bests.auction and Tile(ShortGold(bests.auction.value), L["best gold/hr"],
+			BestTip(L["Your most gold per hour in a session, at auction prices that day."], bests.auction)
+			.. (bests.vendor and string.format(L["\n\nYour best at vendor prices: %s."], ShortGold(bests.vendor.value)) or ""))
+		or Tile(bests.vendor and ShortGold(bests.vendor.value), L["best gold/hr"],
 			BestTip(L["Your most vendor gold per hour in a session."], bests.vendor)),
 		Tile(bests.skill and (GREEN .. "+" .. bests.skill.value .. "|r"), L["best skill gain"],
 			BestTip(L["Your most Fishing skill gained in one session."], bests.skill)),
@@ -2341,7 +2477,7 @@ function Stats.CappedRows(zone)
 	-- What's left to catch in these waters, by every character.
 	local missing = {}
 	for _, fish in ipairs(ns.FISH or {}) do
-		if ns.Collection and ns.Collection.Get(fish.id).total == 0 then
+		if ns.Collection and not ns.Collection.HasCaught(fish.id) then
 			local here = false
 			for _, z in ipairs(fish.zones or {}) do
 				here = here or z == zone
@@ -2357,7 +2493,7 @@ function Stats.CappedRows(zone)
 	if #missing == 0 then
 		rows[#rows + 1] = { L["Still to catch"], GREEN .. L["all caught here|r"] }
 	else
-		rows[#rows + 1] = { L["Still to catch"], #missing .. GREY .. " here|r", {
+		rows[#rows + 1] = { L["Still to catch"], #missing .. GREY .. L[" here|r"], {
 			tip = function(tooltip)
 				tooltip:SetText(L["Still to catch in "] .. zone)
 				for _, fish in ipairs(missing) do
@@ -2441,7 +2577,7 @@ function Stats.ZoneBadge(zone, spot)
 	local badge = { place = status.place, needed = status.needed }
 	local kind = status.kind
 	if status.needed and kind ~= "getaways" then
-		badge.need = "needs " .. status.needed
+		badge.need = string.format(L["needs %d"], status.needed)
 	elseif status.needed then
 		badge.need = L["listed at "] .. status.needed
 	elseif kind ~= "note" then
@@ -3436,7 +3572,7 @@ end
 
 -- The menu for one item: open it in the collection, where it bites best, wanted, Wowhead, chat.
 local function ShowItemMenu(itemID, name)
-	name = name or C_Item.GetItemNameByID(itemID) or ("item " .. itemID)
+	name = name or ns.ItemName(itemID)
 	local entries = {}
 	if InCollection(itemID) then
 		entries[#entries + 1] = { L["Open in the collection"], function()
@@ -3585,11 +3721,14 @@ local function ItemRow(parent, index, y)
 			if (h.vendor or 0) > 0 then
 				GameTooltip:AddDoubleLine(L["Vendor value"], Coins(h.vendor), 1, 0.82, 0, 1, 1, 1)
 			end
+			if (h.auction or 0) > 0 then
+				GameTooltip:AddDoubleLine(L["At auction that day"], Coins(h.auction), 1, 0.82, 0, 1, 1, 1)
+			end
 			if (h.skill or 0) > 0 then
 				GameTooltip:AddDoubleLine(L["Skill gained"], "+" .. h.skill, 1, 0.82, 0, 0.12, 1, 0)
 			end
 			if h.best then
-				local name = C_Item.GetItemNameByID(h.best) or ("item " .. h.best)
+				local name = ns.ItemName(h.best)
 				local color = Stats.QualityColor(C_Item.GetItemQualityByID(h.best))
 				GameTooltip:AddDoubleLine(L["Best catch"], name, 1, 0.82, 0, color and color.r or 1, color and color.g or 1,
 					color and color.b or 1)
@@ -3597,7 +3736,7 @@ local function ItemRow(parent, index, y)
 			if h.items and #h.items > 0 then
 				GameTooltip:AddLine(" ")
 				for _, it in ipairs(h.items) do
-					local name = C_Item.GetItemNameByID(it.id) or ("item " .. it.id)
+					local name = ns.ItemName(it.id)
 					local color = Stats.QualityColor(C_Item.GetItemQualityByID(it.id))
 					GameTooltip:AddDoubleLine(name, "x" .. it.count, color and color.r or 1, color and color.g or 1,
 						color and color.b or 1, 1, 1, 1)
@@ -3624,7 +3763,7 @@ local function ItemRow(parent, index, y)
 				GameTooltip:AddLine(" ")
 			end
 			for i = 1, math.min(#list, 6) do
-				local name = C_Item.GetItemNameByID(list[i].id) or ("item " .. list[i].id)
+				local name = ns.ItemName(list[i].id)
 				local color = Stats.QualityColor(C_Item.GetItemQualityByID(list[i].id))
 				GameTooltip:AddDoubleLine(name, "x" .. list[i].count, color and color.r or 1, color and color.g or 1,
 					color and color.b or 1, 1, 1, 1)
@@ -4106,7 +4245,10 @@ local function CreateWindow()
 	f.listToggle:SetPoint("RIGHT", -2, 0)
 	f.listToggle:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		if CurrentView() == "records" then
+		if CurrentView() == "session" then
+			Stats.ShowCookList(false)
+			return
+		elseif CurrentView() == "records" then
 			charDB.recordsList = charDB.recordsList ~= "sessions" and "sessions" or nil
 		elseif charDB.farmTarget then
 			charDB.farmTarget, charDB.farmList = nil, "fish"
@@ -4117,7 +4259,9 @@ local function CreateWindow()
 	end)
 	f.listToggle:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		if CurrentView() == "records" then
+		if CurrentView() == "session" then
+			GameTooltip:SetText(L["Back to this session's catch"])
+		elseif CurrentView() == "records" then
 			GameTooltip:SetText(charDB.recordsList == "sessions" and L["Show your notable catches"]
 				or L["Show your recent sessions"])
 		elseif charDB.farmTarget then
@@ -4130,9 +4274,24 @@ local function CreateWindow()
 		GameTooltip:Show()
 	end)
 	f.listToggle:SetScript("OnLeave", GameTooltip_Hide)
+	-- "Cook your catch": one cook of the best skill-up next, with your Cooking window open.
+	f.listCook = ns.UI.HeaderButton(f.listHeader)
+	f.listCook:SetScript("OnClick", function()
+		if ns.Cooking then
+			ns.Cooking.CookNext()
+		end
+	end)
+	f.listCook:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(L["Cook next"])
+		GameTooltip:AddLine(L["Each press cooks one of the top recipe in the list, the best for skill-ups. Open your Cooking window at a fire first. It can go on a key too: OneCast's key bindings, Cook next."],
+			1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.listCook:SetScript("OnLeave", GameTooltip_Hide)
 	-- Session tab: how the catch is sorted, picked from a menu.
-	local SORTS = { { nil, L["Most caught"], "Count" }, { "value", L["Most valuable"], "Value" },
-		{ "latest", L["Latest caught"], "Latest" }, { "name", L["Name"], "Name" } }
+	local SORTS = { { nil, L["Most caught"], L["Count"] }, { "value", L["Most valuable"], L["Value"] },
+		{ "latest", L["Latest caught"], L["Latest"] }, { "name", L["Name"], L["Name"] } }
 	f.listSort = ns.UI.HeaderButton(f.listHeader, true)
 	f.listSort:SetPoint("RIGHT", -2, 0)
 	f.listSort.Paint = function(self)
@@ -4451,7 +4610,7 @@ function Stats.Refresh()
 		card.spot, card.zone, card.pick, card.missing, card.note, card.session = nil, nil, nil, nil, nil, nil
 		card.icon:SetTexture(last.icon)
 		local color = Stats.QualityColor(last.quality)
-		card.name:SetText(last.name or ("item:" .. last.id))
+		card.name:SetText(last.name or (L["item "] .. last.id))
 		card.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
 		card.border:SetVertexColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
 		card.sub:SetText(L["Latest catch  ·  "] .. Stats.Since(last.time) .. ((last.quantity or 1) > 1 and ("  ·  x" .. last.quantity) or ""))
@@ -4469,6 +4628,7 @@ function Stats.Refresh()
 	frame.listHeader.text:SetText(listTitle)
 	-- Scrolled with the mouse wheel; back to the top when the list itself changes.
 	local listKey = view .. ":" .. tostring(charDB.farmTarget) .. ":" .. tostring(charDB.farmList) .. ":" .. tostring(charDB.recordsList)
+		.. ":" .. tostring(charDB.sessionList)
 	if frame.listKey ~= listKey then
 		frame.listKey, frame.listOffset = listKey, 0
 	end
@@ -4476,11 +4636,15 @@ function Stats.Refresh()
 	frame.listOffset = math.max(0, math.min(frame.listOffset or 0, maxOffset))
 	frame.listCapacity, frame.listMax = capacity, maxOffset
 	local offset = frame.listOffset
-	frame.listToggle:SetShown(view == "farm" or view == "records")
-	frame.listSort:SetShown(view == "session" and #rows > 1)
+	local cooking = view == "session" and Stats.CookListShown()
+	frame.listToggle:SetShown(view == "farm" or view == "records" or cooking)
+	frame.listSort:SetShown(view == "session" and not cooking and #rows > 1)
+	frame.listCook:SetShown(cooking and ns.Cooking.NextCook() ~= nil)
 	frame.listExpand:Paint(expanded)
-	frame.listPopout:SetShown(view == "session")
+	frame.listPopout:SetShown(view == "session" and not cooking)
 	frame.listPopout:ClearAllPoints()
+	frame.listCook:ClearAllPoints()
+	frame.listCook:SetPoint("RIGHT", frame.listToggle, "LEFT", -4, 0)
 	local rightmost = frame.listSort:IsShown() and frame.listSort or frame.listToggle:IsShown() and frame.listToggle
 	if rightmost then
 		frame.listPopout:SetPoint("RIGHT", rightmost, "LEFT", -4, 0)
@@ -4490,7 +4654,10 @@ function Stats.Refresh()
 	if frame.listSort:IsShown() then
 		frame.listSort:Paint()
 	end
-	if view == "records" then
+	if cooking then
+		frame.listToggle:SetLabel(nil, L["Back"])
+		frame.listCook:SetLabel(nil, L["Cook next"])
+	elseif view == "records" then
 		frame.listToggle:SetLabel(L["Show:"], charDB.recordsList == "sessions" and L["Notable"] or L["Sessions"])
 	else
 		frame.listToggle:SetLabel(not charDB.farmTarget and L["Show:"] or nil,
@@ -4509,7 +4676,7 @@ function Stats.Refresh()
 			row.icon:SetTexture(r.icon)
 			row.icon:SetDesaturated(r.missing or false)
 			Stats.TreeRow(row, r.child, r.last)
-			row.name:SetText((r.label or r.name or ("item:" .. r.id)) .. (r.id and not r.spot and WantedText(r.id) or ""))
+			row.name:SetText((r.label or r.name or (L["item "] .. r.id)) .. (r.id and not r.spot and WantedText(r.id) or ""))
 			if r.missing then
 				row.name:SetTextColor(0.6, 0.6, 0.6)
 				row.border:SetVertexColor(0.5, 0.5, 0.5)

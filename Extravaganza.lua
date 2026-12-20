@@ -123,7 +123,7 @@ local function Tastyfish()
 end
 
 local function ItemName(itemID, fallback)
-	return C_Item.GetItemNameByID(itemID) or fallback
+	return ns.ItemName(itemID, fallback)
 end
 X.ItemName = ItemName
 
@@ -205,7 +205,7 @@ function X.SummaryText(c)
 		news[#news + 1] = L["fastest 40"]
 	end
 	if #news > 0 then
-		text = text .. L[". New record: "] .. table.concat(news, " and ")
+		text = text .. L[". New record: "] .. table.concat(news, L[" and "])
 	end
 	return text .. "."
 end
@@ -328,21 +328,21 @@ function X.StatusRows(zone)
 	end
 	if not running then
 		local line = X.StatusLine(zone)
-		return line and { { "Extravaganza", line } } or {}
+		return line and { { L["Extravaganza"], line } } or {}
 	end
-	local rows = { { "Tastyfish", string.format("%d/%d", X.TastyfishInBags(), X.GOAL) } }
+	local rows = { { L["Tastyfish"], string.format("%d/%d", X.TastyfishInBags(), X.GOAL) } }
 	local pace = X.PaceLine()
 	if pace then
-		rows[#rows + 1] = { "Race", pace }
+		rows[#rows + 1] = { L["Race"], pace }
 	end
-	rows[#rows + 1] = { L["Contest ends"], "in " .. X.FormatWait(seconds) }
+	rows[#rows + 1] = { L["Contest ends"], string.format(L["in %s"], X.FormatWait(seconds)) }
 	return rows
 end
 
 -- A sentence for the fish's page in the book: when it bites, and what it's handed in for.
 function X.Describe(fishID)
 	local running, seconds = X.Status()
-	local text = L["Bites only during the Stranglethorn Fishing Extravaganza, "] .. X.SCHEDULE .. "."
+	local text = L["Bites only during the Stranglethorn Fishing Extravaganza, "] .. L[X.SCHEDULE] .. "."
 	local rare = fishID and X.RARE[fishID]
 	if rare then
 		text = text .. L[" Fishbot 5000 in Booty Bay trades it for "] .. ItemName(rare[1], rare[2]) .. "."
@@ -350,7 +350,7 @@ function X.Describe(fishID)
 		text = text .. string.format(L[" The first %d on your ruleset to bring Riggle Bassbait %d win the Arcanite Fishing Pole and a coin for one of Jang's prizes; Jang buys any you have left in fives."], X.WINNERS, X.GOAL)
 	end
 	if running then
-		return text .. L[" It's on now: "] .. X.FormatWait(seconds) .. " left."
+		return text .. string.format(L[" It's on now: %s left."], X.FormatWait(seconds))
 	elseif running == false then
 		return text .. L[" Next contest in "] .. X.FormatWait(seconds) .. "."
 	end
@@ -436,29 +436,29 @@ function X.Checklist()
 	local rank, _, modifier = ns.Stats.FishingSkill()
 	local needed = ns.ZONE_FISHING_SKILL and ns.ZONE_FISHING_SKILL[X.ZONE]
 	if not rank then
-		rows[#rows + 1] = { "Fishing", GREY .. L["not learned|r"], false, L["Learn Fishing from a trainer first."] }
+		rows[#rows + 1] = { L["Fishing"], GREY .. L["not learned|r"], false, L["Learn Fishing from a trainer first."] }
 	elseif needed then
 		local effective = rank + (modifier or 0)
 		local ok = effective >= needed
-		rows[#rows + 1] = { "Fishing", string.format(L["%s%d|r of %d"], ok and G or R, effective, needed), ok,
+		rows[#rows + 1] = { L["Fishing"], string.format(L["%s%d|r of %d"], ok and G or R, effective, needed), ok,
 			string.format(L["Stranglethorn's waters need %d Fishing to keep every catch. Yours is %d, with your gear and anything on you now."], needed, effective) }
 	else
-		rows[#rows + 1] = { "Fishing", tostring(rank + (modifier or 0)), nil, L["Your Fishing, with your gear and anything on you now."] }
+		rows[#rows + 1] = { L["Fishing"], tostring(rank + (modifier or 0)), nil, L["Your Fishing, with your gear and anything on you now."] }
 	end
 	-- A pole.
 	local poles = ns.Gear and ns.Gear.Poles and ns.Gear.Poles() or {}
 	local worn = poles[1] and poles[1].worn
-	rows[#rows + 1] = { L["Fishing pole"], #poles == 0 and (R .. "none|r") or (G .. (worn and L["in hand"] or L["in your bags"]) .. "|r"),
+	rows[#rows + 1] = { L["Fishing pole"], #poles == 0 and (R .. L["none|r"]) or (G .. (worn and L["in hand"] or L["in your bags"]) .. "|r"),
 		#poles > 0, L["A fishing pole, worn or in your bags: OneCast puts it on when you cast."] }
 	-- Lures: they last 10 minutes, so a contest takes about a dozen.
 	local left = ns.Lure and ns.Lure.Left() or 0
 	local best = BestLure()
 	local count = best and ns.Lure.Count(best) or 0
 	if best then
-		rows[#rows + 1] = { "Lures", string.format("%s%d|r %s", count >= 12 and G or "|cffffd100", count, ns.Lure.Name(best)), count >= 12 or nil,
+		rows[#rows + 1] = { L["Lures"], string.format("%s%d|r %s", count >= 12 and G or "|cffffd100", count, ns.Lure.Name(best)), count >= 12 or nil,
 			L["Lures last about 10 minutes: the two hours take about 12."] }
 	else
-		rows[#rows + 1] = { "Lures", left > 0 and (G .. L["one on now|r"]) or (R .. L["none in your bags|r"]), left > 0 and nil or false,
+		rows[#rows + 1] = { L["Lures"], left > 0 and (G .. L["one on now|r"]) or (R .. L["none in your bags|r"]), left > 0 and nil or false,
 			L["Lures last about 10 minutes: the two hours take about 12. A lure raises your Fishing and catches come quicker."] }
 	end
 	-- Fishing food.
@@ -470,7 +470,7 @@ function X.Checklist()
 		rows[#rows + 1] = { L["Fishing food"], string.format("%s%d|r %s", G, ns.Food.Count(food), ns.Food.Name(food)), true,
 			string.format(L["+%d Fishing for 15 minutes. Eat it when the contest starts."], food[2]) }
 	else
-		rows[#rows + 1] = { L["Fishing food"], GREY .. "none|r", nil, L["Fishing food raises your Fishing for 15 minutes. Not needed, but it helps."] }
+		rows[#rows + 1] = { L["Fishing food"], GREY .. L["none|r"], nil, L["Fishing food raises your Fishing for 15 minutes. Not needed, but it helps."] }
 	end
 	-- Room for the catch.
 	local free = FreeBagSlots()
@@ -627,7 +627,7 @@ local function Tick()
 	end
 	if running and not wasRunning and not (c and c.won) then
 		ns.Print(string.format(L["the Stranglethorn Fishing Extravaganza is on%s! Catch %d %s in Stranglethorn Vale and hand them to Riggle Bassbait in Booty Bay."],
-			wasRunning == nil and (" (" .. X.FormatWait(seconds) .. " left)") or "", X.GOAL, Tastyfish()))
+			wasRunning == nil and string.format(L[" (%s left)"], X.FormatWait(seconds)) or "", X.GOAL, Tastyfish()))
 	elseif not running and wasRunning and c and not c.summarized then
 		c.summarized = true
 		local summary = X.SummaryText(c)
@@ -674,7 +674,11 @@ events:SetScript("OnEvent", function(_, event, a, b)
 			CheckWin()
 		end
 	elseif event == "CHAT_MSG_MONSTER_YELL" then
-		-- Riggle naming a winner, in Classic's words.
+		-- Riggle naming a winner, in Classic's words. The client can hide a yell's text and speaker
+		-- from addons (secret values, which error when compared), and then it can't be counted.
+		if issecretvalue and (issecretvalue(a) or issecretvalue(b)) then
+			return
+		end
 		local c = X.Current()
 		if c and b == X.RIGGLE_NAME and type(a) == "string" and a:lower():find("winner", 1, true) then
 			c.winners = (c.winners or 0) + 1
@@ -806,16 +810,16 @@ local function Paint()
 	local card = f.week
 	local title, sub, color
 	if running == nil then
-		title, sub, color = "Sundays, 14:00 to 16:00", L["Realm time isn't known yet."], { 0.5, 0.5, 0.5 }
+		title, sub, color = L["Sundays, 14:00 to 16:00"], L["Realm time isn't known yet."], { 0.5, 0.5, 0.5 }
 	elseif c and c.won then
 		title, sub, color = GOOD .. L["You won this week|r"],
 			L["You're a Master Angler. Trade your Extravagant Extravaganza Coin with Jang in Booty Bay."], { 0.12, 1, 0 }
 	elseif running then
-		title, sub, color = GOOD .. L["On now|r  "] .. GREY .. "·|r  " .. X.FormatWait(seconds) .. " left",
+		title, sub, color = GOOD .. L["On now|r  "] .. GREY .. "·|r  " .. string.format(L["%s left"], X.FormatWait(seconds)),
 			string.format(L["Catch %d Speckled Tastyfish in Stranglethorn Vale and bring them to Riggle Bassbait in Booty Bay. The first %d win."], X.GOAL, X.WINNERS),
 			{ 0.12, 1, 0 }
 	else
-		title, sub = "Starts in " .. X.FormatWait(seconds), L["Sundays, 14:00 to 16:00 realm time, in Stranglethorn Vale."]
+		title, sub = string.format(L["Starts in %s"], X.FormatWait(seconds)), L["Sundays, 14:00 to 16:00 realm time, in Stranglethorn Vale."]
 		color = seconds <= 3 * 3600 and { 1, 0.82, 0 } or { 0.5, 0.5, 0.5 }
 	end
 	card:SetColor(color[1], color[2], color[3], running and 0.16 or 0.1)
@@ -848,9 +852,9 @@ local function Paint()
 			L["Speckled Tastyfish you've caught since it started."] }
 		local pace = X.Pace()
 		if running then
-			lines[#lines + 1] = { "Pace", pace and string.format(L["%.0f an hour"], pace) or (GREY .. L["after a few Tastyfish|r"]),
+			lines[#lines + 1] = { L["Pace"], pace and string.format(L["%.0f an hour"], pace) or (GREY .. L["after a few Tastyfish|r"]),
 				L["Tastyfish an hour, from your first this contest."] }
-			lines[#lines + 1] = { "Forecast", X.PaceLine() or (GREY .. L["after a few Tastyfish|r"]),
+			lines[#lines + 1] = { L["Forecast"], X.PaceLine() or (GREY .. L["after a few Tastyfish|r"]),
 				L["Whether 40 comes before the end, at your pace."] }
 		end
 		if c and c.goalTime then
@@ -860,10 +864,10 @@ local function Paint()
 			lines[#lines + 1] = { L["Winners heard"], tostring(c.winners), L["Winners Riggle Bassbait has announced where you could hear him."] }
 		end
 	elseif last then
-		lines[#lines + 1] = { "When", date("%d %b", last.start), L["The day of your last contest."] }
+		lines[#lines + 1] = { L["When"], date("%d %b", last.start), L["The day of your last contest."] }
 		lines[#lines + 1] = { L["40 reached in"], last.goalTime and X.FormatWait(last.goalTime) or (GREY .. L["not reached|r"]),
 			L["From your first catch that contest."] }
-		lines[#lines + 1] = { "Result", last.won and (GOOD .. "won|r") or (GREY .. L["no prize|r"]), L["Whether you won the Arcanite Fishing Pole."] }
+		lines[#lines + 1] = { L["Result"], last.won and (GOOD .. L["won|r"]) or (GREY .. L["no prize|r"]), L["Whether you won the Arcanite Fishing Pole."] }
 	end
 	for i, row in ipairs(f.race) do
 		local line = lines[i]
@@ -907,7 +911,7 @@ local function Paint()
 		local spot = spots[i]
 		row:SetShown(spot ~= nil)
 		if spot then
-			SetRow(row, spot.name, spot.rate and string.format(L["%.0f/hr"], spot.rate) or (spot.count .. " caught"))
+			SetRow(row, spot.name, spot.rate and string.format(L["%.0f/hr"], spot.rate) or string.format(L["%d caught"], spot.count))
 			row.tip = string.format(L["%d Tastyfish caught here."], spot.count)
 			row.where = spot.spot.mapID and spot.spot.x and spot.spot
 			row.click = row.where and L["Click: show it on the map."]
@@ -936,7 +940,7 @@ local function Paint()
 		row:SetColor(have and 0.12 or 1, have and 1 or 0.82, have and 0 or 0, have and 0.08 or (today > 0 and 0.16 or 0.06))
 		row.icon:SetTexture(ItemIcon(id))
 		row.name:SetText(ItemName(id, rare[2]))
-		row.caught:SetText(today > 0 and (GOOD .. today .. " today|r") or caught > 0 and (GREY .. "caught " .. caught .. "|r") or (GREY .. L["not caught|r"]))
+		row.caught:SetText(today > 0 and (GOOD .. string.format(L["%d today|r"], today)) or caught > 0 and (GREY .. string.format(L["caught %d|r"], caught)) or (GREY .. L["not caught|r"]))
 		row.prize:SetText(GREY .. L["For|r "] .. ItemName(prize[1], prize[2])
 			.. (have and " |TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t" or ""))
 		row.item = id
@@ -952,7 +956,7 @@ local function Paint()
 	local coins = ns.ItemCount(X.COIN)
 	f.jangHeader.text:SetText(L["Jang's prizes  "] .. GREY .. L["(a coin each)|r"])
 	y = PlaceHeader(f.jangHeader, y)
-	SetRow(f.coin, ItemName(X.COIN, "Extravagant Extravaganza Coin"), coins > 0 and (GOLD .. coins .. "|r") or (GREY .. "none|r"), ItemIcon(X.COIN))
+	SetRow(f.coin, ItemName(X.COIN, "Extravagant Extravaganza Coin"), coins > 0 and (GOLD .. coins .. "|r") or (GREY .. L["none|r"]), ItemIcon(X.COIN))
 	f.coin.item = X.COIN
 	f.coin.tip = L["Winners get one. Jang in Booty Bay trades it for any one of her prizes."]
 	Place(f.coin, R, y, ROW)
@@ -960,7 +964,7 @@ local function Paint()
 	for i, prize in ipairs(X.JANG) do
 		local row = f.jang[i]
 		local have = X.Owned(prize[1])
-		SetRow(row, ItemName(prize[1], prize[2]), have and (GOOD .. L["have it|r"]) or "", ItemIcon(prize[1]))
+		SetRow(row, ItemName(prize[1], L[prize[2]]), have and (GOOD .. L["have it|r"]) or "", ItemIcon(prize[1]))
 		row.item = prize[1]
 		row.tip = nil
 		Place(row, R, y, ROW)
@@ -973,9 +977,9 @@ local function Paint()
 	y = PlaceHeader(f.recordsHeader, y)
 	local facts = {
 		{ L["Contests fished"], tostring(r.contests), L["Contests you caught something in, of the last "] .. HISTORY .. "." },
-		{ L["Best haul"], r.best > 0 and (r.best .. " Tastyfish") or (GREY .. "-|r"), L["The most Tastyfish you've caught in one contest."] },
-		{ "Fastest 40", r.fastest and X.FormatWait(r.fastest) or (GREY .. "-|r"), L["Your quickest 40 Tastyfish, from your first catch."] },
-		{ "Wins", tostring(r.wins), L["Contests you've won the Arcanite Fishing Pole in."] },
+		{ L["Best haul"], r.best > 0 and string.format(L["%d Tastyfish"], r.best) or (GREY .. "-|r"), L["The most Tastyfish you've caught in one contest."] },
+		{ L["Fastest 40"], r.fastest and X.FormatWait(r.fastest) or (GREY .. "-|r"), L["Your quickest 40 Tastyfish, from your first catch."] },
+		{ L["Wins"], tostring(r.wins), L["Contests you've won the Arcanite Fishing Pole in."] },
 	}
 	for i, row in ipairs(f.records) do
 		local fact = facts[i]
@@ -1002,7 +1006,7 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastContestFrame", "Fishing Extravaganza", ItemIcon(X.TASTYFISH))
+	local f, inset = UI.CreateShell("OneCastContestFrame", L["Fishing Extravaganza"], ItemIcon(X.TASTYFISH))
 	page = f
 	f.strings, f.hovers = {}, {}
 	f:SetSize(PAGE_WIDTH, UI.PAGE_HEIGHT)

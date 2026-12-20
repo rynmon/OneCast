@@ -26,7 +26,8 @@ ns.Controller = Controller
 local BUTTON_NAME = "OneCastButton"
 
 -- The buttons a fishing or window button can be: { key, name }. The menu buttons are the game's.
-Controller.BUTTONS = {
+-- Shown as pictures (Controller.Glyph); the names are only for a client with no picture to show.
+Controller.BUTTONS = ns.Retranslate({
 	{ "PAD1", "A / Cross" },
 	{ "PAD2", "B / Circle" },
 	{ "PAD3", "X / Square" },
@@ -39,7 +40,7 @@ Controller.BUTTONS = {
 	{ "PADDDOWN", L["D-pad down"] },
 	{ "PADDLEFT", L["D-pad left"] },
 	{ "PADDRIGHT", L["D-pad right"] },
-}
+})
 -- With the triggers held: the game reads LT as Shift and RT as Ctrl on a controller.
 Controller.STARTS = {
 	{ "both", L["LT + RT + button"], "CTRL-SHIFT-" },
@@ -163,14 +164,27 @@ function Controller.GlyphPixels(base)
 	return math.floor(base * scale + 0.5)
 end
 
+-- The face buttons' own art, Xbox's letter and PlayStation's shape, for when the game can't say
+-- which controller it is (none plugged in yet): both are drawn, so either player knows theirs.
+local FACE_ART = {
+	PAD1 = { "Gamepad_Ltr_A_64", "Gamepad_Shp_Cross_64" },
+	PAD2 = { "Gamepad_Ltr_B_64", "Gamepad_Shp_Circle_64" },
+	PAD3 = { "Gamepad_Ltr_X_64", "Gamepad_Shp_Square_64" },
+	PAD4 = { "Gamepad_Ltr_Y_64", "Gamepad_Shp_Triangle_64" },
+}
+
 function Controller.Glyph(key, size)
-	local util = InputIconTextureSetUtility
-	if key and util and util.GetNormalActiveInputIconButtonTexture then
-		local ok, atlas = pcall(util.GetNormalActiveInputIconButtonTexture, key)
-		if ok and type(atlas) == "string" and atlas ~= "" and not Secret(atlas) then
-			size = Controller.GlyphPixels(size or 24)
-			return "|A:" .. atlas .. ":" .. size .. ":" .. size .. "|a"
-		end
+	size = Controller.GlyphPixels(size or 24)
+	local function Picture(atlas)
+		return "|A:" .. atlas .. ":" .. size .. ":" .. size .. "|a"
+	end
+	local active = Controller.Atlas(key)
+	if active then
+		return Picture(active)
+	end
+	local face, has = FACE_ART[key or ""], ns.UI and ns.UI.HasAtlas
+	if face and has and has(face[1]) and has(face[2]) then
+		return Picture(face[1]) .. " / " .. Picture(face[2])
 	end
 	local entry = key and Valid(key, Controller.BUTTONS)
 	return entry and entry[2] or key or "?"
@@ -190,7 +204,9 @@ function Controller.StartLabel(id)
 	end
 	local lt, rt = Icon("PADLTRIGGER", "LT"), Icon("PADRTRIGGER", "RT")
 	local with = entry[1] == "both" and (lt .. " + " .. rt .. " + ") or entry[1] == "left" and (lt .. " + ") or (rt .. " + ")
-	return with .. Icon(key, (Valid(key, Controller.BUTTONS) or { nil, key })[2]:match("^(%S+)"))
+	-- With no picture: the first of "A / Cross", or the whole of a name like "Left stick click".
+	local name = (Valid(key, Controller.BUTTONS) or { nil, key })[2]
+	return with .. Icon(key, name:match("^(%S+) / ") or name)
 end
 
 function Controller.StartText()
@@ -1241,7 +1257,7 @@ function Controller.MiniItems()
 	end
 	local items = {}
 	if fishing or not given[key] then
-		items[1] = { { key }, fishing and "Reel in" or "Cast" }
+		items[1] = { { key }, fishing and L["Reel in"] or L["Cast"] }
 	end
 	local window = Controller.WindowKey()
 	if window and not fishing and not given[window] then
@@ -1280,30 +1296,30 @@ end
 -- /onecast pad: what OneCast sees, for when a controller doesn't do what it should.
 function Controller.Status()
 	local function YesNo(v)
-		return v and "yes" or "no"
+		return v and L["yes"] or L["no"]
 	end
 	local manager = Manager()
 	local key, window = Controller.FishingKey(), Controller.WindowKey()
 	ns.Print(L["controller in use: "] .. YesNo(Controller.Active()) .. L[" | gamepad interface: "] .. YesNo(Controller.Native())
 		.. L[" | pole on: "] .. YesNo(ns.HasFishingPole and ns.HasFishingPole()) .. L[" | line out: "] .. YesNo(ns.IsFishing and ns.IsFishing()))
-	ns.Print(L["fishing button: "] .. (key and (Controller.Glyph(key, 20) .. " (" .. key .. ")") or "off") .. L[" | with no pole: "]
-		.. (Controller.StartText() or "off") .. L[" | window button: "] .. (window and (Controller.Glyph(window, 20) .. " (" .. window .. ")") or "off"))
+	ns.Print(L["fishing button: "] .. (key and (Controller.Glyph(key, 20) .. " (" .. key .. ")") or L["off"]) .. L[" | with no pole: "]
+		.. (Controller.StartText() or L["off"]) .. L[" | window button: "] .. (window and (Controller.Glyph(window, 20) .. " (" .. window .. ")") or L["off"]))
 	ns.Print(L["buttons taken now: "] .. YesNo(held) .. L[" | a window has the focus: "] .. YesNo(WindowFocused())
-		.. L[" | it's OneCast's: "] .. YesNo(OursFocused()) .. L[" | more options on X: "] .. YesNo(navBound)
+		.. L[" | it's OneCast's: "] .. YesNo(OursFocused()) .. string.format(L[" | more options on %s: "], Controller.Glyph(CONTEXT_KEY, 20)) .. YesNo(navBound)
 		.. L[" | the game's navigation found: "] .. YesNo(manager ~= nil))
 	ns.Print(string.format(L["the fishing button's own job: %s | something to interact with: %s"],
-		(ownJob and ownJob ~= "" and ownJob or "?") .. (key and IsInteract(key, ownJob or "") and " (Interact)" or ""), YesNo(InteractInFront())))
+		(ownJob and ownJob ~= "" and ownJob or "?") .. (key and IsInteract(key, ownJob or "") and L[" (Interact)"] or ""), YesNo(InteractInFront())))
 	local names = {}
 	local function Name(frame)
 		local ok, name = pcall(function()
-			return frame and (frame:GetName() or (frame:GetParent() and ((frame:GetParent():GetName() or "?") .. L["'s child"]))) or "none"
+			return frame and (frame:GetName() or (frame:GetParent() and ((frame:GetParent():GetName() or "?") .. L["'s child"]))) or L["none"]
 		end)
 		return ok and tostring(name) or "?"
 	end
 	for frame in pairs(told) do
 		names[#names + 1] = Name(frame)
 	end
-	ns.Print(L["OneCast windows in the game's navigation: "] .. (#names > 0 and table.concat(names, ", ") or "none")
+	ns.Print(L["OneCast windows in the game's navigation: "] .. (#names > 0 and table.concat(names, ", ") or L["none"])
 		.. L[" | in combat: "] .. YesNo(InCombatLockdown()))
 	ns.Print(L["focused window: "] .. Name(manager and manager.focusedFrame) .. L[" | selected: "] .. Name(Selected()))
 	local heldNow = Controller.HeldButtons()
@@ -1473,6 +1489,9 @@ function Controller.Tick(elapsed)
 	since = 0
 	if not Controller.Native() or InCombatLockdown() then
 		Controller.UpdateLegend(nil) -- no legend outside the gamepad interface
+		if navBound then
+			UpdateContext() -- the interface was turned off with a window open: X and the triggers back
+		end
 		return
 	end
 	UpdateContext()
@@ -1508,6 +1527,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
 					ClearOverrideBindings(adjustOwner) -- the D-pad back to the game
 					adjustOn, padHeld = nil, nil
 				end
+				UpdateContext() -- and X, the bumpers and the triggers
 				SetStart(false)
 				Controller.Update()
 			end

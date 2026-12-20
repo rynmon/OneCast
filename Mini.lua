@@ -256,7 +256,7 @@ function Mini.Refresh()
 	if ns.Lure then
 		lure, problem = ns.Lure.StatusLine()
 	end
-	frame.lure:SetText(lure and ((problem and "|cffff2020" or "|cffd0d0d0") .. "Lure: " .. lure .. "|r") or "")
+	frame.lure:SetText(lure and ((problem and "|cffff2020" or "|cffd0d0d0") .. L["Lure: "] .. lure .. "|r") or "")
 
 	-- The wanted list: what's still wanted first.
 	local list = {}
@@ -281,7 +281,7 @@ function Mini.Refresh()
 	frame.contest:ClearAllPoints()
 	frame.contest:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -3)
 	frame.contest:SetPoint("RIGHT", -PAD, 0)
-	frame.contest:SetText(contest and ("|cffffd100Extravaganza:|r " .. contest) or "")
+	frame.contest:SetText(contest and ("|cffffd100" .. L["Extravaganza"] .. ":|r " .. contest) or "")
 	frame.contest:SetShown(contest ~= nil)
 	if contest then
 		previous = frame.contest
@@ -292,7 +292,7 @@ function Mini.Refresh()
 	frame.pace:ClearAllPoints()
 	frame.pace:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -3)
 	frame.pace:SetPoint("RIGHT", -PAD, 0)
-	frame.pace:SetText(pace and ("|cffffd100Race:|r " .. pace) or "")
+	frame.pace:SetText(pace and ("|cffffd100" .. L["Race"] .. ":|r " .. pace) or "")
 	frame.pace:SetShown(pace ~= nil)
 	if pace then
 		previous = frame.pace
@@ -307,9 +307,9 @@ function Mini.Refresh()
 		fs:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -3)
 		fs:SetPoint("RIGHT", -PAD, 0)
 		local count = g.target and string.format("%s%d/%d|r", done and "|cff20ff20" or "|cff71d5ff", math.min(g.got, g.target), g.target)
-			or ((g.got or 0) > 0 and string.format(L["|cffffd100x%d|r"], g.got) or "|cffffd100wanted|r")
+			or ((g.got or 0) > 0 and string.format(L["|cffffd100x%d|r"], g.got) or L["|cffffd100wanted|r"])
 		fs:SetText(string.format("%s%s  %s", icon and ("|T" .. icon .. ":12:12:0:0:64:64:5:59:5:59|t ") or "",
-			g.name or C_Item.GetItemNameByID(entry.id) or ("item " .. entry.id), count))
+			g.name or ns.ItemName(entry.id), count))
 		fs:Show()
 		previous = fs
 		lines = lines + 1
@@ -887,7 +887,7 @@ end
 local function PreviewCatch()
 	local pick
 	for _, fish in ipairs(ns.FISH or {}) do
-		if ns.Collection and ns.Collection.Get(fish.id).total == 0 then
+		if ns.Collection and not ns.Collection.HasCaught(fish.id) then
 			pick = fish
 			break
 		end

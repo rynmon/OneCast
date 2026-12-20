@@ -167,6 +167,8 @@ local RAIL_TOP_LEFT = 72 -- below the portrait, on the left
 local TABS = ns.Retranslate({
 	{ key = "session", hint = "/onecast stats", label = L["Session stats"], icon = "Interface\\Icons\\INV_Misc_Fish_68",
 		open = function() ns.Stats.Show() end },
+	{ key = "plan", hint = "/onecast plan", label = L["Plan my session"], icon = "Interface\\Icons\\INV_Misc_Map_01",
+		open = function() ns.Plan.ShowPage() end },
 	{ key = "tackle", hint = "/onecast tackle", label = L["Tackle box"], icon = 466035,
 		open = function() ns.TackleBox.ShowWindow() end },
 	{ key = "wardrobe", hint = "/onecast wardrobe", label = L["Fishing wardrobe"], item = 19972, icon = "Interface\\Icons\\INV_Helmet_31",
@@ -901,7 +903,7 @@ local function CreateOptions()
 	local function ShowDetail(title, text, now, cmd)
 		detail.title:SetText(title or "")
 		detail.text:SetText(text or "")
-		detail.now:SetText(now and ("|cffffd100Now:|r " .. now) or "")
+		detail.now:SetText(now and (L["|cffffd100Now:|r "] .. now) or "")
 		detail.cmd:SetText(cmd and (L["|cffffd100Chat command:|r /onecast "] .. cmd) or "")
 		local h = 10 + (detail.title:GetStringHeight() or 14) + 6 + (detail.text:GetStringHeight() or 12) + 12
 		card:SetHeight(h)
@@ -1486,7 +1488,7 @@ local function CreateOptions()
 			ns.db.optionsPage = name
 		end
 		local info = CATEGORY[name] or {}
-		ShowDetail(L[name], info.blurb or "", nil, nil)
+		ShowDetail(L[name], info.blurb and L[info.blurb] or "", nil, nil)
 	end
 	f.Select = Select
 

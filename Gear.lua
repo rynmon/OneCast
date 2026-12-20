@@ -196,6 +196,20 @@ Gear.WARDROBE_SLOTS = {
 	{ slot = 8, name = "Feet" }, { slot = 4, name = "Shirt" },
 }
 
+-- A slot's name as shown: the character sheet's own word for it, in the game's language. The
+-- English name is the key the wardrobe and the Gear tab go by.
+local SLOT_GLOBAL = { Head = "HEADSLOT", Neck = "NECKSLOT", Shoulder = "SHOULDERSLOT", Back = "BACKSLOT",
+	Chest = "CHESTSLOT", Wrist = "WRISTSLOT", Hands = "HANDSSLOT", Waist = "WAISTSLOT", Legs = "LEGSSLOT",
+	Feet = "FEETSLOT", Shirt = "SHIRTSLOT" }
+function Gear.SlotName(name)
+	if name == "Pole" then
+		return L["Pole"]
+	elseif name == "Line" then
+		return L["Line"]
+	end
+	return SLOT_GLOBAL[name] and _G[SLOT_GLOBAL[name]] or L[name]
+end
+
 -- Your choice for a slot, per character: an item ID, "keep" (what you're wearing stays) or
 -- nil (automatic: the bag's biggest Fishing bonus, if it beats what you wear).
 function Gear.Choice(invSlot)
@@ -291,7 +305,7 @@ function Gear.ItemBonus(itemID)
 end
 
 function Gear.FindOutfit()
-	local picks = {} -- slot -> { link, bonus }
+	local picks = {} -- slot -> { link, bonus, gain (over what you wear there) }
 	if not (C_TooltipInfo and C_TooltipInfo.GetBagItem) then
 		return picks
 	end
@@ -312,7 +326,7 @@ function Gear.FindOutfit()
 				if wornID ~= choice then
 					for _, c in ipairs(candidates) do
 						if c.id == choice and not c.worn then
-							picks[invSlot] = { link = c.link, bonus = c.bonus }
+							picks[invSlot] = { link = c.link, bonus = c.bonus, gain = c.bonus - wornBonus }
 						end
 					end
 				end
@@ -320,7 +334,7 @@ function Gear.FindOutfit()
 				-- Automatic: the biggest Fishing bonus, unless what you wear is the lure you fish with.
 				local best = candidates[1]
 				if best and not best.worn and best.bonus > 0 and best.bonus > wornBonus then
-					picks[invSlot] = { link = best.link, bonus = best.bonus }
+					picks[invSlot] = { link = best.link, bonus = best.bonus, gain = best.bonus - wornBonus }
 				end
 			end
 		end
@@ -509,10 +523,11 @@ RestoreStep = function()
 			return
 		elseif link == false and GetInventoryItemID("player", invSlot) then
 			saved.outfit[invSlot] = nil
-			if not UnequipToBags(invSlot) then
-				ns.Print(L["no bag space to take off your fishing gear."])
+			if UnequipToBags(invSlot) then
+				return
 			end
-			return
+			-- It stays on, and no swap will land to carry on from here: on to the next slot now.
+			ns.Print(L["no bag space to take off your fishing gear."])
 		end
 		saved.outfit[invSlot] = nil
 	end

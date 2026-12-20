@@ -110,6 +110,30 @@ for skill, zones in pairs(LEVELS) do
 	end
 end
 
+-- Zones one faction calls home: "A" or "H" for its cities and starting zones, where the other
+-- side can't just walk in to fish, and "a" or "h" for its levelling zones, which the other side can
+-- reach but would rather not. For suggesting where to fish (Cooking.FishNext).
+ns.ZONE_SIDE = {
+	["Stormwind City"] = "A", ["Ironforge"] = "A", ["Darnassus"] = "A",
+	["Elwynn Forest"] = "A", ["Dun Morogh"] = "A", ["Teldrassil"] = "A",
+	["Westfall"] = "a", ["Loch Modan"] = "a", ["Darkshore"] = "a",
+	["Orgrimmar"] = "H", ["Thunder Bluff"] = "H", ["Undercity"] = "H",
+	["Durotar"] = "H", ["Mulgore"] = "H", ["Tirisfal Glades"] = "H",
+	["Silverpine Forest"] = "h", ["The Barrens"] = "h",
+}
+
+-- The character level each zone starts at in Classic, so a plan (Plan.lua) doesn't send you far past
+-- yours. One that isn't here (a city, a starting zone, Moonglade, Forever's own) is open to anyone.
+ns.ZONE_MIN_LEVEL = {
+	["Westfall"] = 10, ["Loch Modan"] = 10, ["Darkshore"] = 10, ["Silverpine Forest"] = 10, ["The Barrens"] = 10,
+	["Stonetalon Mountains"] = 15, ["Redridge Mountains"] = 15, ["Ashenvale"] = 18, ["Duskwood"] = 18,
+	["Hillsbrad Foothills"] = 20, ["Wetlands"] = 20, ["Thousand Needles"] = 25, ["Alterac Mountains"] = 30,
+	["Arathi Highlands"] = 30, ["Desolace"] = 30, ["Stranglethorn Vale"] = 30, ["Dustwallow Marsh"] = 35,
+	["Swamp of Sorrows"] = 35, ["Tanaris"] = 40, ["The Hinterlands"] = 40, ["Feralas"] = 40, ["Azshara"] = 45,
+	["Un'Goro Crater"] = 48, ["Felwood"] = 48, ["Burning Steppes"] = 50, ["Western Plaguelands"] = 51,
+	["Eastern Plaguelands"] = 53, ["Winterspring"] = 53, ["Deadwind Pass"] = 55, ["Silithus"] = 55,
+}
+
 -- Zones new in Forever with no level yet (Shen'dralas, Mount Hyjal, Gilneas): the stats window
 -- judges them from your own catches and getaways. The book's Zones view lists them all the same.
 -- Riverglades, Zephras Isle and City of Dalaran were here until players' reports measured them

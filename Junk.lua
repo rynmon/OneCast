@@ -110,7 +110,7 @@ local function CreateButton()
 			names[entry.id] = (names[entry.id] or 0) + entry.count
 		end
 		for id, count in pairs(names) do
-			GameTooltip:AddDoubleLine(C_Item.GetItemNameByID(id) or ("item " .. id), "x" .. count, 0.62, 0.62, 0.62, 1, 1, 1)
+			GameTooltip:AddDoubleLine(ns.ItemName(id), "x" .. count, 0.62, 0.62, 0.62, 1, 1, 1)
 		end
 		GameTooltip:AddLine(L["Sell it automatically, or hide this button, under Fishing junk at vendors in OneCast's options."], 0.6, 0.6, 0.6, true)
 		GameTooltip:Show()

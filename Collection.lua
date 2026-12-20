@@ -231,6 +231,19 @@ function Collection.Get(itemID)
 	return info
 end
 
+-- Any character has caught it: Get's answer without building the rest, for lists of every fish.
+function Collection.HasCaught(itemID)
+	local entry = Store().items[itemID]
+	if entry then
+		for _, mine in pairs(entry.byChar) do
+			if mine.count > 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- Fish caught that aren't in FishData.lua, as { id, name, icon, quality } entries.
 function Collection.Discovered()
 	local list = {}
@@ -247,7 +260,7 @@ function Collection.Progress()
 	local caught, total = 0, 0
 	for _, fish in ipairs(ns.FISH) do
 		total = total + 1
-		if Collection.Get(fish.id).total > 0 then
+		if Collection.HasCaught(fish.id) then
 			caught = caught + 1
 		end
 	end

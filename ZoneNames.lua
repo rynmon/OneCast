@@ -106,6 +106,8 @@ end
 
 ns.ZONE_FISHING_SKILL = TranslateKeys(ns.ZONE_FISHING_SKILL)
 ns.ZONE_FISHING_NOTE = TranslateKeys(ns.ZONE_FISHING_NOTE)
+ns.ZONE_SIDE = TranslateKeys(ns.ZONE_SIDE)
+ns.ZONE_MIN_LEVEL = TranslateKeys(ns.ZONE_MIN_LEVEL)
 ns.SPOT_FISHING_SKILL = TranslateKeys(ns.SPOT_FISHING_SKILL)
 for mapID, zone in pairs(ns.INSTANCE_ZONES) do
 	ns.INSTANCE_ZONES[mapID] = Translate(zone)

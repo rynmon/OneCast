@@ -251,7 +251,7 @@ local function CreateWindow()
 		row.date:SetTextColor(0.78, 0.78, 0.78)
 		row.date:SetPoint("TOPLEFT", row.label, "BOTTOMLEFT", 0, -2)
 		local n = CountChanges(release)
-		row.date:SetText(release.date .. "  ·  " .. n .. (n == 1 and " change" or " changes"))
+		row.date:SetText(release.date .. "  ·  " .. string.format(n == 1 and L["%d change"] or L["%d changes"], n))
 		-- The one you're running.
 		row.count = row:CreateFontString(nil, "OVERLAY", "OneCastFontGreenSmall")
 		row.count:SetPoint("TOPRIGHT", -10, -6) -- on the version's line, clear of the date under it

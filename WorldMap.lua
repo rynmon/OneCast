@@ -20,6 +20,8 @@ local ICON = "Interface\\Icons\\Trade_Fishing"
 local DEFAULT_X, DEFAULT_Y = 0.5, 0.075
 local MIN_SCALE, MAX_SCALE, SCALE_STEP = 0.6, 2, 0.1
 local PAD, ICON_SIZE, GAP = 8, 22, 8
+local HEIGHT = PAD + 30 + PAD - 4 -- two lines
+local GOLD_LINE, TEXT_TOP = 16, 8   -- what the gold adds, and the space over the first line
 
 local card, anchor, hovered, seen
 
@@ -55,11 +57,17 @@ local function Parts(zone)
 		return nil
 	end
 	local badge = ns.Stats.ZoneBadge(zone)
+	local gold, ways
+	if ns.Plan then
+		gold, ways = ns.Plan.GoldText(zone)
+	end
 	return {
 		zone = zone,
 		need = badge.need,
 		status = (MOOD[badge.mood] or "") .. badge.status .. "|r",
 		caught = count.total > 0 and string.format(L["%d/%d fish caught"], count.caught, count.total) or nil,
+		gold = gold, -- what an hour there's worth, by pools or open water
+		ways = ways,
 	}
 end
 
@@ -86,7 +94,7 @@ function WorldMap.Text(zone, withName)
 	if not p then
 		return nil
 	end
-	local parts = { "|cff71d5ffFishing|r" }
+	local parts = { "|cff71d5ff" .. L["Fishing"] .. "|r" }
 	if withName then
 		parts[#parts + 1] = p.zone
 	end
@@ -182,7 +190,13 @@ local function Update()
 	card.zone = parts.zone
 	card.top:SetText(parts.zone .. (parts.need and ("  " .. GREY .. parts.need .. "|r") or ""))
 	card.bottom:SetText(parts.status .. (parts.caught and (GREY .. "  ·  |r" .. parts.caught) or ""))
-	local textWidth = math.max(card.top:GetStringWidth() or 0, card.bottom:GetStringWidth() or 0)
+	-- The gold on a line of its own: beside the rest it makes the card wide enough to cover the map's
+	-- own zone name.
+	card.gold:SetText(parts.gold or "")
+	card:SetHeight(HEIGHT + (parts.gold and GOLD_LINE or 0))
+	card.ways = parts.ways
+	local textWidth = math.max(card.top:GetStringWidth() or 0, card.bottom:GetStringWidth() or 0,
+		card.gold:GetStringWidth() or 0)
 	card:SetWidth(PAD + ICON_SIZE + GAP + textWidth + PAD)
 	card:Show()
 	Place()
@@ -194,6 +208,10 @@ local function ShowTip(self)
 	GameTooltip:SetText(L["Fishing"] .. (self.zone and (": " .. self.zone) or ""))
 	if self.zone and ns.Stats and ns.Stats.ZoneVerdict then
 		GameTooltip:AddLine(ns.Stats.ZoneVerdict(self.zone), 1, 1, 1, true)
+	end
+	if self.ways then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(self.ways, 1, 0.82, 0)
 	end
 	GameTooltip:AddLine(" ")
 	GameTooltip:AddLine(L["Drag: move it"], 0.6, 0.8, 1)
@@ -211,8 +229,8 @@ local function Init()
 	anchor = CreateFrame("Frame", nil, parent)
 	anchor:SetSize(1, 1)
 	card = CreateFrame("Frame", "OneCastWorldMapCard", parent, "BackdropTemplate")
-	card:SetHeight(PAD + 30 + PAD - 4)
-	card:SetFrameLevel(parent:GetFrameLevel() + 50)
+	card:SetHeight(HEIGHT)
+	card:SetFrameLevel(9995) -- over every icon on the map, the game's and other addons'
 	if card.SetBackdrop then
 		card:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
 			edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 12,
@@ -226,11 +244,14 @@ local function Init()
 	card.icon:SetSize(ICON_SIZE, ICON_SIZE)
 	card.icon:SetPoint("LEFT", PAD, 0)
 	card.top = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	card.top:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", GAP, 3)
+	card.top:SetPoint("TOPLEFT", PAD + ICON_SIZE + GAP, -TEXT_TOP)
 	card.top:SetJustifyH("LEFT")
 	card.bottom = card:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	card.bottom:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", GAP, -2)
+	card.bottom:SetPoint("TOPLEFT", card.top, "BOTTOMLEFT", 0, -3)
 	card.bottom:SetJustifyH("LEFT")
+	card.gold = card:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+	card.gold:SetPoint("TOPLEFT", card.bottom, "BOTTOMLEFT", 0, -3)
+	card.gold:SetJustifyH("LEFT")
 	card:Hide()
 
 	-- Drag it anywhere on the map; right-click puts it back.

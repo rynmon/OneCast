@@ -51,6 +51,7 @@ local defaults = {
 	openOnCast = true,
 	openOnPole = false,
 	auctionSource = "auto",
+	scanReminder = true,
 	loginMessage = true,
 	statsScale = 100, -- percent
 	autoEquip = true,
@@ -69,6 +70,7 @@ local defaults = {
 	restoreOnCombat = true,
 	restoreDelay = 60, -- seconds without casting before weapons go back on; 0 = never
 	sessionSummary = true,
+	cookHints = true,     -- the stats window's Cooking row and summary line: skill-ups in your bags
 	autoLootHint = true,
 	autoLootFishing = false,
 	fastLoot = false,
@@ -172,6 +174,8 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["When you cast, open a slim bar in place of the stats window: your skill and the zone, catches and fish per hour, your lure and your wanted list. Click it for the full stats. /onecast mini turns it on or off."] },
 	{ cmd = "summary", key = "sessionSummary", label = L["Session summary in chat"],
 		tooltip = L["After a 2-minute break from fishing, sum up the session in chat: catches, fish per hour, vendor value, skill gained and new fish for your collection."] },
+	{ cmd = "cooking", key = "cookHints", label = L["Cooking skill-ups from your catch"],
+		tooltip = L["With Cooking, a row in the stats window (and a line in the session summary) says about how many Cooking skill-ups the fish in your bags would give, cooked with recipes you know. Hover it for each recipe in its skill-up colour, spices you're short of and recipes worth learning."] },
 	{ cmd = "controller", key = "padFishing", label = L["Fish with a controller button"],
 		tooltip = L["With a controller in use, one of its buttons casts and reels while your fishing pole is on, in place of what it normally does (A is Jump). It goes back to normal the moment the pole comes off or combat starts. Nothing changes without a controller."] },
 	{ cmd = "padhints", key = "padHints", label = L["Show your controller's buttons"],
@@ -200,6 +204,8 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["Hover over a fishing pool with your pole on and cast, and the spot you fished it from is marked on the collection book's zone maps. Pools move, so a mark shows where one has been. Not on Portuguese or Italian clients yet: the game's names for pools there aren't known. /onecast forgetpools clears them."] },
 	{ cmd = "campreminder", key = "campReminder", label = L["Camp buff reminders"],
 		tooltip = L["Say in chat when the Uncommon or Rare Fishing buff from a Fishing Rack or Fishing Hut wears off. The Camp page has more on camps."] },
+	{ cmd = "scanreminder", key = "scanReminder", label = L["Remind me to scan prices"],
+		tooltip = L["Say in chat at the auction house when Auctionator's last full scan is three days old or more, as what your catch is worth comes from it."] },
 	{ cmd = "extravaganza", key = "extravaganza", label = L["Fishing Extravaganza reminders"],
 		tooltip = L["Say in chat shortly before the Stranglethorn Fishing Extravaganza starts, and when it does (Sundays 14:00-16:00 realm time)."] },
 	{ cmd = "loginmessage", key = "loginMessage", label = L["Version in chat at login"],
@@ -226,7 +232,7 @@ local OPTION_PAGES = {
 		{ "Casting", "castKey", "poleKey", "doubleClick", "softInteract" },
 		{ "Pole and gear", "autoEquip", "fishingOutfit", "restoreDelay", "restoreOnCombat" },
 		{ "Loot and bags", "autoLootFishing", "fastLoot", "openWithCast", "autoLootHint", "bagWarning" },
-		{ "Selling and prices", "junkMode", "auctionSource" },
+		{ "Selling and prices", "junkMode", "auctionSource", "scanReminder" },
 	},
 	{ name = "Lures",
 		{ "Your lure", "lureChoice", "conjuredFirst", "autoLure" },
@@ -249,7 +255,7 @@ local OPTION_PAGES = {
 		{ "Opening", "openOnCast", "openOnPole", "statsMini" },
 		{ "Closing", "closeOnDone", "doneCloses", "escapeCloses" },
 		{ "The window", "catchWindow", "lockWindow" },
-		{ "Sessions", "sessionStart", "sessionBreak", "sessionSummary" },
+		{ "Sessions", "sessionStart", "sessionBreak", "sessionSummary", "cookHints" },
 	},
 	{ name = "Alerts",
 		{ "Rare and wanted catches", "alert", "alertQuality", "alertStyle", "goalAlerts" },
@@ -294,9 +300,9 @@ local CHOICES = ns.Retranslate({
 		format = function(value)
 			if value >= 60 then
 				local h, m = math.floor(value / 60), value % 60
-				return m > 0 and string.format(L["%dh %02dm"], h, m) or (h .. "h")
+				return m > 0 and string.format(L["%dh %02dm"], h, m) or string.format(L["%dh"], h)
 			end
-			return value .. " min"
+			return string.format(L["%d min"], value)
 		end },
 	bobberStyle = { label = L["Marker"], kind = "string",
 		tooltip = L["How your bobber is marked, each in your Beam colour with a pool of light on the water: a light beam rising from it, the glow alone, a halo turning round it, ripples spreading over the water, lights orbiting it, sparkles twinkling round it, or a beacon hovering above it. Or the game's gear icon, alone or with the beam."],
@@ -327,9 +333,9 @@ local CHOICES = ns.Retranslate({
 				local c = ns.Bobber and ns.Bobber.COLORS[key]
 				return c and string.format(L["|cff%02x%02x%02x%s|r"], c[1] * 255, c[2] * 255, c[3] * 255, text) or text
 			end
-			return { { "arcane", swatch("arcane", "Arcane") }, { "gold", swatch("gold", "Gold") }, { "white", swatch("white", "White") },
-				{ "blue", swatch("blue", L["Ice blue"]) }, { "teal", swatch("teal", "Teal") }, { "green", swatch("green", "Green") },
-				{ "red", swatch("red", "Red") }, { "purple", swatch("purple", "Purple") }, { "pink", swatch("pink", "Pink") },
+			return { { "arcane", swatch("arcane", L["Arcane"]) }, { "gold", swatch("gold", L["Gold"]) }, { "white", swatch("white", L["White"]) },
+				{ "blue", swatch("blue", L["Ice blue"]) }, { "teal", swatch("teal", L["Teal"]) }, { "green", swatch("green", L["Green"]) },
+				{ "red", swatch("red", L["Red"]) }, { "purple", swatch("purple", L["Purple"]) }, { "pink", swatch("pink", L["Pink"]) },
 				{ "class", L["Class colour"] }, { "custom", L["Custom..."] } }
 		end,
 		onChange = function(_, value)
@@ -352,8 +358,8 @@ local CHOICES = ns.Retranslate({
 			return list
 		end,
 		onChange = function()
-			if ns.Stats then
-				ns.Stats.RefreshIfShown()
+			if ns.Prices then
+				ns.Prices.Changed()
 			end
 		end },
 	junkMode = { label = L["Fishing junk at vendors"], kind = "string",
@@ -367,11 +373,11 @@ local CHOICES = ns.Retranslate({
 			end
 		end },
 	padButton = { label = L["Fishing button"], kind = "string",
-		tooltip = L["The controller button that casts and reels while your fishing pole is on. A / Cross is under your thumb, and Jump comes back when the pole comes off."],
+		tooltip = L["The controller button that casts and reels while your fishing pole is on. The first choice is under your thumb, and Jump comes back when the pole comes off."],
 		list = function()
 			local list = {}
 			for _, b in ipairs(ns.Controller and ns.Controller.BUTTONS or {}) do
-				list[#list + 1] = { b[1], b[2] }
+				list[#list + 1] = { b[1], ns.Controller.Glyph(b[1]) } -- its picture, never a name to translate
 			end
 			return list
 		end,
@@ -399,7 +405,7 @@ local CHOICES = ns.Retranslate({
 		list = function()
 			local list = { { "off", L["Off"] } }
 			for _, b in ipairs(ns.Controller and ns.Controller.BUTTONS or {}) do
-				list[#list + 1] = { b[1], b[2] }
+				list[#list + 1] = { b[1], ns.Controller.Glyph(b[1]) } -- its picture, never a name to translate
 			end
 			return list
 		end,
@@ -495,12 +501,12 @@ local CHOICES = ns.Retranslate({
 	restoreDelay = { label = L["Re-equip weapons after"], kind = "number", min = 0, max = 300, step = 15,
 		tooltip = L["Seconds without casting before your weapons are put back. 0 keeps the pole on until you re-equip by hand."],
 		format = function(value)
-			return value == 0 and "Never" or (value .. " s")
+			return value == 0 and L["Never"] or string.format(L["%d s"], value)
 		end },
 	quietLevel = { label = L["Other sounds"], kind = "number", min = 0, max = 100, step = 5,
 		tooltip = L["How loud music, ambience and dialog stay while your pole is equipped, as a share of your own volume. 0 mutes them."],
 		format = function(value)
-			return value == 0 and "Muted" or (value .. "%")
+			return value == 0 and L["Muted"] or (value .. "%")
 		end,
 		onChange = function()
 			UpdateQuiet(true)
@@ -583,6 +589,7 @@ _G.BINDING_NAME_ONECAST_BOOK = L["Fishing collection"]
 _G.BINDING_NAME_ONECAST_WARDROBE = L["Fishing wardrobe"]
 _G.BINDING_NAME_ONECAST_JOURNEY = L["Fisherman's journey"]
 _G.BINDING_NAME_ONECAST_WINDOW = L["OneCast window (the page you last used)"]
+_G.BINDING_NAME_ONECAST_COOK = L["Cook next (with your Cooking window open)"]
 
 local db
 local fishingName
@@ -678,6 +685,30 @@ function ns.ItemCount(item)
 	return (C_Item.GetItemCount or GetItemCount)(item) or 0
 end
 
+-- An item's name, or `fallback` until the game has its data (its number, with no fallback). The
+-- game never sends the name of an item you haven't seen unless it's asked for: so ask, once, and
+-- the stats window repaints when it arrives. The collection and the journey watch for it too.
+local nameAsked = {}
+local nameEvents = CreateFrame("Frame")
+nameEvents:RegisterEvent("ITEM_DATA_LOAD_RESULT")
+nameEvents:SetScript("OnEvent", function(_, _, itemID, success)
+	if success and nameAsked[itemID] and ns.Stats and ns.Stats.ScheduleRefresh then
+		ns.Stats.ScheduleRefresh()
+	end
+end)
+
+function ns.ItemName(itemID, fallback)
+	local name = C_Item.GetItemNameByID(itemID)
+	if name and name ~= "" then
+		return name
+	end
+	if not nameAsked[itemID] and C_Item.RequestLoadItemDataByID then
+		nameAsked[itemID] = true
+		C_Item.RequestLoadItemDataByID(itemID)
+	end
+	return fallback or (L["item "] .. itemID)
+end
+
 -- An item as a chat link, to hover or Shift-click, or `fallback` until the game has its data.
 function ns.ItemLink(itemID, fallback)
 	return select(2, C_Item.GetItemInfo(itemID)) or fallback
@@ -745,6 +776,28 @@ function ns.InsertChatLink(link)
 	end
 	return false
 end
+
+-- An aura on you by its spell ID: true, its first number and the time it ends, each of those nil
+-- where the game won't say. Forever keeps some of an aura secret, in combat above all, and a
+-- secret value is an error to do sums with. Nil with no such aura on (or none it'll show).
+function ns.PlayerAura(spellID)
+	local aura = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(spellID)
+	if (issecretvalue and issecretvalue(aura)) or type(aura) ~= "table" then
+		return nil
+	end
+	local function Number(value)
+		if issecretvalue and issecretvalue(value) then
+			return nil
+		end
+		return tonumber(value)
+	end
+	local points = aura.points
+	if (issecretvalue and issecretvalue(points)) or type(points) ~= "table" then
+		points = nil
+	end
+	return true, points and Number(points[1]), Number(aura.expirationTime)
+end
+
 ns.GetFishingName = function()
 	return fishingName
 end
@@ -824,9 +877,9 @@ local function SameValue(a, b)
 	return x ~= nil and y ~= nil and math.abs(x - y) < 0.001
 end
 
-local CVAR_NAMES = { Sound_MusicVolume = L["music volume"], Sound_AmbienceVolume = L["ambience volume"],
+local CVAR_NAMES = ns.Retranslate({ Sound_MusicVolume = L["music volume"], Sound_AmbienceVolume = L["ambience volume"],
 	Sound_DialogVolume = L["dialog volume"], Sound_SFXVolume = L["sound effects volume"], Sound_EnableSFX = L["sound effects"],
-	autoLootDefault = L["auto loot"] }
+	autoLootDefault = L["auto loot"] })
 
 -- Give the group's CVars back, each only if it still holds OneCast's value: one changed
 -- meanwhile (by you, or by another addon that also turns up the splash) stays as it is. Chat
@@ -1239,6 +1292,11 @@ local function SetupSettings()
 				ns.Mini.Refresh()
 			end
 		end,
+		cookHints = function()
+			if ns.Stats then
+				ns.Stats.RefreshIfShown()
+			end
+		end,
 		statsMini = function()
 			if not db.statsMini and ns.Mini then
 				ns.Mini.Hide()
@@ -1360,6 +1418,7 @@ end
 -- opening a window was failing without a word. This one's buttons are plain buttons.
 local MENU = ns.Retranslate({
 	{ L["Stats window"], function() ns.Stats.Toggle() end },
+	{ L["Plan my session"], function() ns.Plan.ShowPage() end },
 	{ L["Tackle box"], function() ns.TackleBox.ToggleWindow() end },
 	{ L["Fishing wardrobe"], function() ns.Wardrobe.Show() end },
 	{ L["Fishing collection"], function() ns.Book.Toggle() end },
@@ -1703,6 +1762,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 			fishing = true
 			StartReelMode()
 			Watch()
+			ns.Gear.OnCast() -- the weapons wait for this line too, not for the one before the fight
 		end
 	elseif event == "PLAYER_EQUIPMENT_CHANGED" then
 		UpdateQuiet()
@@ -1797,6 +1857,12 @@ SlashCmdList.ONECAST = function(msg)
 	elseif cmd == "camp" then
 		ns.Camp.ShowPage()
 		return
+	elseif cmd == "route" or cmd == "route next" or cmd == "route trunks" then
+		ns.Routes.Command(cmd:match("^route (%a+)"))
+		return
+	elseif cmd == "plan" then
+		ns.Plan.ShowPage()
+		return
 	elseif cmd == "contest" then
 		ns.Extravaganza.ShowPage()
 		return
@@ -1841,7 +1907,7 @@ SlashCmdList.ONECAST = function(msg)
 			-- Through the setting, so the panel and its callbacks stay in sync.
 			local store = opt.char and OneCastCharDB or db
 			opt.setting:SetValue(not store[opt.key])
-			Print(opt.label .. ": " .. (store[opt.key] and "on" or "off"))
+			Print(opt.label .. ": " .. (store[opt.key] and L["on"] or L["off"]))
 			return
 		end
 	end
@@ -1853,6 +1919,9 @@ SlashCmdList.ONECAST = function(msg)
 	Print(L["/onecast search <words> - search catches, zones, recipes, gear, ranks and settings"])
 	Print(L["/onecast wardrobe - choose what you wear to fish"])
 	Print(L["/onecast journey - the Fishing ranks, and where to learn the next"])
+	Print(L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"])
+	Print(L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"])
+	Print(L["/onecast route trunks - only the pools with this zone's best trunk: Mithril Bound ones where there are any"])
 	Print(L["/onecast contest - the Fishing Extravaganza (/onecast riggle for a waypoint to Booty Bay)"])
 	Print(L["/onecast beam - pick your own colour for the bobber's beam"])
 	Print(L["/onecast book - fishing collection (/onecast camp for the Camp page)"])
@@ -1868,6 +1937,6 @@ SlashCmdList.ONECAST = function(msg)
 	Print(L["/onecast scale 50-200 - window size in percent"])
 	for _, opt in ipairs(OPTIONS) do
 		local store = opt.char and OneCastCharDB or db
-		Print("/onecast " .. opt.cmd .. " - " .. opt.label .. " (" .. (store[opt.key] and "on" or "off") .. ")")
+		Print("/onecast " .. opt.cmd .. " - " .. opt.label .. " (" .. (store[opt.key] and L["on"] or L["off"]) .. ")")
 	end
 end

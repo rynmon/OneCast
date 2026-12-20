@@ -116,6 +116,11 @@ end
 local hovered, hoveredAt
 local tipPool, tipAt     -- the pool last hovered with a pole on, whether or not spots are remembered
 local castPool, castMap  -- the pool a cast went out at, and the zone map, until its loot
+local countPool          -- the pool this cast's catch counts for, if it gives what that pool does
+local last               -- the last catch from a pool: { pool, map, x, y, at, left }
+local CARRY_FOR = 60     -- seconds a pool you've caught from stays the one you're fishing
+local CARRY_CATCHES = 3  -- and for how many more catches without pointing at it again: they hold a few
+local CARRY_NEAR = 0.003 -- and only from the same place (a part of the zone map)
 
 local function Commit(name)
 	if Pools.Remember(name) and ns.Book and ns.Book.RefreshIfShown then
@@ -133,6 +138,45 @@ function Pools.OnCast()
 	if tipPool and GetTime() - tipAt <= HOVER_KEEP then
 		castPool, castMap = tipPool, ZonePosition()
 	end
+	countPool = castPool
+	if not countPool and last and last.left > 0 and GetTime() - last.at <= CARRY_FOR then
+		local mapID, x, y = ZonePosition()
+		if mapID and mapID == last.map and math.abs(x - last.x) < CARRY_NEAR and math.abs(y - last.y) < CARRY_NEAR then
+			countPool = last.pool
+		end
+	end
+end
+
+-- Whether the line that's out looks to be at a pool.
+function Pools.AtPool()
+	return countPool ~= nil
+end
+
+-- Whether this loot came from the pool the line was at: it must hold something that pool gives, as
+-- the line can miss it, or the pool can be gone by then.
+local function FromPool(loot)
+	local pool, hovering = countPool, castPool ~= nil
+	countPool = nil
+	if not pool then
+		return false
+	end
+	local entries = ns.POOL_LOOT and ns.POOL_LOOT[pool]
+	local found = not entries and #loot > 0
+	for _, entry in ipairs(entries or {}) do
+		for _, id in ipairs(entry.ids or { entry[1] }) do
+			for _, l in ipairs(loot) do
+				found = found or l.id == id
+			end
+		end
+	end
+	if not found then
+		last = nil
+		return false
+	end
+	local mapID, x, y = ZonePosition()
+	last = mapID and { pool = pool, map = mapID, x = x, y = y, at = GetTime(),
+		left = hovering and CARRY_CATCHES or last and last.left - 1 or 0 } or nil
+	return true
 end
 
 -- What a pool's trunk and rum are where you fish it, from what it's given you:
@@ -143,13 +187,15 @@ local function SeenHere(mapID, pool)
 	return byMap and byMap[pool]
 end
 
--- Fishing loot after a cast at a pool: any of its slot items is what that pool gives here.
+-- Fishing loot after a cast at a pool: any of its slot items is what that pool gives here. Returns
+-- whether the catch was the pool's.
 function Pools.OnLoot(loot)
+	local fromPool = FromPool(loot)
 	local pool, mapID = castPool, castMap
 	castPool, castMap = nil, nil
 	local entries = pool and mapID and ns.POOL_LOOT and ns.POOL_LOOT[pool]
 	if not entries then
-		return
+		return fromPool
 	end
 	for _, entry in ipairs(entries) do
 		for _, id in ipairs(entry.ids or {}) do
@@ -163,6 +209,7 @@ function Pools.OnLoot(loot)
 			end
 		end
 	end
+	return fromPool
 end
 
 -- What a pool gives, on its tooltip, per catch by Classic's odds: each item in its quality's
@@ -176,7 +223,7 @@ local function HasLoot(tooltip)
 	for i = 2, n do
 		local fs = _G["GameTooltipTextLeft" .. i]
 		local text = fs and fs:GetText()
-		if not (issecretvalue and issecretvalue(text)) and text == LOOT_HEADER then
+		if not (issecretvalue and issecretvalue(text)) and text == L[LOOT_HEADER] then
 			return true
 		end
 	end
@@ -189,12 +236,11 @@ local ICON = ":14:14:0:0:64:64:5:59:5:59|t "
 -- "not caught yet" if it's a collection catch none of your characters has.
 local function ItemText(id, indent)
 	local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
-	local name = C_Item.GetItemNameByID(id) or (fish and fish.name) or (ns.POOL_ITEM_NAMES and ns.POOL_ITEM_NAMES[id])
-		or ("item " .. id)
+	local name = ns.ItemName(id, (fish and fish.name) or (ns.POOL_ITEM_NAMES and ns.POOL_ITEM_NAMES[id]))
 	local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
 	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
 	local icon = C_Item.GetItemIconByID(id)
-	local missing = fish and ns.Collection and ns.Collection.Get(id).total == 0
+	local missing = fish and ns.Collection and not ns.Collection.HasCaught(id)
 	return (indent or "") .. (icon and ("|T" .. icon .. ICON) or "") .. (color and color.hex or "|cffffffff") .. name .. "|r"
 		.. (missing and L["  |cff20ff20not caught yet|r"] or "")
 end
@@ -203,18 +249,36 @@ end
 -- Label): grey, or green if it's a collection catch none of your characters has.
 local function ShortName(id, what)
 	local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
-	local name = C_Item.GetItemNameByID(id) or (fish and fish.name) or ("item " .. id)
+	local name = ns.ItemName(id, fish and fish.name)
 	if what == "trunk" then
 		name = name:gsub(" Trunk$", "")
 	elseif what == "rum" then
 		name = name:gsub("^Rumsey Rum ", "")
 	end
-	local missing = fish and ns.Collection and ns.Collection.Get(id).total == 0
+	local missing = fish and ns.Collection and not ns.Collection.HasCaught(id)
 	return (missing and "|cff20ff20" or "|cffa0a0a0") .. name .. "|r"
 end
 
 local function Percent(pct)
 	return pct >= 1 and string.format("%s%%", (string.format("%.1f", pct):gsub("%.0$", ""))) or ns.OneIn(pct)
+end
+
+-- What an average catch from a pool is worth, next to one from the open water round it.
+local function AddWorth(tooltip, pool)
+	if not (ns.Plan and ns.Routes) then
+		return
+	end
+	local function Line(label, copper)
+		tooltip:AddDoubleLine(label, string.format(L["%s a catch"], ns.Stats.ShortGold(math.floor(copper + 0.5))), 1, 0.82, 0, 1, 1, 1)
+	end
+	local worth = ns.Routes.PoolWorth(pool, ns.Plan.Price, (ZonePosition()))
+	if worth and worth >= 1 then
+		Line(L["Worth about"], worth)
+		local open = ns.Plan.ZoneGold(ns.Stats.CurrentZone())
+		if open and open.gold and open.rate > 0 then
+			Line(L["Open water"], open.gold / open.rate)
+		end
+	end
 end
 
 local adding = false
@@ -228,7 +292,7 @@ local function AddPoolLoot(tooltip, name, show)
 	end
 	adding = true
 	local seen = SeenHere(ZonePosition(), pool)
-	tooltip:AddLine(LOOT_HEADER)
+	tooltip:AddLine(L[LOOT_HEADER])
 	for _, entry in ipairs(loot) do
 		if entry.ids then
 			-- A trunk or rum: the one it's been here, or the ones it can be.
@@ -255,6 +319,7 @@ local function AddPoolLoot(tooltip, name, show)
 			tooltip:AddDoubleLine(ItemText(entry[1]), Percent(entry[2]), 1, 1, 1, 0.7, 0.7, 0.7)
 		end
 	end
+	AddWorth(tooltip, pool)
 	if show then
 		tooltip:Show()
 	end
@@ -274,6 +339,7 @@ local function OnPoolTooltip(tooltip, name, show)
 	tipPool, tipAt = English(name), GetTime()
 	if ns.IsFishing and ns.IsFishing() then
 		castPool, castMap = tipPool, ZonePosition()
+		countPool = castPool
 	end
 	if not ns.db.rememberPools then
 		return

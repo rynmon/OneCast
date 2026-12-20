@@ -416,15 +416,6 @@ local function PadText()
 	return table.concat(lines, "\n")
 end
 
-local function PadName(button)
-	for _, b in ipairs(ns.Controller and ns.Controller.BUTTONS or {}) do
-		if b[1] == button then
-			return b[2]
-		end
-	end
-	return button
-end
-
 -- What's set, for the last step: { icon, name, value } a line, and whether there's a way to cast.
 local function Summary()
 	local lines = {}
@@ -442,7 +433,7 @@ local function Summary()
 	if C and C.Glyph and Value("padFishing") then
 		local button = Value("padButton") or "PAD1"
 		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_EngGizmos_17", L["Controller"],
-			C.Glyph(button, 18) .. " " .. PadName(button) .. GREY .. L[" casts and reels with your pole on"] .. "|r" }
+			C.Glyph(button, 18) .. GREY .. L[" casts and reels with your pole on"] .. "|r" }
 	end
 	local theme = ns.Theme and ns.Theme.LIST and ns.Theme.LIST[Value("theme") or ""]
 	if theme then

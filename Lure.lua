@@ -91,7 +91,7 @@ local function Say(text)
 end
 
 function Lure.Name(lure)
-	return C_Item.GetItemNameByID(lure.id) or lure.name
+	return ns.ItemName(lure.id, lure.name)
 end
 
 -- The lure as a chat link, to hover or Shift-click, or its name until the game has the item.
@@ -252,6 +252,25 @@ function Lure.Luremaster()
 		end
 	end
 	return nil
+end
+
+-- How many extra fish a catch Luremaster gives you, on average over all your fishing: what Classic's odds
+-- leave out. Your own extra fish once there are enough lured catches to go by, else the talent's chance;
+-- and only for as much of your fishing as you do with a lure on. 0 without the talent.
+local ENOUGH_LURED = 20
+function Lure.ExtraFish()
+	local chance = Lure.Luremaster()
+	local rates = chance and OneCastCharDB and OneCastCharDB.lureRates
+	if not rates then
+		return 0
+	end
+	local with, without = rates.with.catches, rates.without.catches
+	if with == 0 then
+		return 0
+	end
+	local mine = OneCastCharDB.lifetime and OneCastCharDB.lifetime.luremaster
+	local extra = mine and mine.lured >= ENOUGH_LURED and mine.extra / mine.lured or chance / 100
+	return extra * with / (with + without)
 end
 
 -- The lure to show: the one on the pole, or with none on, the one chosen. Nil if there's a lure
@@ -522,10 +541,10 @@ local function LureForSpell(spellID)
 		return nil
 	end
 	-- Two lures can share a spell: the one being pressed or applied is the one it is.
-	for _, lure in ipairs({ casting, armed }) do
-		if lure and lure.spell == spellID then
-			return lure
-		end
+	if casting and casting.spell == spellID then
+		return casting
+	elseif armed and armed.spell == spellID then
+		return armed
 	end
 	return bySpell[spellID]
 end

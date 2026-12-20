@@ -89,13 +89,14 @@ function Onboarding.Bind(key)
 	end
 	local command = Command()
 	local before = GetBindingAction(key)
+	-- The new key first: if the game refuses it, the old one still casts.
+	if not SetBinding(key, command) then
+		return false, L["the game wouldn't take that key"]
+	end
 	for _, old in ipairs({ GetBindingKey(command) }) do
 		if old ~= key then
 			SetBinding(old)
 		end
-	end
-	if not SetBinding(key, command) then
-		return false, L["the game wouldn't take that key"]
 	end
 	SaveBindings(GetCurrentBindingSet())
 	if before and before ~= "" and before ~= command then
