@@ -170,6 +170,9 @@ function Collection.StartOver()
 	if achievements and achievements.chars and guid then
 		achievements.chars[guid] = nil
 	end
+	if ns.db.diary and guid then
+		ns.db.diary[guid] = nil
+	end
 	OneCastCharDB.startOver = true
 end
 

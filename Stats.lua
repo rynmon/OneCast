@@ -933,6 +933,11 @@ function Containers.Loot(containerID)
 	end
 	Add(Session())
 	Add(charDB.lifetime)
+	local today = Stats.Today()
+	if today then
+		Add(today)
+		Stats.PriceToday(today)
+	end
 	-- And in the zone where it was last caught, for that zone's worth on the Spots tab.
 	local caughtIn = charDB.lastCaught and charDB.lastCaught[containerID]
 	if caughtIn and caughtIn.zone and charDB.zoneStats[caughtIn.zone] then
@@ -1021,6 +1026,53 @@ function Stats.PriceInfo(itemID)
 		end
 	end
 	return v.auction, source, age
+end
+
+-- The diary: what each day's fishing came to, by character, for a fishing log to look back on.
+-- OneCastDB.diary[GUID] = { today = totals as a session's, with its `day`, days = { { day = 20261220
+-- (your own clock's), casts, catches, time, vendor, auction (nil with no prices), skill (your Fishing
+-- by the end of it), zones = { [zone] = catches }, items = { [itemID] = how many },
+-- got = { [itemID] = how many came out of what you opened } }, ... } }, oldest first.
+local function FoldDay(t)
+	local function Counts(list)
+		local counts = {}
+		for id, item in pairs(list or {}) do
+			counts[id] = item.count
+		end
+		return next(counts) and counts or nil
+	end
+	return { day = t.day, casts = t.casts, catches = t.catches, time = t.activeTime, vendor = t.vendor, auction = t.auction,
+		skill = t.skill, zones = next(t.zones) and t.zones or nil, items = Counts(t.items), got = Counts(t.contents) }
+end
+
+-- Today's totals; the day before's are put away first, small, at what they were worth then.
+function Stats.Today()
+	local guid = UnitGUID and UnitGUID("player")
+	if not (ns.db and guid) then
+		return nil
+	end
+	ns.db.diary = ns.db.diary or {}
+	local mine = ns.db.diary[guid] or { days = {} }
+	ns.db.diary[guid] = mine
+	local day = tonumber(date("%Y%m%d"))
+	if mine.today and mine.today.day ~= day then
+		if mine.today.casts > 0 or mine.today.catches > 0 then
+			mine.days[#mine.days + 1] = FoldDay(mine.today)
+		end
+		mine.today = nil
+	end
+	if not mine.today then
+		mine.today = NewTotals()
+		mine.today.day = day
+	end
+	return mine.today
+end
+
+-- What today's is worth, at today's prices.
+function Stats.PriceToday(today)
+	local value = Value(Worth(today))
+	today.vendor, today.auction = value.vendor, value.priced and value.auction or nil
+	today.skill = FishingSkill() or today.skill
 end
 
 local function AddCatch(totals, zone, loot)
@@ -1327,12 +1379,16 @@ function Stats.OnCast()
 		end
 	end
 	Stats.WayTime(now, s)
+	local today = Stats.Today()
 	if s.lastCast and now - s.lastCast <= ACTIVE_GAP then
 		local gap = now - s.lastCast
 		s.activeTime = s.activeTime + gap
 		charDB.lifetime.activeTime = charDB.lifetime.activeTime + gap
 		zoneTotals.activeTime = zoneTotals.activeTime + gap
 		spotTotals.activeTime = spotTotals.activeTime + gap
+		if today then
+			today.activeTime = today.activeTime + gap
+		end
 	end
 	-- Fish per hour with and without a lure: this stretch counts as whatever is on now.
 	local lured = ns.Lure and ns.Lure.IsActive()
@@ -1354,6 +1410,9 @@ function Stats.OnCast()
 	charDB.lifetime.casts = charDB.lifetime.casts + 1
 	zoneTotals.casts = zoneTotals.casts + 1
 	spotTotals.casts = spotTotals.casts + 1
+	if today then
+		today.casts = today.casts + 1
+	end
 	if s.skillStart == nil then
 		s.skillStart = FishingSkill()
 	end
@@ -1442,6 +1501,10 @@ local function OnLootReady(autoLooted)
 	AddCatch(s, zone, loot)
 	AddCatch(charDB.lifetime, zone, loot)
 	AddCatch(ZoneTotals(zone), zone, loot)
+	local today = Stats.Today()
+	if today then
+		AddCatch(today, zone, loot)
+	end
 	local zoneTotals = ZoneTotals(zone)
 	zoneTotals.cleanCatches = (zoneTotals.cleanCatches or 0) + 1
 	Stats.CountAtSkill(zoneTotals, "skillCatches")
@@ -1484,6 +1547,9 @@ local function OnLootReady(autoLooted)
 		end
 	end
 	UpdateBests(zone)
+	if today then
+		Stats.PriceToday(today)
+	end
 	if ns.Extravaganza then
 		ns.Extravaganza.OnCatch(loot)
 	end
@@ -1533,6 +1599,10 @@ local function UndoCast()
 	local s = Session()
 	s.casts = math.max(0, s.casts - 1)
 	charDB.lifetime.casts = math.max(0, charDB.lifetime.casts - 1)
+	local today = Stats.Today()
+	if today then
+		today.casts = math.max(0, today.casts - 1)
+	end
 	if castZone then
 		local zoneTotals = ZoneTotals(castZone)
 		zoneTotals.casts = math.max(0, zoneTotals.casts - 1)
