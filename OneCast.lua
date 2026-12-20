@@ -1721,7 +1721,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 				db.beamColor = defaults.beamColor
 			end
 			OneCastCharDB = OneCastCharDB or {}
-			ns.Collection.FinishStartOver() -- before Stats reads it: OneCast.lua hears ADDON_LOADED first
+			ns.Collection.FinishStartOver() -- here and in Stats.lua, whichever loads first
 			OneCastCharDB.milestones, OneCastCharDB.milestonesSeeded = nil, nil
 			for k, v in pairs(charDefaults) do
 				if OneCastCharDB[k] == nil then
@@ -1911,6 +1911,7 @@ SlashCmdList.ONECAST = function(msg)
 		return
 	elseif cmd == "startover" then
 		StaticPopup_Show("ONECAST_START_OVER", UnitName("player"))
+		return
 	elseif cmd == "tackle reset" then
 		Print(ns.TackleBox.ResetPosition() and L["tackle box button back to its first place."]
 			or L["the tackle box button can't move during combat."])
@@ -1952,6 +1953,7 @@ SlashCmdList.ONECAST = function(msg)
 	Print(L["/onecast search <words> - search catches, zones, recipes, gear, ranks and settings"])
 	Print(L["/onecast wardrobe - choose what you wear to fish"])
 	Print(L["/onecast journey - the Fishing ranks, and where to learn the next"])
+	Print(L["/onecast achievements - fishing achievements, for all your characters together"])
 	Print(L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"])
 	Print(L["/onecast biting - which fish are biting at this hour, and for how long"])
 	Print(L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"])

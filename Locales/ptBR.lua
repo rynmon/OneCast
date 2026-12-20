@@ -292,6 +292,7 @@ L["/onecast pad - what OneCast sees of your controller, if it isn't behaving"] =
 L["/onecast search <words> - search catches, zones, recipes, gear, ranks and settings"] = "/onecast search <palavras> - buscar capturas, zonas, receitas, equipamento, níveis e configurações"
 L["/onecast wardrobe - choose what you wear to fish"] = "/onecast wardrobe - escolher o que você veste para pescar"
 L["/onecast journey - the Fishing ranks, and where to learn the next"] = "/onecast journey - os níveis de pesca, e onde aprender o próximo"
+L["/onecast achievements - fishing achievements, for all your characters together"] = "/onecast achievements - as conquistas de pesca, de todos os seus personagens juntos"
 L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"] = "/onecast plan - onde pescar para ganhar dinheiro, Culinária, Pesca ou capturas novas"
 L["/onecast biting - which fish are biting at this hour, and for how long"] = "/onecast biting - quais peixes mordem a esta hora, e por quanto tempo"
 L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"] = "/onecast route - uma rota pelos cardumes desta zona, ligada ou não (/onecast route next pula um lugar)"

@@ -217,12 +217,15 @@ local function Mix(zone, ignoreMine)
 	for id, share in pairs(mix) do
 		local fish = ns.FISH_BY_ID[id]
 		before = before + share
-		if fish and not BitesNow(fish) then
-			share = nil
-		elseif fish and source ~= "you" then
+		if fish then
 			-- More or fewer at this hour. Players' reports are recent, so the season's in them already;
-			-- yours were made at the hours you fish.
-			share = share * ns.Biting.Weight(id, source == "players")
+			-- yours were made at the hours you fish, so only one that isn't biting at all goes.
+			local weight = fish.event and 0 or ns.Biting.Weight(id, source == "players")
+			if weight == 0 then
+				share = nil
+			elseif source ~= "you" then
+				share = share * weight
+			end
 		end
 		mix[id] = share
 		after = after + (share or 0)

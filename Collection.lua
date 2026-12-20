@@ -281,6 +281,17 @@ function Collection.Get(itemID)
 	return info
 end
 
+-- How many of it all your characters have caught from realm hour `from` to the end of `to`.
+function Collection.CaughtAt(itemID, from, to)
+	local entry, n = Store().items[itemID], 0
+	for _, mine in pairs(entry and entry.byChar or {}) do
+		for h = from + 1, mine.hours and to + 1 or 0 do
+			n = n + (mine.hours[h] or 0)
+		end
+	end
+	return n
+end
+
 -- Any character has caught it: Get's answer without building the rest, for lists of every fish.
 function Collection.HasCaught(itemID)
 	local entry = Store().items[itemID]

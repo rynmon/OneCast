@@ -292,6 +292,7 @@ L["/onecast pad - what OneCast sees of your controller, if it isn't behaving"] =
 L["/onecast search <words> - search catches, zones, recipes, gear, ranks and settings"] = "/onecast search <단어> - 잡은 것, 지역, 요리법, 장비, 등급, 설정 검색"
 L["/onecast wardrobe - choose what you wear to fish"] = "/onecast wardrobe - 낚시할 때 입을 장비 선택"
 L["/onecast journey - the Fishing ranks, and where to learn the next"] = "/onecast journey - 낚시 등급과 다음 등급을 배울 곳"
+L["/onecast achievements - fishing achievements, for all your characters together"] = "/onecast achievements - 낚시 업적, 모든 캐릭터 합산"
 L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"] = "/onecast plan - 돈, 요리, 낚시, 새로운 어획을 위해 낚시할 곳"
 L["/onecast biting - which fish are biting at this hour, and for how long"] = "/onecast biting - 이 시간에 어떤 물고기가 얼마나 오래 무는지"
 L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"] = "/onecast route - 이 지역 물고기 떼를 도는 경로 켜기/끄기 (/onecast route next 는 한 곳 건너뛰기)"

@@ -78,13 +78,7 @@ end
 
 -- How many times your account has caught it in this block of the day.
 local function CaughtIn(id, block)
-	local n = 0
-	for h, count in pairs(ns.Collection and ns.Collection.Get(id).hours or {}) do
-		if BlockOf(h - 1) == block then
-			n = n + count
-		end
-	end
-	return n
+	return ns.Collection.CaughtAt(id, (block - 1) * BLOCK, block * BLOCK - 1)
 end
 
 -- How it bites in a block of the day, season aside.
@@ -233,7 +227,7 @@ end
 -- A fish you've ticked: a card and a line in chat when it starts biting, and when it's at its best.
 
 local page
-local before = {} -- each ticked fish's level at the last look
+local before = {} -- how each ticked fish was biting at the last look, as Now gives it
 
 local function Watched(id)
 	return ns.db and ns.db.biteWatch and ns.db.biteWatch[id] or false
@@ -246,8 +240,9 @@ local function Tick()
 	for _, fish in ipairs(B.FISH) do
 		local now = Watched(fish.id) and Now(fish) or nil
 		local was = before[fish.id]
-		before[fish.id] = now and now.level
-		if now and was and now.level > was and (now.level == BEST or was == NONE) and ns.db.biteAlerts ~= false then
+		before[fish.id] = now
+		-- Only when the hours change it: not for a catch of yours that shows a "never" wrong.
+		if now and was and now.block ~= was.block and now.level > was.level and (now.level == BEST or was.level == NONE) and ns.db.biteAlerts ~= false then
 			local text = StateText(now)
 			ns.Print(Name(fish.id) .. ": " .. text .. ".")
 			if ns.Mini then
@@ -362,8 +357,7 @@ local function CreateCard(parent, fish)
 		local on = self:GetChecked() and true or nil
 		ns.db.biteWatch = ns.db.biteWatch or {}
 		ns.db.biteWatch[fish.id] = on
-		local now = on and Now(fish) or nil
-		before[fish.id] = now and now.level
+		before[fish.id] = on and Now(fish) or nil
 		PlaySound(on and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
 	end)
 	c.check:SetScript("OnEnter", function(self)

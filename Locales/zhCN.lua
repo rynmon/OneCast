@@ -292,6 +292,7 @@ L["/onecast pad - what OneCast sees of your controller, if it isn't behaving"] =
 L["/onecast search <words> - search catches, zones, recipes, gear, ranks and settings"] = "/onecast search <关键词> - 搜索渔获、区域、配方、装备、等级和设置"
 L["/onecast wardrobe - choose what you wear to fish"] = "/onecast wardrobe - 选择钓鱼时穿的装备"
 L["/onecast journey - the Fishing ranks, and where to learn the next"] = "/onecast journey - 钓鱼等级，以及下一级在哪里学习"
+L["/onecast achievements - fishing achievements, for all your characters together"] = "/onecast achievements - 钓鱼成就，所有角色合计"
 L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"] = "/onecast plan - 为赚钱、烹饪、钓鱼或新渔获该去哪里钓"
 L["/onecast biting - which fish are biting at this hour, and for how long"] = "/onecast biting - 这个时段哪些鱼在咬钩，还能持续多久"
 L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"] = "/onecast route - 此区域鱼群的路线，开启或关闭（/onecast route next 跳过一处）"

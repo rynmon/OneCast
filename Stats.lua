@@ -4805,6 +4805,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 		if ... == ADDON then
 			OneCastCharDB = OneCastCharDB or {}
 			charDB = OneCastCharDB
+			ns.Collection.FinishStartOver() -- before its tables are made and kept here
 			charDB.session = charDB.session or NewTotals()
 			charDB.lifetime = charDB.lifetime or NewTotals()
 			charDB.zoneStats = charDB.zoneStats or {}
