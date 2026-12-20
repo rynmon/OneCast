@@ -1166,7 +1166,19 @@ local function RenderLeft(fish, info)
 	if flavor then
 		Paragraph(flavor, INK_SOFT)
 	end
-	Paragraph(Summary(fish), INK, 18)
+	-- One that keeps hours: whether it's biting now, hovered for its day, clicked for the page.
+	state.biting = ns.Biting.NowText(fish.id)
+	Paragraph(Summary(fish), INK, state.biting and 10 or 18)
+	if state.biting then
+		local top = y
+		Paragraph(LEAD .. L["Right now"] .. "|r  " .. state.biting, INK, 18)
+		Hover(pool, x, top, width, y - top - 14, function(tip)
+			ns.Biting.FillTooltip(fish.id)
+			tip:AddLine(L["Click: see what's biting now."], 0.6, 0.8, 1, true)
+		end, nil, nil, function()
+			ns.Biting.ShowPage()
+		end)
+	end
 
 	y = y + Heading(pool, L["Your catches"], x, y, 32)
 	if info.total > 0 then
@@ -2285,6 +2297,15 @@ Book.ZoneMapID = ZoneMapID
 function Book.RefreshIfShown()
 	if frame and frame:IsShown() then
 		state.list = nil
+		Book.Refresh()
+	end
+end
+
+-- The time goes on: the open fish's "Right now" line, when its words have changed. Not under the
+-- mouse, where drawing the page again would take a tooltip away.
+function Book.RefreshBiting()
+	if frame and frame:IsShown() and state.fishID and state.biting and not frame:IsMouseOver()
+		and ns.Biting.NowText(state.fishID) ~= state.biting then
 		Book.Refresh()
 	end
 end

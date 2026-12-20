@@ -56,7 +56,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `PoolSpots.lua` | Where pools appear in Classic's zones, on Forever's maps, which trunk each zone's wreckage has and what trunks hold (generated from VMaNGOS's world database) |
 | `Routes.lua` | Pool routes: a short loop past a zone's pools, drawn on the world map and followed with the game's waypoint; and what a pool's catch is worth |
 | `Plan.lua` | Plan my session: the best zone for a goal (gold, Cooking, Fishing, new catches or trunk pools), from your own catches, the atlas or Classic's odds, and its page |
-| `Biting.lua` | What's biting now: the fish that keep hours or a season (`B.FISH`, the only place those are kept), how each bites now, the alerts and the page. The planner weighs its odds by `B.Weight`; the book and the Cooking list describe them with `B.Describe` |
+| `Biting.lua` | What's biting now: the fish that keep hours or a season (`B.FISH`, the only place those are kept), how each bites now, the alerts and the page. The planner weighs its odds by `B.Weight`; the book and the Cooking list describe them with `B.Describe`, and a fish's page in the book shows `B.NowText` |
 | `Search.lua` | One search across catches, zones, pools, recipes, gear, ranks and settings |
 | `Controller.lua` | Controller support: the fishing and window buttons, window navigation in the gamepad interface, button icons and rumble |
 | `CleanView.lua` | "Hide the game's interface while fishing": UIParent faded (never hidden: that taints Blizzard's frames), OneCast's own frames and the tooltips kept |

@@ -48,6 +48,7 @@ Some fish keep hours. This page shows which are in, for how long, and when each 
 
 - **Nightfin Snapper, Sunscale Salmon, Stonescale Eel, Winter Squid and Summer Bass:** each with its day drawn out, its season if it has one, and where you can catch it with your Fishing.
 - **Where you are:** everything that bites in your zone at this hour, commonest first.
+- **In the collection too:** each of these fish says on its own page whether it's biting right now. Click that for this page.
 - **Tell me:** tick a fish, and a card says when it starts biting and when it's at its best. Turn the cards off in **Options > Alerts**.
 
 The hours are Classic's, in realm time. Catch a fish at an hour when it shouldn't bite, and the page learns it.

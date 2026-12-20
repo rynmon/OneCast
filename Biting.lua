@@ -187,6 +187,16 @@ local function SeasonText(now)
 	return nil
 end
 
+-- How one bites now, in words, with its season where that makes fewer of them; nil for a fish
+-- that keeps no hours.
+function B.NowText(id)
+	local now = BY_ID[id] and Now(BY_ID[id])
+	if not now then
+		return nil
+	end
+	return StateText(now) .. (now.season == "part" and "  ·  " .. SeasonText(now) or "")
+end
+
 local function Name(id)
 	return ns.ItemName(id, ns.FISH_BY_ID[id] and ns.FISH_BY_ID[id].name)
 end
@@ -249,6 +259,7 @@ local function Tick()
 	if page and page:IsShown() then
 		B.Paint()
 	end
+	ns.Book.RefreshBiting()
 end
 B.Tick = Tick
 
@@ -269,13 +280,14 @@ local function OpenFish(id)
 	ns.Book.ShowFish(id)
 end
 
-local function CardTooltip(self)
-	local fish, now = self.fish, Now(self.fish)
+-- A fish's day, block by block, with its season: for its card here and its page in the collection.
+function B.FillTooltip(id)
+	local fish = BY_ID[id]
+	local now = fish and Now(fish)
 	if not now then
 		return
 	end
-	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetText(Name(fish.id), 1, 0.82, 0)
+	GameTooltip:SetText(Name(id), 1, 0.82, 0)
 	for block = 1, 4 do
 		local level, mine = InBlock(fish, block), CaughtIn(fish.id, block)
 		local c = COLOUR[level]
@@ -287,6 +299,11 @@ local function CardTooltip(self)
 		GameTooltip:AddLine(season, 1, 1, 1, true)
 	end
 	GameTooltip:AddLine(L["Realm time. The hours are Classic's, with your own catches added."], 0.6, 0.6, 0.6, true)
+end
+
+local function CardTooltip(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	B.FillTooltip(self.fish.id)
 	GameTooltip:AddLine(L["Click: open its page in the collection."], 0.6, 0.8, 1, true)
 	GameTooltip:Show()
 end
