@@ -537,7 +537,7 @@ end
 -- Events -----------------------------------------------------------------------------------
 
 local function LureForSpell(spellID)
-	if spellID == nil or (issecretvalue and issecretvalue(spellID)) then
+	if spellID == nil or ns.Secret(spellID) then
 		return nil
 	end
 	-- Two lures can share a spell: the one being pressed or applied is the one it is.

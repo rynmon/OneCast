@@ -447,7 +447,6 @@ local function B36(n)
 	end
 	return out
 end
-Report.B36 = B36
 
 local function Checksum(s)
 	local sum = 0
@@ -456,7 +455,6 @@ local function Checksum(s)
 	end
 	return B36(sum)
 end
-Report.Checksum = Checksum
 
 -- This character's report ID: six random base-36 digits, made once. Lets the atlas keep only a
 -- character's newest report (they hold all-time totals) without knowing whose it is.
@@ -689,14 +687,6 @@ function Report.RefreshIfShown()
 	end
 end
 
-function Report.Show()
-	ns.Feedback.ShowReport()
-end
-
-function Report.Toggle()
-	ns.Feedback.ToggleReport()
-end
-
 -- Lures and fishing foods OneCast doesn't know --------------------------------------------------
 -- New ones in Forever show up the way the known ones do: a lure is a spell that puts a timed
 -- Fishing bonus on your pole (enchants 263-266, and 8773 for Camper's Lure), a fishing food leaves
@@ -715,9 +705,7 @@ local function NewFinds()
 	return OneCastCharDB.newFinds
 end
 
-local function Secret(v)
-	return issecretvalue and issecretvalue(v)
-end
+local Secret = ns.Secret
 
 -- The item in the bags whose Use is `spellID`, if one is. Asked on every spell you cast, so each
 -- item's own spell is kept once the game has the item ([item ID] = spell ID, or false for none).

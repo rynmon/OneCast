@@ -59,8 +59,6 @@ local GRACE = 3600           -- after the end, wins still count and the result w
 local HISTORY = 12           -- contests kept
 local BAG_ROOM = 4           -- free slots worth having: 40 Tastyfish and the rest of the catch
 
-X.LENGTH = LENGTH
-
 -- Realm time as seconds since Sunday 00:00 of this week, or nil if the calendar isn't ready.
 local function WeekSeconds()
 	local t = C_DateAndTime and C_DateAndTime.GetCurrentCalendarTime and C_DateAndTime.GetCurrentCalendarTime()
@@ -122,10 +120,7 @@ local function Tastyfish()
 	return ns.ItemLink(X.TASTYFISH, "Speckled Tastyfish")
 end
 
-local function ItemName(itemID, fallback)
-	return ns.ItemName(itemID, fallback)
-end
-X.ItemName = ItemName
+local ItemName = ns.ItemName
 
 -- What OneCast keeps: { current = this contest's, history = { newest first } }. A contest is
 -- { start, caught (Tastyfish), catches, first (first catch), firstFish, goalAt, won, winners,
@@ -458,7 +453,11 @@ function X.Checklist()
 		rows[#rows + 1] = { L["Lures"], string.format("%s%d|r %s", count >= 12 and G or "|cffffd100", count, ns.Lure.Name(best)), count >= 12 or nil,
 			L["Lures last about 10 minutes: the two hours take about 12."] }
 	else
-		rows[#rows + 1] = { L["Lures"], left > 0 and (G .. L["one on now|r"]) or (R .. L["none in your bags|r"]), left > 0 and nil or false,
+		local ok -- one on now: worth having more, but nothing's wrong
+		if left <= 0 then
+			ok = false
+		end
+		rows[#rows + 1] = { L["Lures"], left > 0 and (G .. L["one on now|r"]) or (R .. L["none in your bags|r"]), ok,
 			L["Lures last about 10 minutes: the two hours take about 12. A lure raises your Fishing and catches come quicker."] }
 	end
 	-- Fishing food.
@@ -657,7 +656,6 @@ local function Tick()
 		RefreshPage()
 	end
 end
-X.Tick = Tick
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
@@ -679,7 +677,7 @@ events:SetScript("OnEvent", function(_, event, a, b)
 	elseif event == "CHAT_MSG_MONSTER_YELL" then
 		-- Riggle naming a winner, in Classic's words. The client can hide a yell's text and speaker
 		-- from addons (secret values, which error when compared), and then it can't be counted.
-		if issecretvalue and (issecretvalue(a) or issecretvalue(b)) then
+		if ns.Secret(a) or ns.Secret(b) then
 			return
 		end
 		local c = X.Current()
@@ -697,19 +695,13 @@ end)
 -- the left; the rare fish, Jang's prizes and your contests on the right.
 
 local EDGE, GAP, PAD = 10, 8, 10
-local HEADER = 24
 local ROW = 20
 local GREY, GOOD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffffd100"
 local page
 
-local function Text(parent, font)
-	local fs = parent:CreateFontString(nil, "OVERLAY", font or "OneCastFontHighlightSmall")
-	fs:SetJustifyH("LEFT")
-	page.strings[#page.strings + 1] = fs
-	return fs
-end
+local function Text(...) return ns.UI.Text(...) end -- ns.UI is built by Stats.lua, which loads later
 
-local function Icon(...) return ns.UI.Icon(...) end -- ns.UI is built by Stats.lua, which may load later
+local function Icon(...) return ns.UI.Icon(...) end
 
 local function ItemIcon(itemID)
 	return C_Item.GetItemIconByID(itemID) or "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -717,76 +709,9 @@ end
 
 local function Place(...) return ns.UI.Place(...) end
 
-local function PlaceHeader(header, y)
-	Place(header, header:GetParent(), y)
-	return y + HEADER + 4
-end
+local function PlaceHeader(...) return ns.UI.PlaceHeader(...) end
 
--- A shaded line: a label at the left, its value at the right, a tooltip, and a click if given.
-local function LineRow(parent, index, onClick)
-	local row = CreateFrame(onClick and "Button" or "Frame", nil, parent)
-	row:SetHeight(ROW)
-	ns.UI.RowBackground(row, index)
-	row.icon = Icon(row, 16)
-	row.icon:SetPoint("LEFT", 4, 0)
-	row.label = Text(row)
-	row.label:SetPoint("LEFT", PAD, 0)
-	row.value = Text(row)
-	row.value:SetPoint("RIGHT", -PAD, 0)
-	row.value:SetJustifyH("RIGHT")
-	row.icon:Hide()
-	if onClick then
-		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		row:SetScript("OnClick", onClick)
-	end
-	row:EnableMouse(true)
-	row:SetScript("OnEnter", function(self)
-		if not (self.tip or self.item) then
-			return
-		end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if self.item then
-			GameTooltip:SetItemByID(self.item)
-			if self.tip then
-				GameTooltip:AddLine(" ")
-			end
-		else
-			GameTooltip:SetText(self.label:GetText() or "", 1, 0.82, 0)
-		end
-		if self.tip then
-			GameTooltip:AddLine(self.tip, 1, 1, 1, true)
-		end
-		if self.click then
-			GameTooltip:AddLine(self.click, 0.6, 0.8, 1, true)
-		end
-		GameTooltip:Show()
-	end)
-	row:SetScript("OnLeave", GameTooltip_Hide)
-	page.hovers[#page.hovers + 1] = row
-	return row
-end
-
--- Sets a row's words, with an icon pushing the label right when there is one.
-local function SetRow(row, label, value, icon)
-	row.label:SetText(label)
-	row.value:SetText(value or "")
-	row.label:ClearAllPoints()
-	if icon then
-		row.icon:SetTexture(icon)
-		row.icon:Show()
-		row.label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-	else
-		row.icon:Hide()
-		row.label:SetPoint("LEFT", PAD, 0)
-	end
-end
-
-local function Rows(list, parent, n, onClick)
-	for i = 1, n do
-		list[i] = LineRow(parent, i, onClick)
-	end
-	return list
-end
+local function SetLine(...) return ns.UI.SetLine(...) end
 
 local function BoothWaypoint()
 	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -811,21 +736,18 @@ local function Paint()
 	local y = PlaceHeader(f.weekHeader, GAP)
 	f.weekHeader.waypoint:SetLabel(nil, L["Waypoint: Booty Bay"])
 	local card = f.week
-	local title, sub, color
+	local title, sub
 	if running == nil then
-		title, sub, color = ns.Clock(L["Sundays, 14:00 to 16:00"]), L["Realm time isn't known yet."], { 0.5, 0.5, 0.5 }
+		title, sub = ns.Clock(L["Sundays, 14:00 to 16:00"]), L["Realm time isn't known yet."]
 	elseif c and c.won then
-		title, sub, color = GOOD .. L["You won this week|r"],
-			L["You're a Master Angler. Trade your Extravagant Extravaganza Coin with Jang in Booty Bay."], { 0.12, 1, 0 }
+		title, sub = GOOD .. L["You won this week|r"],
+			L["You're a Master Angler. Trade your Extravagant Extravaganza Coin with Jang in Booty Bay."]
 	elseif running then
-		title, sub, color = GOOD .. L["On now|r  "] .. GREY .. "·|r  " .. string.format(L["%s left"], X.FormatWait(seconds)),
-			string.format(L["Catch %d Speckled Tastyfish in Stranglethorn Vale and bring them to Riggle Bassbait in Booty Bay. The first %d win."], X.GOAL, X.WINNERS),
-			{ 0.12, 1, 0 }
+		title, sub = GOOD .. L["On now|r  "] .. GREY .. "·|r  " .. string.format(L["%s left"], X.FormatWait(seconds)),
+			string.format(L["Catch %d Speckled Tastyfish in Stranglethorn Vale and bring them to Riggle Bassbait in Booty Bay. The first %d win."], X.GOAL, X.WINNERS)
 	else
 		title, sub = string.format(L["Starts in %s"], X.FormatWait(seconds)), ns.Clock(L["Sundays, 14:00 to 16:00 realm time, in Stranglethorn Vale."])
-		color = seconds <= 3 * 3600 and { 1, 0.82, 0 } or { 0.5, 0.5, 0.5 }
 	end
-	card:SetColor(color[1], color[2], color[3], running and 0.16 or 0.1)
 	card.icon:SetTexture(ItemIcon(X.TASTYFISH))
 	card.title:SetText(title)
 	card.sub:SetText(sub)
@@ -876,8 +798,7 @@ local function Paint()
 		local line = lines[i]
 		row:SetShown(line ~= nil)
 		if line then
-			SetRow(row, line[1], line[2])
-			row.tip = line[3]
+			SetLine(row, line[1], line[2], nil, line[3])
 			Place(row, Left, y, ROW)
 			y = y + ROW
 		end
@@ -900,8 +821,7 @@ local function Paint()
 			local mark = line[3] == true and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
 				or line[3] == false and "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t "
 				or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t "
-			SetRow(row, mark .. line[1], line[2])
-			row.tip = line[4]
+			SetLine(row, mark .. line[1], line[2], nil, line[4])
 			Place(row, Left, y, ROW)
 			y = y + ROW
 		end
@@ -914,10 +834,10 @@ local function Paint()
 		local spot = spots[i]
 		row:SetShown(spot ~= nil)
 		if spot then
-			SetRow(row, spot.name, spot.rate and string.format(L["%.0f/hr"], spot.rate) or string.format(L["%d caught"], spot.count))
-			row.tip = string.format(L["%d Tastyfish caught here."], spot.count)
+			SetLine(row, spot.name, spot.rate and string.format(L["%.0f/hr"], spot.rate) or string.format(L["%d caught"], spot.count),
+				nil, string.format(L["%d Tastyfish caught here."], spot.count))
 			row.where = spot.spot.mapID and spot.spot.x and spot.spot
-			row.click = row.where and L["Click: show it on the map."]
+			row.hint = row.where and L["Click: show it on the map."]
 			Place(row, Left, y, ROW)
 			y = y + ROW
 		end
@@ -940,7 +860,6 @@ local function Paint()
 		local caught = ns.Collection and ns.Collection.Get(id).total or 0
 		local today = c and c.rares and c.rares[id] or 0
 		local have = X.Owned(prize[1])
-		row:SetColor(have and 0.12 or 1, have and 1 or 0.82, have and 0 or 0, have and 0.08 or (today > 0 and 0.16 or 0.06))
 		row.icon:SetTexture(ItemIcon(id))
 		row.name:SetText(ItemName(id, rare[2]))
 		row.caught:SetText(today > 0 and (GOOD .. string.format(L["%d today|r"], today)) or caught > 0 and (GREY .. string.format(L["caught %d|r"], caught)) or (GREY .. L["not caught|r"]))
@@ -959,17 +878,14 @@ local function Paint()
 	local coins = ns.ItemCount(X.COIN)
 	f.jangHeader.text:SetText(L["Jang's prizes  "] .. GREY .. L["(a coin each)|r"])
 	y = PlaceHeader(f.jangHeader, y)
-	SetRow(f.coin, ItemName(X.COIN, "Extravagant Extravaganza Coin"), coins > 0 and (GOLD .. coins .. "|r") or (GREY .. L["none|r"]), ItemIcon(X.COIN))
-	f.coin.item = X.COIN
-	f.coin.tip = L["Winners get one. Jang in Booty Bay trades it for any one of her prizes."]
+	SetLine(f.coin, ItemName(X.COIN, "Extravagant Extravaganza Coin"), coins > 0 and (GOLD .. coins .. "|r") or (GREY .. L["none|r"]), ItemIcon(X.COIN),
+		L["Winners get one. Jang in Booty Bay trades it for any one of her prizes."], X.COIN)
 	Place(f.coin, R, y, ROW)
 	y = y + ROW
 	for i, prize in ipairs(X.JANG) do
 		local row = f.jang[i]
 		local have = X.Owned(prize[1])
-		SetRow(row, ItemName(prize[1], L[prize[2]]), have and (GOOD .. L["have it|r"]) or "", ItemIcon(prize[1]))
-		row.item = prize[1]
-		row.tip = nil
+		SetLine(row, ItemName(prize[1], L[prize[2]]), have and (GOOD .. L["have it|r"]) or "", ItemIcon(prize[1]), nil, prize[1])
 		Place(row, R, y, ROW)
 		y = y + ROW
 	end
@@ -986,8 +902,7 @@ local function Paint()
 	}
 	for i, row in ipairs(f.records) do
 		local fact = facts[i]
-		SetRow(row, fact[1], fact[2])
-		row.tip = fact[3]
+		SetLine(row, fact[1], fact[2], nil, fact[3])
 		Place(row, R, y, ROW)
 		y = y + ROW
 	end
@@ -1009,19 +924,8 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastContestFrame", L["Fishing Extravaganza"], ItemIcon(X.TASTYFISH))
+	local f, inset = UI.CreatePage("OneCastContestFrame", L["Fishing Extravaganza"], ItemIcon(X.TASTYFISH))
 	page = f
-	f.strings, f.hovers = {}, {}
-	f:SetSize(UI.PAGE_WIDTH, UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "contest")
 
 	f.left = CreateFrame("Frame", nil, inset)
 	f.left:SetPoint("TOPLEFT")
@@ -1073,18 +977,18 @@ local function CreatePage()
 	bar.text:SetJustifyH("CENTER")
 	bar.holder = holder
 	f.bar = bar
-	f.race = Rows({}, Left, 5)
+	f.race = UI.Lines(Left, 5)
 	f.raceNote = Text(Left)
 	f.raceNote:SetTextColor(0.66, 0.66, 0.66)
 	f.raceNote:SetWordWrap(true)
 
 	f.readyHeader = UI.SectionHeader(Left, -GAP)
 	f.readyHeader.text:SetText(L["Get ready"])
-	f.ready = Rows({}, Left, 5)
+	f.ready = UI.Lines(Left, 5)
 
 	f.spotsHeader = UI.SectionHeader(Left, -GAP)
 	f.spotsHeader.text:SetText(L["Where they bite for you"])
-	f.spots = Rows({}, Left, 4, function(self)
+	f.spots = UI.Lines(Left, 4, function(self)
 		local w = self.where
 		if w then
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -1120,20 +1024,16 @@ local function CreatePage()
 			GameTooltip:Show()
 		end)
 		row:SetScript("OnLeave", GameTooltip_Hide)
-		page.hovers[#page.hovers + 1] = row
 		f.rares[i] = row
 	end
 
 	f.jangHeader = UI.SectionHeader(R, -GAP)
-	f.coin = LineRow(R, 1)
-	f.jang = {}
-	for i = 1, #X.JANG do
-		f.jang[i] = LineRow(R, i + 1)
-	end
+	f.jang = UI.Lines(R, 1 + #X.JANG)
+	f.coin = table.remove(f.jang, 1) -- the first line: the rest are the prizes
 
 	f.recordsHeader = UI.SectionHeader(R, -GAP)
 	f.recordsHeader.text:SetText(L["Your contests"])
-	f.records = Rows({}, R, 4)
+	f.records = UI.Lines(R, 4)
 
 	-- The clock and the bags change while it's open.
 	local since = 0
@@ -1153,8 +1053,11 @@ end
 -- The Extravaganza page, from the window's tab or /onecast contest.
 function X.ShowPage()
 	page = page or CreatePage()
-	page:Show()
-	Paint()
+	if page:IsShown() then
+		Paint()
+	else
+		page:Show() -- and paints
+	end
 end
 
 function X.Page()

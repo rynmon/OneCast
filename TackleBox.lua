@@ -377,19 +377,7 @@ end
 
 local function CreateWindow()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastTackleWindow", L["Tackle box"], TACKLE_ICON)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		local point, _, relPoint, x, y = self:GetPoint()
-		CharDB().tackleWindowPoint = { point, relPoint, x, y }
-	end)
+	local f, inset = UI.CreatePage("OneCastTackleWindow", L["Tackle box"], TACKLE_ICON, WINDOW_WIDTH)
 
 	-- Where the stats window has its tabs: right of the portrait, above the inset.
 	f.status = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
@@ -527,12 +515,6 @@ local function CreateWindow()
 	f.hint = hint
 
 	f:SetSize(WINDOW_WIDTH, math.max(ns.UI.PAGE_HEIGHT, INSET_TOP - y + 8 + INSET_BOTTOM))
-	local p = CharDB().tackleWindowPoint
-	if p then
-		f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-	else
-		f:SetPoint("CENTER", 0, 40)
-	end
 	f:SetScript("OnShow", function(self)
 		RedrawWindow()
 	end)
@@ -602,7 +584,6 @@ DockEat = function()
 		eat:Show()
 	end
 end
-TackleBox.DockEat = DockEat
 
 UndockEat = function()
 	local eat = window and window.food and window.food.eat

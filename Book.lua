@@ -12,7 +12,7 @@ local L = ns.L -- translations (Locale.lua)
 local Book = {}
 ns.Book = Book
 
-local WIDTH, HEIGHT = ns.UI.PAGE_WIDTH, ns.UI.PAGE_HEIGHT -- as tall as every page
+local HEIGHT = ns.UI.PAGE_HEIGHT -- as tall as every page
 local COLS, ROWS = 4, 3
 local PER_PAGE = COLS * ROWS
 local CELL_W, CELL_H = 86, 108
@@ -546,17 +546,13 @@ local function DrawMap(box, zone)
 	return mapID
 end
 
-local function OpenZoneMap(mapID, x, y, label)
-	return ns.UI.ShowOnMap(mapID, x, y, label)
-end
-
 local function OpenZoneByName(zone)
 	local mapID = zone and ZoneMapID(zone)
 	if not mapID then
 		ns.Print(L["the game has no map for "] .. (zone or L["that zone"]) .. ".")
 		return false
 	end
-	return OpenZoneMap(mapID)
+	return ns.UI.ShowOnMap(mapID)
 end
 
 -- Page text pool -------------------------------------------------------------------------
@@ -786,7 +782,6 @@ local function RecipeSellers(spellID)
 	end)
 	return list
 end
-Book.RecipeSellers = RecipeSellers
 
 local function ItemLink(itemID)
 	return function()
@@ -1670,9 +1665,7 @@ local function RenderZones()
 	local room = (HEIGHT - 102) - y - 24 - 76
 	local rungRow = math.max(RUNG_ROW, math.min(46, math.floor(room / math.max(#groups, 1))))
 	for i, group in ipairs(groups) do
-		if group.level and effective and effective < group.level then
-			Mark()
-		elseif not group.level then
+		if not group.level or effective and effective < group.level then
 			Mark()
 		end
 		local caught, total = 0, 0
@@ -1776,14 +1769,13 @@ local function RenderZones()
 	if #missing == 0 then
 		local done = PoolString(right, QuestFont, 13, INK_SOFT)
 		done:SetWidth(width)
-		done:SetText(counts and #chosen.zones > 0 and L["You've caught every fish known in these waters."] or "")
+		done:SetText(#chosen.zones > 0 and L["You've caught every fish known in these waters."] or "")
 		done:SetPoint("TOPLEFT", right.page, "TOPLEFT", x, -y)
 	else
 		local ICON, STEP = 30, 36
 		local perRow = math.max(1, math.floor((width + STEP - ICON) / STEP))
-		local rows = math.max(1, math.floor((HEIGHT - 102 - 44 - y) / STEP))
-		local room = perRow * rows
-		local shown = #missing > room and room - 1 or #missing
+		local places = perRow * math.max(1, math.floor((HEIGHT - 102 - 44 - y) / STEP))
+		local shown = #missing > places and places - 1 or #missing
 		for i = 1, shown do
 			local m = missing[i]
 			local col, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
@@ -1870,37 +1862,7 @@ local function CreatePage(parent)
 end
 
 local function CreateWindow()
-	local f = TryCreate("Frame", "OneCastBookFrame", UIParent, "ButtonFrameTemplate")
-	if not f then
-		f = CreateFrame("Frame", "OneCastBookFrame", UIParent, "BackdropTemplate")
-		f:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
-			edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", tile = true, tileSize = 32, edgeSize = 24,
-			insets = { left = 6, right = 6, top = 6, bottom = 6 } })
-		local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-		close:SetPoint("TOPRIGHT", -2, -2)
-	end
-	if f.SetTitle then
-		f:SetTitle(L["Fishing Collection"])
-	end
-	if ns.SetPortrait then
-		ns.SetPortrait(f, "Interface\\Icons\\INV_Misc_Book_09")
-	end
-	f:SetSize(WIDTH, HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	ns.UI.RememberPosition(f, "book")
-
-	local inset = f.Inset or CreateFrame("Frame", nil, f)
-	inset:ClearAllPoints()
-	inset:SetPoint("TOPLEFT", 4, -60)
-	inset:SetPoint("BOTTOMRIGHT", -6, 30)
-	ns.Theme.Frame(f, inset)
+	local f, inset = ns.UI.CreatePage("OneCastBookFrame", L["Fishing Collection"], "Interface\\Icons\\INV_Misc_Book_09")
 
 	-- Category tabs, like the stats window's.
 	f.Tabs = {}
@@ -1988,7 +1950,7 @@ local function CreateWindow()
 	f.map:EnableMouse(true)
 	f.map:SetScript("OnMouseUp", function(_, mouseButton)
 		if mouseButton == "LeftButton" then
-			OpenZoneMap(frame.mapID)
+			ns.UI.ShowOnMap(frame.mapID)
 		end
 	end)
 	f.map:SetScript("OnEnter", function(self)
@@ -2016,7 +1978,7 @@ local function CreateWindow()
 	f.mapCaption:SetWordWrap(false)
 	f.openMap:SetText(L["Open map"])
 	f.openMap:SetScript("OnClick", function()
-		OpenZoneMap(frame.mapID)
+		ns.UI.ShowOnMap(frame.mapID)
 	end)
 
 	-- Bottom bar.
@@ -2288,10 +2250,6 @@ function Book.OpenZoneMenu(owner)
 	end)
 end
 
-function Book.ShowCollection()
-	Book.Show()
-end
-
 Book.ZoneMapID = ZoneMapID
 
 function Book.RefreshIfShown()
@@ -2312,7 +2270,7 @@ end
 
 -- Search from outside the book (/onecast search): the collection, with the words in its box.
 function Book.Search(text)
-	Book.ShowCollection()
+	Book.Show()
 	if frame and frame.search then
 		frame.search:SetText(text or "")
 	end

@@ -26,10 +26,6 @@ local GOOD, GREY, GOLD, RED = "|cff20ff20", "|cff9d9d9d", "|cffffd100", "|cffff2
 
 local frame
 
-local function Gear()
-	return ns.Gear
-end
-
 local function ItemName(link)
 	return link and (C_Item.GetItemInfo(link) or link:match("%[(.-)%]")) or nil
 end
@@ -42,7 +38,7 @@ end
 -- What a slot will have on while you fish, and why: { link, id, bonus, how, worn, changes }.
 -- how: "auto", "chosen", "kept", "missing" (chosen but not in your bags) or "none".
 local function Plan(invSlot)
-	local G = Gear()
+	local G = ns.Gear
 	local choice = G.Choice(invSlot)
 	local candidates = G.Candidates(invSlot)
 	local worn
@@ -80,7 +76,7 @@ local function Plan(invSlot)
 end
 
 local function PolePlan()
-	local G = Gear()
+	local G = ns.Gear
 	local chosen = OneCastCharDB and OneCastCharDB.outfitPole
 	local poles = G.Poles()
 	local held
@@ -133,7 +129,7 @@ end
 
 -- The menu for a slot: automatic, as worn, or any item that fits it.
 local function SlotMenu(info)
-	local G = Gear()
+	local G = ns.Gear
 	local entries = {}
 	local choice = G.Choice(info.slot)
 	entries[#entries + 1] = { Mark(choice == nil, L["Automatic: the best Fishing bonus"]), function()
@@ -159,7 +155,7 @@ local function SlotMenu(info)
 end
 
 local function PoleMenu()
-	local G = Gear()
+	local G = ns.Gear
 	local chosen = OneCastCharDB and OneCastCharDB.outfitPole
 	local entries = {}
 	entries[#entries + 1] = { Mark(not chosen, L["Automatic: the best in your bags"]), function()
@@ -182,14 +178,14 @@ local function ResetSlot(info)
 	if info.pole then
 		OneCastCharDB.outfitPole = nil
 	else
-		Gear().SetChoice(info.slot, nil)
+		ns.Gear.SetChoice(info.slot, nil)
 	end
 	Wardrobe.Refresh()
 end
 
 -- A slot: its icon in a frame, its name and what it'll be beside it (mirrored on the right).
 local function SlotButton(parent, info, x, y, right)
-	-- Behind the slot and its words, the window's card: its bar says how the slot stands.
+	-- Behind the slot and its words, the window's card.
 	local card = ns.UI.Card(parent)
 	card:SetWidth(SLOT + 8 + LABEL_WIDTH + 12) -- clear of the model
 	card:SetPoint(right and "TOPRIGHT" or "TOPLEFT", parent, "TOPLEFT", right and (x + SLOT + 6) or (x - 6), y + 6)
@@ -305,18 +301,9 @@ local function Paint(b, plan)
 	b.item:SetText(name and ((color and color.hex or "|cffffffff") .. name .. "|r") or (GREY .. L["Empty|r"]))
 	local how = HOW_TEXT[plan.how]
 	b.how:SetText((how and (how[1] .. L[how[2]]) or "") .. (plan.changes and (GOOD .. L["  · goes on|r"]) or ""))
-	-- The card: green where it adds Fishing (brighter where it goes on), red where your pick is
-	-- missing, grey where there's nothing to wear; as tall as its words.
-	local card = b.card
-	if plan.how == "missing" then
-		card:SetColor(1, 0.25, 0.25, 0.14)
-	elseif (plan.bonus or 0) > 0 then
-		card:SetColor(0.12, 1, 0, plan.changes and 0.18 or 0.08)
-	else
-		card:SetColor(0.5, 0.5, 0.5, 0)
-	end
+	-- The card, as tall as its words.
 	local words = (b.name:GetStringHeight() or 12) + 2 + (b.item:GetStringHeight() or 12) + 2 + (b.how:GetStringHeight() or 12)
-	card:SetHeight(math.max(SLOT, words) + 12)
+	b.card:SetHeight(math.max(SLOT, words) + 12)
 end
 
 -- The model's view: kept across refreshes, so a bag change doesn't spin it back.
@@ -331,23 +318,8 @@ end
 
 local function CreateWindow()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastWardrobeFrame", L["Fishing wardrobe"],
+	local f, inset = UI.CreatePage("OneCastWardrobeFrame", L["Fishing wardrobe"],
 		C_Item.GetItemIconByID(19972) or "Interface\\Icons\\INV_Helmet_31")
-	f:SetSize(WIDTH, ns.UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "wardrobe")
-
-	f.status = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.status:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 62, 6)
-	f.status:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
-	f.status:SetJustifyH("LEFT")
 
 	-- Two tabs: the outfit you fish in, and every piece of fishing gear there is.
 	local outfit = CreateFrame("Frame", nil, inset)
@@ -378,8 +350,6 @@ local function CreateWindow()
 	if PanelTemplates_SetNumTabs then
 		PanelTemplates_SetNumTabs(f, #f.Tabs)
 	end
-	-- The tabs take the place of the line that said what the page is for.
-	f.status:Hide()
 
 	-- The slots, down both sides like the character sheet and spread over its full height: six
 	-- on the left, four and the pole on the right, the pole on the bottom row.
@@ -450,11 +420,10 @@ local function CreateWindow()
 		ApplyView(self)
 	end)
 	f.model = model
-	-- At the model's foot: how to move it.
+	-- At the model's foot: how to move it. With a controller, the right stick stays the camera's here:
+	-- there's nothing to select in the model, so it never takes the stick to zoom.
 	f.modelHint = outfit:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
 	f.modelHint:SetPoint("BOTTOM", model, "BOTTOM", 0, 2)
-	-- With a controller, the right stick stays the camera's here: there's nothing to select in
-	-- the model, so it never takes the stick to zoom.
 	f.modelHint:SetDrawLayer("OVERLAY", 7)
 	-- Within the model's width, over two lines: wider, it ran under the slots beside it.
 	f.modelHint:SetWidth(MODEL_WIDTH - 8)
@@ -669,14 +638,7 @@ function Wardrobe.Refresh()
 			or L["%s%d pieces go on with the pole, glowing above.|r"], GREY, changes))
 	end
 
-	-- The summary's card: green with Fishing to gain, red with a pick missing, as tall as its words.
-	if chosenMissing then
-		frame.summary:SetColor(1, 0.25, 0.25, 0.12)
-	elseif outfit > 0 then
-		frame.summary:SetColor(0.12, 1, 0, gain > 0 and 0.16 or 0.08)
-	else
-		frame.summary:SetColor(0.5, 0.5, 0.5, 0)
-	end
+	-- The summary's card, as tall as its words.
 	frame.summary:SetHeight(8 + (frame.total:GetStringHeight() or 14) + 4 + (frame.totalNote:GetStringHeight() or 12) + 10)
 
 	local locked = ns.Gear.Locked()

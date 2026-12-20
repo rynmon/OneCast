@@ -66,17 +66,6 @@ local function Tip(owner, title, text)
 	owner:SetScript("OnLeave", GameTooltip_Hide)
 end
 
-local function ArrowButton(parent, which)
-	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(22, 22)
-	local base = "Interface\\Buttons\\UI-SpellbookIcon-" .. which .. "Page-"
-	b:SetNormalTexture(base .. "Up")
-	b:SetPushedTexture(base .. "Down")
-	b:SetDisabledTexture(base .. "Disabled")
-	b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-	return b
-end
-
 -- Rows ------------------------------------------------------------------------------------------
 -- Each row has Update (show the value now) and SetActive (greyed out while the setting it
 -- belongs to is off), as on the Options page.
@@ -131,14 +120,14 @@ end
 local function ChoiceRow(parent, index, key, spec)
 	local line = RowFrame(parent, index)
 	line.key = key
-	local nextButton = ArrowButton(line, "Next")
+	local nextButton = ns.UI.PageButton(line, "Next", 22)
 	nextButton:SetPoint("RIGHT", -2, 0)
 	local value = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	value:SetPoint("RIGHT", nextButton, "LEFT", -2, 0)
 	value:SetWidth(170)
 	value:SetJustifyH("CENTER")
 	value:SetWordWrap(false)
-	local prevButton = ArrowButton(line, "Prev")
+	local prevButton = ns.UI.PageButton(line, "Prev", 22)
 	prevButton:SetPoint("RIGHT", value, "LEFT", -2, 0)
 	-- With a controller, the stop is a small square at the left, in line with the checkboxes:
 	-- the game's cursor only goes up and down to what's above or below it.
@@ -779,17 +768,9 @@ end
 -- The window ------------------------------------------------------------------------------------
 local function CreateWindow()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastSetup", L["OneCast setup"], "Interface\\Icons\\Trade_Fishing")
+	local f, inset = UI.CreatePage("OneCastSetup", L["OneCast setup"], "Interface\\Icons\\Trade_Fishing", WIDTH, HEIGHT)
 	f.inset = inset
-	f:SetSize(WIDTH, HEIGHT)
 	f:SetPoint("CENTER", 0, 30)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
 	UI.EscapeCloses(f)
 
 	-- A faint gold glow down from the top of the page. On a frame of its own: the theme repaints

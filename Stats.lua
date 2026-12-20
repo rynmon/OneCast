@@ -312,17 +312,16 @@ local function CountWanted(loot)
 			local before = w.got or 0
 			w.got = before + (l.quantity or 1)
 			local name = w.name or l.name or "?"
-			if ns.db and ns.db.goalAlerts == false then
-				-- Counted, but quietly.
-			elseif not w.target then
+			local quiet = ns.db and ns.db.goalAlerts == false -- counted all the same
+			if not quiet and not w.target then
 				Stats.CatchAlert(l, L["Caught "] .. name .. "!", L["Wanted catch!"], SOUNDKIT.RAID_WARNING)
 				ns.Print(L["wanted catch: "] .. (l.link or name))
-			elseif before < w.target and w.got >= w.target then
+			elseif not quiet and before < w.target and w.got >= w.target then
 				Stats.CatchAlert(l, string.format(L["Got your %d %s!"], w.target, name),
 					string.format(L["All %d you wanted!"], w.target), SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.RAID_WARNING)
 				ns.Print(string.format(L["you've caught the %d %s you wanted. Right-click it to want more, or take it off the list."],
 					w.target, name))
-			elseif before < w.target / 2 and w.got >= w.target / 2 and w.target >= 6 then
+			elseif not quiet and before < w.target / 2 and w.got >= w.target / 2 and w.target >= 6 then
 				ns.Print(string.format(L["halfway: %d/%d %s."], w.got, w.target, name))
 			end
 		end
@@ -547,9 +546,6 @@ function Stats.CountAtSkill(totals, key)
 end
 Stats.SKILL_STEP = SKILL_STEP
 
--- "Fast loot": with auto loot on, every slot taken at once the moment the loot window is ready,
--- instead of the game's one at a time. Fishing loot and what fished-up containers held only, and
--- only once OneCast has read what it was.
 -- Auto loot the game didn't do: Forever's gamepad interface opens its own loot window for a catch
 -- even with auto loot on, and says so (LOOT_READY's autoLoot is false). Wanted is the game's
 -- setting, turned around while its loot key (Shift by default) is held, as the game does it.
@@ -579,7 +575,7 @@ end
 
 -- Notice skill-ups: the catch count toward the next point starts again at each one.
 local function CheckSkill()
-	local rank = FishingSkill()
+	local rank, maxRank = FishingSkill()
 	if not rank then
 		return
 	end
@@ -587,7 +583,6 @@ local function CheckSkill()
 	if track.rank ~= rank then
 		-- A skill-up: say so on screen (not on the first look, when there's nothing to compare).
 		if track.rank and rank > track.rank and ns.Mini and ns.Mini.SkillToast then
-			local _, maxRank = FishingSkill()
 			ns.Mini.SkillToast(rank - track.rank, rank, maxRank)
 		end
 		track.rank, track.catches = rank, 0
@@ -720,7 +715,6 @@ local function AuctionPrice(itemID)
 	end
 end
 
--- Total value of `items`, whether any were unpriced, and the price sources used.
 -- What's inside the catch -------------------------------------------------------------------
 -- Trunks, crates, clams and bloated fish are opened from the bags, a loot of their own that isn't
 -- fishing loot. OneCast notes which bag item was just used (a hook on the game's own function,
@@ -887,7 +881,7 @@ Worth = function(totals)
 	return items
 end
 
-Stats.Worth = Worth -- for the tests
+Stats.Worth = Worth
 
 -- How many containers a set of totals has had opened.
 function Containers.OpenedCount(totals)
@@ -961,6 +955,7 @@ end
 end
 
 local WhatCaught -- below
+-- Total value of `items`, whether any were unpriced, and the price sources used.
 local function TotalValue(items, priceOf)
 	local total, missing, sources = 0, false, {}
 	for id, item in pairs(items) do
@@ -1571,13 +1566,13 @@ end
 local MESSAGE_IDS = { ERR_FISH_ESCAPED = "escaped", ERR_FISH_NOT_HOOKED = "notHooked" }
 
 local function GameMessageKind(messageType, message)
-	if messageType and GetGameMessageInfo and not (issecretvalue and issecretvalue(messageType)) then
+	if messageType and GetGameMessageInfo and not ns.Secret(messageType) then
 		local ok, id = pcall(GetGameMessageInfo, messageType)
 		if ok and id and MESSAGE_IDS[id] then
 			return MESSAGE_IDS[id]
 		end
 	end
-	if type(message) ~= "string" or (issecretvalue and issecretvalue(message)) then
+	if type(message) ~= "string" or ns.Secret(message) then
 		return nil
 	end
 	if ERR_FISH_ESCAPED and message == ERR_FISH_ESCAPED then
@@ -1640,7 +1635,7 @@ local function AboutFishing(id, message)
 end
 
 local function NoteMessage(event, messageType, message)
-	if type(message) ~= "string" or (issecretvalue and issecretvalue(message)) or message == "" then
+	if type(message) ~= "string" or ns.Secret(message) or message == "" then
 		return
 	end
 	local okID, id = false, nil
@@ -2008,11 +2003,9 @@ local function StackWorth(itemID, count)
 	return "  " .. ShortGold(price * count)
 end
 
--- What a catch is worth, in copper (nil if nothing): for a trunk or clam you've opened, what came
--- out of it, and its own price for any not opened yet; for anything else, its own price.
--- One item's price: its auction price, else the vendor's; nil if it has neither.
 Stats.ShortGold = ShortGold
 
+-- One item's price: its auction price, else the vendor's; nil if it has neither.
 function Stats.ItemPrice(itemID)
 	local price = AuctionPrice(itemID) or VendorPrice(itemID)
 	return price and price > 0 and price or nil
@@ -2145,9 +2138,6 @@ local function PlaceText(place)
 	return place.name .. GREY .. "  " .. (place.rate and string.format(L["%.0f/hr"], place.rate) or ("x" .. place.count)) .. "|r"
 end
 
--- Returns a view's section title, summary pairs, item rows, list title and empty-list text.
--- A row is { id, name, icon, quality, right } where `right` is the right-hand text; spot rows
--- have `spot` and `zone`, fish to pick have `pick`, fish not caught yet have `missing`.
 local function SessionTitle(s)
 	return L["Session  "] .. Stats.FormatDuration(s.start and GetServerTime() - s.start or 0)
 end
@@ -2423,10 +2413,10 @@ local function RecordsView()
 	if charDB.recordsList == "sessions" then
 		-- Recent sessions: when and where, catches and fish per hour; the rest in the tooltip.
 		for i, h in ipairs(charDB.history or {}) do
-			local rate = h.time and h.time >= 60 and h.catches / h.time * 3600
+			local hourly = h.time and h.time >= 60 and h.catches / h.time * 3600
 			rows[i] = { icon = h.top and C_Item.GetItemIconByID(h.top) or 133888, session = h,
 				name = (h.start and date("%a %d %b", h.start) or "?") .. GREY .. "  " .. (h.zone or "?") .. "|r",
-				right = tostring(h.catches) .. (rate and (SEP .. string.format(L["%.0f/hr"], rate)) or "") }
+				right = tostring(h.catches) .. (hourly and (SEP .. string.format(L["%.0f/hr"], hourly)) or "") }
 		end
 		return L["All-time records"], tiles, stats, rows, L["Recent sessions"],
 			L["No finished sessions yet. A session ends when you reset it (the Reset session button, or /onecast reset)."]
@@ -2452,6 +2442,9 @@ local function CurrentView()
 	return view
 end
 
+-- A view's section title, summary pairs, item rows, list title and empty-list text. A row is
+-- { id, name, icon, quality, right } where `right` is the right-hand text; spot rows have `spot` and
+-- `zone`, fish to pick have `pick`, fish not caught yet have `missing`.
 local function BuildView(view)
 	local zone = CurrentZone()
 	if view == "farm" then
@@ -3140,9 +3133,6 @@ local function RankBar(parent, name)
 	return holder
 end
 
--- Character-sheet style section header ("General", "Primary Attributes").
--- A section's heading: the game's group finder category bar (common-button-list-collapseExpand),
--- its title in gold at the left, as Seeker LFG and the game's own lists have it.
 -- A slim scroll bar of the game's minimal kind, that the mouse can hold: drag the thumb, or
 -- press the track to jump there and keep holding to drag. bar:Set(offset, max, visible, total)
 -- after each draw; onScroll(offset) when the player moves it.
@@ -3228,6 +3218,8 @@ local function ScrollBar(parent, onScroll)
 	return bar
 end
 
+-- A section's heading: the game's group finder category bar (common-button-list-collapseExpand),
+-- its title in gold at the left, as Seeker LFG and the game's own lists have it.
 local function SectionHeader(parent, y)
 	local h = CreateFrame("Frame", nil, parent)
 	h:SetPoint("TOPLEFT", EDGE, y)
@@ -3534,10 +3526,6 @@ local function ShowWowhead(kind, id, name)
 	StaticPopup_Show("ONECAST_WOWHEAD", name or (kind .. " " .. id), nil, string.format(WOWHEAD_URL, kind, id))
 end
 
-local function ShowWowheadLink(itemID, name)
-	ShowWowhead("item", itemID, name)
-end
-
 -- Right-click on any catch, here or in the collection: everything you can do with it, in one
 -- small menu like the minimap button's. A click anywhere else, or Escape, closes it.
 local itemMenu
@@ -3780,7 +3768,7 @@ local function ItemRow(parent, index, y)
 			ns.Book.Show()
 			ns.Book.ShowFish(self.itemID)
 		else
-			ShowWowheadLink(self.itemID, self.itemName)
+			ShowWowhead("item", self.itemID, self.itemName)
 		end
 	end)
 	row:SetScript("OnEnter", function(self)
@@ -3985,8 +3973,28 @@ local function SizedFont(fs, fontObject, size)
 	end
 end
 
--- A window that opens where you last dragged it, for every character (OneCastDB.windowPoints).
--- It's placed at `key`'s saved point, or left where the caller put it the first time.
+-- The dropdown arrow at the right of button `b`, its own light under the mouse, pressed as the button is.
+-- Returns the arrow and the light.
+function Stats.DropArrow(b, size, x)
+	local arrow = b:CreateTexture(nil, "ARTWORK")
+	arrow:SetSize(size, size)
+	arrow:SetPoint("RIGHT", x, 0)
+	arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+	local lit = b:CreateTexture(nil, "HIGHLIGHT")
+	lit:SetAllPoints(arrow)
+	lit:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+	lit:SetBlendMode("ADD")
+	b:HookScript("OnMouseDown", function()
+		arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
+	end)
+	b:HookScript("OnMouseUp", function()
+		arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+	end)
+	return arrow, lit
+end
+
+-- A frame that opens where you last dragged it, for every character (OneCastDB.windowPoints): the mini bar,
+-- the catch window and the pop-ups. The pages share one place, which the hub keeps. It's placed at `key`'s saved point, or left where the caller put it the first time.
 local function RememberPosition(frame, key)
 	local saved = ns.db and ns.db.windowPoints and ns.db.windowPoints[key]
 	if saved then
@@ -4015,13 +4023,29 @@ ns.UI = {
 	HasAtlas = HasAtlas,
 	SizedFont = SizedFont,
 	CreateShell = CreateShell,
+	-- A window of OneCast's own, ready to fill: the shell above at a page's size (or `width` and `height`),
+	-- in the middle of the screen and dragged by any part of it. Where a page sits after that is the hub's
+	-- to remember (Hub.Attach).
+	CreatePage = function(name, titleText, icon, width, height)
+		local f, inset = CreateShell(name, titleText, icon)
+		f:SetSize(width or ns.UI.PAGE_WIDTH, height or ns.UI.PAGE_HEIGHT)
+		f:SetPoint("CENTER")
+		f:SetFrameStrata("DIALOG")
+		f:SetToplevel(true)
+		f:SetClampedToScreen(true)
+		f:SetMovable(true)
+		f:EnableMouse(true)
+		f:RegisterForDrag("LeftButton")
+		f:SetScript("OnDragStart", f.StartMoving)
+		f:SetScript("OnDragStop", f.StopMovingOrSizing)
+		return f, inset
+	end,
 	RankBar = function(parent, name) return SkillHover(RankBar(parent, name)) end, -- Forever's Fishing bar: (parent, name), then :SetRank(fraction, "186/225")
 	SectionHeader = SectionHeader,
 	RowBackground = RowBackground,
 	-- An entry drawn as the stats window's lists are: no box of its own, only the list's row shading
 	-- when it's given a place in one (card:SetIndex(i): odd rows shaded, as everywhere else).
-	-- Without an index it sits plain on the page. card:SetColor is kept for the pages that call it
-	-- and does nothing: state is said in words, as in the stats window.
+	-- Without an index it sits plain on the page. State is said in words, as in the stats window.
 	Card = function(parent, kind)
 		local card = CreateFrame(kind or "Frame", nil, parent)
 		local stripe = card:CreateTexture(nil, "BACKGROUND", nil, 0)
@@ -4035,11 +4059,8 @@ ns.UI = {
 			stripe.unshaded = not i or i % 2 == 0
 			ShadeRow(stripe)
 		end
-		function card:SetColor() end
 		return card
 	end,
-	-- For a choice or a way to somewhere else: red buttons (UIPanelButtonTemplate) are kept for the
-	-- ones that do something.
 	-- A control in a section header, as the game's own have: words with no box, a dropdown arrow
 	-- when it opens a menu, a faint divider before it, and a soft gold glow under the mouse.
 	-- b:SetLabel(label, value): "Sort:" in grey, then its value; it sizes itself to fit.
@@ -4057,20 +4078,7 @@ ns.UI = {
 		divider:SetColorTexture(1, 0.82, 0, 0.3)
 		local arrow
 		if menu then
-			arrow = b:CreateTexture(nil, "ARTWORK")
-			arrow:SetSize(18, 18)
-			arrow:SetPoint("RIGHT", -2, 0)
-			arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-			local lit = b:CreateTexture(nil, "HIGHLIGHT")
-			lit:SetAllPoints(arrow)
-			lit:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-			lit:SetBlendMode("ADD")
-			b:HookScript("OnMouseDown", function()
-				arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
-			end)
-			b:HookScript("OnMouseUp", function()
-				arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-			end)
+			arrow = Stats.DropArrow(b, 18, -2)
 		end
 		local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 		text:SetPoint("RIGHT", arrow or b, arrow and "LEFT" or "RIGHT", arrow and 0 or -6, 0)
@@ -4114,20 +4122,7 @@ ns.UI = {
 		glow:SetPoint("TOPLEFT", 3, -3)
 		glow:SetPoint("BOTTOMRIGHT", -3, 3)
 		glow:SetColorTexture(1, 0.82, 0, 0.1)
-		local arrow = b:CreateTexture(nil, "ARTWORK")
-		arrow:SetSize(20, 20)
-		arrow:SetPoint("RIGHT", -1, 0)
-		arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-		local lit = b:CreateTexture(nil, "HIGHLIGHT")
-		lit:SetAllPoints(arrow)
-		lit:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-		lit:SetBlendMode("ADD")
-		b:HookScript("OnMouseDown", function()
-			arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down")
-		end)
-		b:HookScript("OnMouseUp", function()
-			arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
-		end)
+		local arrow, lit = Stats.DropArrow(b, 20, -1)
 		local text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		text:SetJustifyH("LEFT")
 		text:SetWordWrap(false)
@@ -4142,7 +4137,6 @@ ns.UI = {
 		function b:SetMenu(menu)
 			arrow:SetShown(menu)
 			lit:SetShown(menu) -- the arrow's own light: without the arrow, a stray blue square
-			b.arrowLight = lit
 			text:ClearAllPoints()
 			text:SetPoint("LEFT", 10, 0)
 			text:SetPoint("RIGHT", menu and arrow or self, menu and "LEFT" or "RIGHT", menu and 0 or -10, 0)
@@ -4151,21 +4145,28 @@ ns.UI = {
 		b:SetMenu(true)
 		return b
 	end,
-	-- The spellbook's page-turn arrow: (parent, "Prev" or "Next"), greyed when there's no page.
-	PageButton = function(parent, which)
+	-- The spellbook's page-turn arrow: (parent, "Prev" or "Next", size), greyed when there's no page.
+	PageButton = function(parent, which, size)
 		local b = CreateFrame("Button", nil, parent)
-		b:SetSize(28, 28)
+		b:SetSize(size or 28, size or 28)
 		b:SetNormalTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. which .. "Page-Up")
 		b:SetPushedTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. which .. "Page-Down")
 		b:SetDisabledTexture("Interface\\Buttons\\UI-SpellbookIcon-" .. which .. "Page-Disabled")
 		b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
 		return b
 	end,
+	-- For a choice or a way to somewhere else: the menu field's look, words centred and no arrow. Red
+	-- buttons (UIPanelButtonTemplate) are kept for the ones that do something.
 	GoldButton = function(parent, width, height)
-		-- One look for every button that isn't an action: the menu field's, words centred and no arrow.
 		local b = ns.UI.MenuField(parent, width or 100, height or 22)
 		b:SetMenu(false)
 		return b
+	end,
+	-- A line of text, from the left: (parent, font), OneCast's small print without one.
+	Text = function(parent, font)
+		local fs = parent:CreateFontString(nil, "OVERLAY", font or "OneCastFontHighlightSmall")
+		fs:SetJustifyH("LEFT")
+		return fs
 	end,
 	-- An item's icon, its bevelled border trimmed: (parent, size).
 	Icon = function(parent, size)
@@ -4182,6 +4183,75 @@ ns.UI = {
 		if height then
 			region:SetHeight(height)
 		end
+	end,
+	-- A section header across its column at `y`. Returns where what's under it starts.
+	PlaceHeader = function(header, y)
+		ns.UI.Place(header, header:GetParent(), y)
+		return y + HEADER_HEIGHT + 4
+	end,
+	-- `n` shaded lines, each an icon, a label and a value, and a click if `onClick`. SetLine fills one. Its
+	-- tooltip is its item's, or its label, then its `tip`, its `warning` in red and its `hint` in blue.
+	Lines = function(parent, n, onClick)
+		local UI, list = ns.UI, {}
+		for i = 1, n do
+			local row = CreateFrame(onClick and "Button" or "Frame", nil, parent)
+			row:SetHeight(UI.LINE_HEIGHT)
+			UI.RowBackground(row, i)
+			row.icon = UI.Icon(row, 16)
+			row.icon:SetPoint("LEFT", 4, 0)
+			row.value = UI.Text(row)
+			row.value:SetPoint("RIGHT", -10, 0)
+			row.value:SetJustifyH("RIGHT")
+			row.label = UI.Text(row)
+			row.label:SetWordWrap(false)
+			if onClick then
+				row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+				row:SetScript("OnClick", onClick)
+			end
+			row:EnableMouse(true)
+			row:SetScript("OnEnter", function(self)
+				if not (self.tip or self.item) then
+					return
+				end
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				if self.item then
+					GameTooltip:SetItemByID(self.item)
+					if self.tip then
+						GameTooltip:AddLine(" ")
+					end
+				else
+					GameTooltip:SetText(self.label:GetText() or "", 1, 0.82, 0)
+				end
+				if self.tip then
+					GameTooltip:AddLine(self.tip, 1, 1, 1, true)
+				end
+				if self.warning then
+					GameTooltip:AddLine(self.warning, 1, 0.3, 0.3, true)
+				end
+				if self.hint then
+					GameTooltip:AddLine(self.hint, 0.6, 0.8, 1, true)
+				end
+				GameTooltip:Show()
+			end)
+			row:SetScript("OnLeave", GameTooltip_Hide)
+			list[i] = row
+		end
+		return list
+	end,
+	LINE_HEIGHT = 20,
+	SetLine = function(row, label, value, icon, tip, item)
+		row.label:SetText(label)
+		row.value:SetText(value or "")
+		row.label:ClearAllPoints()
+		row.icon:SetShown(icon ~= nil)
+		if icon then
+			row.icon:SetTexture(icon)
+			row.label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+		else
+			row.label:SetPoint("LEFT", 10, 0)
+		end
+		row.label:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
+		row.tip, row.item = tip, item
 	end,
 	ApplyRowShading = function()
 		for _, bg in ipairs(Stats.shadedRows or {}) do
@@ -4264,28 +4334,8 @@ local function FitTabs(f)
 end
 
 local function CreateWindow()
-	local f, inset = CreateShell("OneCastStatsFrame", "OneCast  " .. GREY .. "v" .. (ns.VERSION or "?") .. "|r",
-		"Interface\\Icons\\INV_Misc_Fish_68")
-	f:SetSize(WINDOW_WIDTH, WINDOW_HEIGHT)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		local point, _, relPoint, x, y = self:GetPoint()
-		charDB.windowPoint = { point, relPoint, x, y }
-	end)
-	f:SetScale((ns.db and ns.db.statsScale or 100) / 100 * ns.TextScale())
-	local p = charDB.windowPoint
-	if p then
-		f:SetPoint(p[1], UIParent, p[2], p[3], p[4])
-	else
-		f:SetPoint("CENTER")
-	end
+	local f, inset = ns.UI.CreatePage("OneCastStatsFrame", "OneCast  " .. GREY .. "v" .. (ns.VERSION or "?") .. "|r",
+		"Interface\\Icons\\INV_Misc_Fish_68", WINDOW_WIDTH)
 	CreateTabs(f, inset)
 
 	-- Fishing skill: the professions window's rank bar, then the verdict for this zone.
@@ -4829,10 +4879,6 @@ function Stats.Toggle(view)
 	end
 end
 
-function Stats.Reset()
-	Stats.ResetSession()
-end
-
 -- Scale the whole window, every page, to `percent`, keeping its top-left corner where it is. While dragging
 -- the grip (`live`), only the window changes; otherwise the setting is saved too, which
 -- also keeps the options slider in step.
@@ -4946,7 +4992,7 @@ events:SetScript("OnEvent", function(_, event, ...)
 		local autoLoot = ...
 		local pending = Containers.pending
 		local source = GetLootSourceInfo and GetLootSourceInfo(1)
-		local fromItem = type(source) ~= "string" or (issecretvalue and issecretvalue(source)) or source:find("^Item") ~= nil
+		local fromItem = type(source) ~= "string" or ns.Secret(source) or source:find("^Item") ~= nil
 		if pending and GetTime() - pending.at <= Containers.WINDOW and not (IsFishingLoot and IsFishingLoot()) and fromItem then
 			Containers.pending = nil
 			Containers.Loot(pending.id)

@@ -27,7 +27,7 @@ local card, anchor, hovered, seen
 
 -- "Durotar |cff..(1-10)|r" from the map's label: just "Durotar".
 local function ZoneOf(label)
-	if type(label) ~= "string" or (issecretvalue and issecretvalue(label)) then
+	if type(label) ~= "string" or ns.Secret(label) then
 		return nil
 	end
 	local name = label:gsub("|c%x%x%x%x%x%x%x%x.*$", ""):gsub("%s*%([%d%-]+%)%s*$", "")

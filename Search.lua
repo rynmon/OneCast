@@ -17,9 +17,7 @@ local function Has(text, query)
 	return type(text) == "string" and text:lower():find(query, 1, true) ~= nil
 end
 
-local function ItemName(id, fallback)
-	return ns.ItemName(id, fallback)
-end
+local ItemName = ns.ItemName
 
 local function Icon(id)
 	local icon = id and C_Item.GetItemIconByID(id)
@@ -57,7 +55,7 @@ end
 local function OpenFish(id)
 	return function()
 		if ns.Book then
-			ns.Book.ShowCollection()
+			ns.Book.Show()
 			ns.Book.ShowFish(id)
 		end
 	end
@@ -66,7 +64,7 @@ end
 local function OpenZone(zone)
 	return function()
 		if ns.Book then
-			ns.Book.ShowCollection()
+			ns.Book.Show()
 			ns.Book.ShowZoneFish(zone)
 		end
 	end

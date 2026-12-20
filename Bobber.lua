@@ -31,13 +31,10 @@ local GLINTS = 8           -- Sparkles' stars, and Halo's two chasing points
 local ARRIVE_TIME = 0.45   -- seconds for the marker to rise out of the water as the bobber lands
 
 local beams = {}  -- namePlate -> beam frame
-Bobber._beams = beams -- for the tests
 local spare = {}  -- beam frames not in use
 local faded = {}  -- unit frames whose gear icon we faded
 
-local function Secret(v)
-	return issecretvalue and issecretvalue(v)
-end
+local Secret = ns.Secret
 
 -- With "Mark your bobber" on, how it's marked: "beam", "glow", "icon" (the game's gear icon
 -- alone) or "both" (the beam and the icon).
@@ -106,8 +103,6 @@ local function Colors()
 	return c, { 1, 1, 1 }
 end
 
-Bobber.Colors = Colors
-
 local function RefreshOptions()
 	if OneCastOptionsWindow and OneCastOptionsWindow:IsShown() and OneCastOptionsWindow.Refresh then
 		OneCastOptionsWindow:Refresh()
@@ -144,7 +139,7 @@ end
 
 -- Recolour every beam on show: the colour setting changed.
 function Bobber.Retint()
-	for _, f in pairs(Bobber._beams) do
+	for _, f in pairs(beams) do
 		Bobber.Tint(f)
 	end
 end
@@ -310,8 +305,8 @@ local function Tint(f)
 			t:SetVertexColor((lr + 1) / 2, (lg + 1) / 2, (lb + 1) / 2)
 		end
 	end
-	for _, g in ipairs(f.glints) do
-		g.tex:SetVertexColor((lr + 1) / 2, (lg + 1) / 2, (lb + 1) / 2)
+	for _, glint in ipairs(f.glints) do
+		glint.tex:SetVertexColor((lr + 1) / 2, (lg + 1) / 2, (lb + 1) / 2)
 	end
 end
 Bobber.Tint = Tint
@@ -555,7 +550,7 @@ end
 
 -- The height setting changed: move every glow on show.
 function Bobber.Replace()
-	for namePlate, f in pairs(Bobber._beams) do
+	for namePlate, f in pairs(beams) do
 		Bobber.Place(f, namePlate)
 	end
 end

@@ -67,9 +67,7 @@ local owner = CreateFrame("Frame", "OneCastControllerBindings", UIParent)
 local held = false       -- our buttons are taken right now
 local noticed = false    -- said so in chat this session
 
-local function Secret(value)
-	return issecretvalue and issecretvalue(value)
-end
+local Secret = ns.Secret
 
 -- Forever's gamepad interface is on.
 function Controller.Native()
@@ -152,8 +150,6 @@ function Controller.Atlas(key)
 	end
 end
 
--- The game's own picture of a button, for the controller you're using: letters on Xbox,
--- shapes on PlayStation, Switch's layout on Switch. Its name where the game has no picture.
 -- The game's button icons have room round the button in them, so in a line of text they need
 -- to be bigger than the text to read as big as it. Every size is scaled by the "Controller
 -- button size" option.
@@ -173,6 +169,8 @@ local FACE_ART = {
 	PAD4 = { "Gamepad_Ltr_Y_64", "Gamepad_Shp_Triangle_64" },
 }
 
+-- The game's own picture of a button, for the controller you're using: letters on Xbox,
+-- shapes on PlayStation, Switch's layout on Switch. Its name where the game has no picture.
 function Controller.Glyph(key, size)
 	size = Controller.GlyphPixels(size or 24)
 	local function Picture(atlas)
@@ -190,7 +188,6 @@ function Controller.Glyph(key, size)
 	return entry and entry[2] or key or "?"
 end
 
--- "LT + RT + [A]" for the start, or nil.
 -- A combination as it's pressed, with the game's icons where it has them: "LT + RT + A".
 function Controller.StartLabel(id)
 	local entry = Valid(id or "both", Controller.STARTS)
@@ -352,11 +349,6 @@ local function CheckInFront()
 	if held and InteractInFront() ~= inFront then
 		Controller.Update()
 	end
-end
-
--- The buttons are OneCast's right now (for the tests).
-function Controller.Held()
-	return held
 end
 
 -- A short rumble with OneCast's on-screen alerts.
@@ -975,7 +967,7 @@ repeater:SetScript("OnUpdate", function(self, elapsed)
 	end
 end)
 
-for dir, key in pairs(ADJUST_KEYS) do
+for dir in pairs(ADJUST_KEYS) do
 	local b = CreateFrame("Button", "OneCastControllerAdjust" .. dir, UIParent)
 	b:Hide()
 	b:RegisterForClicks("AnyDown", "AnyUp")
@@ -1012,7 +1004,6 @@ local function UpdateAdjust()
 		end
 	end
 end
-Controller.UpdateAdjust = UpdateAdjust
 
 local function UpdateContext()
 	if InCombatLockdown() then
@@ -1042,7 +1033,6 @@ local function UpdateContext()
 		end
 	end
 end
-Controller.UpdateContext = UpdateContext
 
 -- The legend ------------------------------------------------------------------------------
 -- With a controller, under the focused OneCast window: what each button does there, right now,

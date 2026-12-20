@@ -4,8 +4,7 @@
 -- frames, so everything inside them works as before. The hub makes them act as one window:
 -- only one is open at a time, each opens where the last one was (dragging any of them moves
 -- "the window"), and a rail of side tabs on the open one's right edge switches between them.
--- Every page is the same height, so switching only changes the width. The Options tab has every
--- setting, built from the same description as the game's options panel.
+-- Every page is the same height, and all but two the same width. The Options tab has every setting.
 
 local _, ns = ...
 local L = ns.L -- translations (Locale.lua)
@@ -177,7 +176,7 @@ local PAGES = ns.Retranslate({
 	{ key = "wardrobe", hint = "/onecast wardrobe", label = L["Fishing wardrobe"], item = 19972, icon = "Interface\\Icons\\INV_Helmet_31",
 		open = function() ns.Wardrobe.Show() end },
 	{ key = "collection", hint = "/onecast book", label = L["Fishing collection"], icon = "Interface\\Icons\\INV_Misc_Book_09",
-		open = function() ns.Book.ShowCollection() end },
+		open = function() ns.Book.Show() end },
 	{ key = "journey", hint = "/onecast journey", label = L["Fisherman's journey"], item = 16083, icon = "Interface\\Icons\\Trade_Fishing",
 		open = function() ns.Journey.Show() end },
 	{ key = "achievements", hint = "/onecast achievements", label = L["Fishing achievements"], icon = "Interface\\Icons\\INV_Crown_01",
@@ -223,7 +222,7 @@ end
 -- What each shared page's own tab says, where its name is too long or its version's in it.
 local SHORT = ns.Retranslate({ achievements = L["Achievements"], feedback = L["Feedback"] })
 
-local panels = {}    -- frame -> function returning its page's key
+local panels = {}    -- frame -> its page's key
 local active         -- the panel open now
 local rail
 
@@ -256,7 +255,7 @@ end
 
 -- The page open now, by its key.
 local function CurrentKey()
-	return active and panels[active] and panels[active]()
+	return active and panels[active]
 end
 
 -- A green dot on a tab with something waiting: findings to share, a version not yet read.
@@ -586,12 +585,9 @@ local function AddGrip(frame)
 	frame.grip = grip
 end
 
--- A panel becomes part of the window. `currentKey` says which tab it is now (the book is both
--- Collection and Camp); without one, it's always `key`.
-function Hub.Attach(key, frame, currentKey)
-	panels[frame] = currentKey or function()
-		return key
-	end
+-- A panel becomes part of the window, as the page `key`.
+function Hub.Attach(key, frame)
+	panels[frame] = key
 	AddSharedTabs(frame, key)
 	ns.UI.CloseOwn(frame) -- its X works in combat too
 	ns.UI.EscapeCloses(frame, true)
@@ -830,10 +826,9 @@ function Hub.IsOpen()
 end
 
 -- Options ---------------------------------------------------------------------------------
--- Every OneCast setting, in the window: built from the same description as the game's options
--- panel (ns.OPTIONS, OPTION_CHOICES, OPTION_MAIN, OPTION_PAGES), and each row is that panel's own
--- setting, so the two always agree and a new option shows in both. As wide as the collection, a
--- category at a time. The cast key is set here too, with the game's own binding (Onboarding.lua).
+-- Every OneCast setting, in the window, a category at a time: built from its description in
+-- OneCast.lua (ns.OPTIONS, OPTION_CHOICES, OPTION_MAIN, OPTION_PAGES), each row one of the settings
+-- made there, as the chat commands use. The cast key is set here too, with the game's own binding (Onboarding.lua).
 
 local OPTIONS_WIDTH, ROW, HEADER, GAP = ns.UI.PAGE_WIDTH, 24, 26, 8
 local EDGE = 10
@@ -890,17 +885,6 @@ local CATEGORY = {
 	["Alerts"] = { icon = "Interface\\Icons\\INV_Misc_Bell_01", blurb = L["How OneCast tells you about rare and wanted catches, new ones for your collection and skill-ups (cards or raid warnings, where you place them), and its reminders."] },
 }
 
-local function ArrowButton(parent, which)
-	local b = CreateFrame("Button", nil, parent)
-	b:SetSize(22, 22)
-	local base = "Interface\\Buttons\\UI-SpellbookIcon-" .. which .. "Page-"
-	b:SetNormalTexture(base .. "Up")
-	b:SetPushedTexture(base .. "Down")
-	b:SetDisabledTexture(base .. "Disabled")
-	b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
-	return b
-end
-
 -- A row's name as a button: a stop for a controller in line with the checkboxes (the D-pad only
 -- moves to controls in the direction pressed, and a row's arrows are far over on the right). A
 -- (or a click) moves to the next choice or step, X (or a right-click) to the one before.
@@ -947,16 +931,7 @@ end
 
 local function CreateOptions()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastOptionsWindow", L["Options"], "Interface\\Icons\\INV_Misc_Gear_01")
-	f:SetSize(OPTIONS_WIDTH, ns.UI.PAGE_HEIGHT)
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	f:SetScript("OnDragStop", f.StopMovingOrSizing)
-	f:SetPoint("CENTER")
+	local f, inset = UI.CreatePage("OneCastOptionsWindow", L["Options"], "Interface\\Icons\\INV_Misc_Gear_01")
 
 	-- Right of the portrait, above the inset.
 	f.status = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
@@ -987,7 +962,6 @@ local function CreateOptions()
 	detailHeader:SetPoint("TOPRIGHT")
 	detailHeader.text:SetText(L["Details"])
 	local card = UI.Card(detail)
-	card:SetColor(1, 0.82, 0, 0.12)
 	card:SetPoint("TOPLEFT", 0, -HEADER - 2)
 	card:SetPoint("TOPRIGHT", 0, -HEADER - 2)
 	detail.card = card
@@ -1125,7 +1099,7 @@ local function CreateOptions()
 			return opt.key == "clock12" and opt.tooltip or ns.Clock(opt.tooltip)
 		end
 		local function Now()
-			return OptionValue(opt.key, opt.char) and "on" or "off"
+			return OptionValue(opt.key, opt.char) and L["on"] or L["off"]
 		end
 		check:SetScript("OnClick", function(self)
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -1167,25 +1141,23 @@ local function CreateOptions()
 		.. L["the bobber splashes to reel in.\n\nClick the button, then press the key you want. "]
 		.. L["Shift, Ctrl and Alt combinations and side mouse buttons work too; Escape cancels. "]
 		.. L["It's the same key as Key Bindings > OneCast > Cast / reel."]
-	local function KeyRow()
-		local line = Line("castKey")
+	-- A row that sets a key: its name on the left, and on the right a button that takes the next key pressed.
+	-- `keyText`: the key now, in words, or nil; `cmd`: its chat command, if it has one.
+	local function CaptureRow(key, label, tip, keyText, unbound, cmd, captureOptions)
+		local line = Line(key)
 		line:EnableMouse(true)
 		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		text:SetPoint("LEFT", LABEL_LEFT, 0)
 		text:SetPoint("RIGHT", -(CONTROL_WIDTH + 8), 0)
 		text:SetJustifyH("LEFT")
 		text:SetWordWrap(false)
-		text:SetText(L["Cast and reel key"])
-		local O = ns.Onboarding
-		local button = O.CaptureButton(line, CONTROL_WIDTH, ROW - 2, function()
+		text:SetText(label)
+		local button = ns.Onboarding.CaptureButton(line, CONTROL_WIDTH, ROW - 2, function()
 			f:Refresh()
-		end)
+		end, captureOptions)
 		button:SetPoint("RIGHT", -2, 0)
-		local function Now()
-			return O.KeyText() or L["not bound"]
-		end
 		local function Enter()
-			Hover(line, L["Cast and reel key"], KEY_TIP, Now(), "key")
+			Hover(line, label, tip, keyText() or unbound, cmd)
 		end
 		line:SetScript("OnEnter", Enter)
 		line:SetScript("OnLeave", Unhover)
@@ -1201,6 +1173,9 @@ local function CreateOptions()
 		line.SetActive = function() end
 		return line
 	end
+	local function KeyRow()
+		return CaptureRow("castKey", L["Cast and reel key"], KEY_TIP, ns.Onboarding.KeyText, L["not bound"], "key")
+	end
 
 	-- A second key of your own that fishes only while the pole is on, and is itself otherwise.
 	local POLE_KEY_TIP = L["Optional: a second key that casts and reels only while your fishing pole is on. The rest of the time "]
@@ -1209,38 +1184,8 @@ local function CreateOptions()
 		.. L["the cast and reel key does that, and can be another key or left unbound."]
 		.. L["\n\nClick the button, then press the key. Right-click clears it."]
 	local function PoleKeyRow()
-		local line = Line("poleKey")
-		line:EnableMouse(true)
-		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-		text:SetPoint("LEFT", LABEL_LEFT, 0)
-		text:SetPoint("RIGHT", -(CONTROL_WIDTH + 8), 0)
-		text:SetJustifyH("LEFT")
-		text:SetWordWrap(false)
-		text:SetText(L["Key while your pole is on"])
-		local O = ns.Onboarding
-		local button = O.CaptureButton(line, CONTROL_WIDTH, ROW - 2, function()
-			f:Refresh()
-		end, { pole = true, unbound = "|cff9d9d9d" .. L["Optional|r"] })
-		button:SetPoint("RIGHT", -2, 0)
-		local function Now()
-			return O.PoleKeyText() or L["none"]
-		end
-		local function Enter()
-			Hover(line, L["Key while your pole is on"], POLE_KEY_TIP, Now())
-		end
-		line:SetScript("OnEnter", Enter)
-		line:SetScript("OnLeave", Unhover)
-		button:HookScript("OnEnter", Enter)
-		button:HookScript("OnLeave", function() Unhover(line) end)
-		button:HookScript("OnClick", Enter)
-		if ns.Controller then
-			ns.Controller.NoStop(line) -- the button's the stop
-		end
-		line.Update = function()
-			button:Refresh()
-		end
-		line.SetActive = function() end
-		return line
+		return CaptureRow("poleKey", L["Key while your pole is on"], POLE_KEY_TIP, ns.Onboarding.PoleKeyText, L["none"], nil,
+			{ pole = true, unbound = "|cff9d9d9d" .. L["Optional|r"] })
 	end
 
 	-- A row that's a button: its name on the left, the button on the right.
@@ -1358,14 +1303,14 @@ local function CreateOptions()
 		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		text:SetPoint("LEFT", LABEL_LEFT, 0)
 		text:SetText(spec.label)
-		local nextButton = ArrowButton(line, "Next")
+		local nextButton = ns.UI.PageButton(line, "Next", 22)
 		nextButton:SetPoint("RIGHT", -2, 0)
 		local value = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		value:SetPoint("RIGHT", nextButton, "LEFT", -2, 0)
 		value:SetJustifyH("CENTER")
 		value:SetWordWrap(false)
 		value:SetWidth(VALUE_WIDTH)
-		local prevButton = ArrowButton(line, "Prev")
+		local prevButton = ns.UI.PageButton(line, "Prev", 22)
 		prevButton:SetPoint("RIGHT", value, "LEFT", -2, 0)
 		text:SetPoint("RIGHT", prevButton, "LEFT", -6, 0)
 		text:SetJustifyH("LEFT")
@@ -1470,11 +1415,9 @@ local function CreateOptions()
 			or UI.TryCreate("Slider", nil, line, "UISliderTemplate")
 			or CreateFrame("Slider", nil, line)
 		slider:SetOrientation("HORIZONTAL")
-		local down = ArrowButton(line, "Prev")
-		down:SetSize(18, 18)
+		local down = ns.UI.PageButton(line, "Prev", 18)
 		down:SetPoint("LEFT", line, "RIGHT", -CONTROL_WIDTH, 0)
-		local up = ArrowButton(line, "Next")
-		up:SetSize(18, 18)
+		local up = ns.UI.PageButton(line, "Next", 18)
 		up:SetPoint("RIGHT", value, "LEFT", -4, 0)
 		slider:SetPoint("LEFT", down, "RIGHT", 4, 0)
 		slider:SetPoint("RIGHT", up, "LEFT", -4, 0)
@@ -1555,6 +1498,10 @@ local function CreateOptions()
 		return line
 	end
 
+	-- The rows that aren't a setting of OneCast's: keys and buttons.
+	local ownRows = { castKey = KeyRow, poleKey = PoleKeyRow, setup = SetupRow, newCatchCardMove = CardPlaceRow,
+		alertPreview = PreviewRow }
+
 	local function Section(section)
 		local header = UI.SectionHeader(page, y)
 		header:ClearAllPoints()
@@ -1565,30 +1512,19 @@ local function CreateOptions()
 		index = 0
 		for i = 2, #section do
 			local key = section[i]
-			local row
-			if key == "castKey" then
-				row = KeyRow()
-			elseif key == "poleKey" then
-				row = PoleKeyRow()
-			elseif key == "setup" then
-				row = SetupRow()
-			elseif key == "newCatchCardMove" then
-				row = CardPlaceRow()
-			elseif key == "alertPreview" then
-				row = PreviewRow()
+			if ownRows[key] then
+				ownRows[key]()
 			elseif choices[key] then
-				row = choices[key].list and ChoiceRow(key, choices[key]) or SliderRow(key, choices[key])
+				local Row = choices[key].list and ChoiceRow or SliderRow
+				Row(key, choices[key])
 			elseif byKey[key] then
-				row = CheckRow(byKey[key])
-			end
-			if key == "tabSide" then
-				f.sideRow = row
+				CheckRow(byKey[key])
 			end
 		end
 		y = y - GAP - 4
 	end
 
-	-- The categories: General (the main page's sections), then each page of the options panel.
+	-- The categories: General (OPTION_MAIN's sections), then each of OPTION_PAGES.
 -- l10n: keys
 	local categories = { { name = "General", sections = ns.OPTION_MAIN or {} } }
 -- l10n: end
@@ -1727,10 +1663,9 @@ local function CreateOptions()
 		end
 		return f.navList, 1
 	end
-	f.gamepadTabsVertical = true
 	f.gamepadTabsLabel = L["Category"]
 
-	-- The one thing that stays in the game's options: your cast key.
+	-- The other keys are the game's to set.
 	local keys = ns.UI.GoldButton(f, 140, 22)
 	keys:SetPoint("BOTTOMLEFT", 10, 4)
 	keys:SetText(L["Key bindings"])
@@ -1750,7 +1685,6 @@ local function CreateOptions()
 
 	-- Every setting on the page on show back to its default, after asking. Not your cast key
 	-- or the key while your pole is on: they're keys you chose, not settings.
-	local NOT_RESET = { castKey = true, poleKey = true, setup = true, newCatchCardMove = true, alertPreview = true }
 	function f.ResetPage(name)
 		local count = 0
 		for _, cat in ipairs(categories) do
@@ -1759,7 +1693,7 @@ local function CreateOptions()
 					for i = 2, #section do
 						local key = section[i]
 						local spec = choices[key] or byKey[key]
-						if spec and not NOT_RESET[key] then
+						if spec and not ownRows[key] then
 							local default = (spec.char and ns.CHAR_DEFAULTS or ns.DEFAULTS or {})[key]
 							if default ~= nil and OptionValue(key, spec.char) ~= default then
 								SetOption(key, default)

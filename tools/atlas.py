@@ -238,10 +238,14 @@ def merge(reports):
             newest[who] = (key, r)
     return [r for _, r in newest.values()]
 
-def build(chosen):
+def empty_atlas():
     zones = defaultdict(lambda: {"reports": 0, "catches": 0, "getaways": 0, "steps": defaultdict(lambda: [0, 0]), "items": defaultdict(int)})
     camp = defaultdict(lambda: {"reports": 0, "catches": 0, "items": defaultdict(int)})
     containers = defaultdict(lambda: {"opened": 0, "items": defaultdict(int)})
+    return zones, camp, containers
+
+def build(chosen):
+    zones, camp, containers = empty_atlas()
     trainers = defaultdict(set)
     for r in chosen:
         for key, z in r["zones"].items():
@@ -318,12 +322,6 @@ def contribution(r):
 def entry(r):
     return {"date": r["date"], "rank": r.get("rank", 0), "source": r["source"], "author": r["author"],
             "contribution": contribution(r)}
-
-def empty_atlas():
-    zones = defaultdict(lambda: {"reports": 0, "catches": 0, "getaways": 0, "steps": defaultdict(lambda: [0, 0]), "items": defaultdict(int)})
-    camp = defaultdict(lambda: {"reports": 0, "catches": 0, "items": defaultdict(int)})
-    containers = defaultdict(lambda: {"opened": 0, "items": defaultdict(int)})
-    return zones, camp, containers
 
 def parse_atlas():
     """AtlasData.lua back into numbers: players, and zones, camp and containers as build() makes

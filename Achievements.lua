@@ -703,17 +703,7 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastAchievementsFrame", L["Fishing achievements"], "Interface\\Icons\\INV_Crown_01")
-	f:SetSize(WIDTH, UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "achievements")
+	local f, inset = UI.CreatePage("OneCastAchievementsFrame", L["Fishing achievements"], "Interface\\Icons\\INV_Crown_01")
 	f.cards = {}
 
 	f.summary = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")

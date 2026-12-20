@@ -271,7 +271,7 @@ local ROW_HEIGHT, COLUMNS, ROWS = 24, 2, 6
 local HEIGHT_OF = { [NONE] = 2, [FEW] = 8, [SOME] = 16, [BEST] = BAR_HEIGHT }
 
 local function OpenFish(id)
-	ns.Book.ShowCollection()
+	ns.Book.Show()
 	ns.Book.ShowFish(id)
 end
 
@@ -572,7 +572,7 @@ local function CreateRow(parent, i)
 	row:SetScript("OnLeave", GameTooltip_Hide)
 	row:SetScript("OnClick", function(self)
 		if self.place then
-			ns.Book.ShowCollection()
+			ns.Book.Show()
 			ns.Book.ShowZoneFish(self.place.zone)
 		else
 			OpenFish(self.id)
@@ -583,17 +583,7 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastBitingFrame", L["What's biting now"], "Interface\\Icons\\INV_Misc_PocketWatch_01")
-	f:SetSize(WIDTH, UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "biting")
+	local f, inset = UI.CreatePage("OneCastBitingFrame", L["What's biting now"], "Interface\\Icons\\INV_Misc_PocketWatch_01")
 
 	f.summary = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 	f.summary:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 62, 6)
@@ -620,7 +610,7 @@ local function CreatePage()
 	f.more = UI.HeaderButton(f.here)
 	f.more:SetPoint("RIGHT", -2, 0)
 	f.more:SetScript("OnClick", function()
-		ns.Book.ShowCollection()
+		ns.Book.Show()
 		ns.Book.ShowZoneFish(ns.Stats.CurrentZone())
 	end)
 	y = y + HEADER + CARD_GAP

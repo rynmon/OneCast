@@ -19,7 +19,6 @@ local L = ns.L -- translations (Locale.lua)
 local Journey = {}
 ns.Journey = Journey
 
-local WIDTH = ns.UI.PAGE_WIDTH
 local EDGE, GAP = 10, 8
 local CARD_HEIGHT = 98 -- before its first paint: then as tall as it needs
 local RANKS_TOP = -GAP - 28 - 29 - 8 -- the Ranks header, under the Fishing bar
@@ -83,10 +82,6 @@ local function CookRecipesFor(r)
 		return a.spell < b.spell
 	end)
 	return list
-end
-
-local function ItemName(itemID)
-	return ns.Cooking.ItemName(itemID)
 end
 
 -- A zone's name in the client's language.
@@ -155,7 +150,7 @@ local function CookText(r, rank, most)
 			break
 		end
 		local color = rank and ns.Cooking.Difficulty(c.spell, rank)
-		names[#names + 1] = (COOK_COLORS[color] or "|cffffffff") .. ItemName(c.product) .. "|r"
+		names[#names + 1] = (COOK_COLORS[color] or "|cffffffff") .. ns.Cooking.ItemName(c.product) .. "|r"
 	end
 	return #names > 0 and table.concat(names, ", ") or (GREY .. L["none listed|r"])
 end
@@ -200,17 +195,15 @@ local function NeedsText(r)
 	return #parts > 0 and table.concat(parts, ", ") or L["nothing"]
 end
 
-local function Card(parent, r, y)
-	-- The window's card: the headline numbers' backing, a bar down the left in the rank's colour.
+-- What every card on the Ranks view has: an icon with its tick, a title, how it stands and how to get
+-- it, whose words stop `howRight` short of the card's right side.
+local function BaseCard(parent, icon, howRight)
 	local c = ns.UI.Card(parent)
-	c:SetPoint("TOPLEFT", EDGE, y)
-	c:SetPoint("TOPRIGHT", -EDGE, y)
-	c:SetHeight(CARD_HEIGHT - 6)
 	c.icon = c:CreateTexture(nil, "ARTWORK")
 	c.icon:SetSize(40, 40)
 	c.icon:SetPoint("TOPLEFT", 12, -8)
 	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	c.icon:SetTexture(r.item and C_Item.GetItemIconByID(r.item) or r.icon)
+	c.icon:SetTexture(icon)
 	c.check = c:CreateTexture(nil, "OVERLAY")
 	c.check:SetSize(18, 18)
 	c.check:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 4, -4)
@@ -226,9 +219,19 @@ local function Card(parent, r, y)
 	c.status:SetJustifyH("RIGHT")
 	c.how = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 	c.how:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -6)
-	c.how:SetPoint("RIGHT", -130, 0)
+	c.how:SetPoint("RIGHT", -howRight, 0)
 	c.how:SetJustifyH("LEFT")
 	c.how:SetWordWrap(true)
+	c:EnableMouse(true)
+	c:SetScript("OnLeave", GameTooltip_Hide)
+	return c
+end
+
+local function Card(parent, r, y)
+	local c = BaseCard(parent, r.item and C_Item.GetItemIconByID(r.item) or r.icon, 130)
+	c:SetPoint("TOPLEFT", EDGE, y)
+	c:SetPoint("TOPRIGHT", -EDGE, y)
+	c:SetHeight(CARD_HEIGHT - 6)
 	c.zones = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 	c.zones:SetPoint("TOPLEFT", c.how, "BOTTOMLEFT", 0, -4)
 	c.zones:SetPoint("RIGHT", -12, 0)
@@ -257,7 +260,6 @@ local function Card(parent, r, y)
 		c.map:SetScript("OnLeave", GameTooltip_Hide)
 	end
 	-- Expert's book, and Nat's fish: hover for the item.
-	c:EnableMouse(true)
 	c:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		if r.item then
@@ -271,9 +273,9 @@ local function Card(parent, r, y)
 			-- colour at your Cooking now, as on the card.
 			local rank = ns.Cooking.Skill()
 			GameTooltip:AddLine(L["Fish to cook"], 1, 0.82, 0)
-			for _, c in ipairs(CookRecipesFor(r)) do
-				local color = rank and ns.Cooking.Difficulty(c.spell, rank)
-				GameTooltip:AddDoubleLine((COOK_COLORS[color] or "|cffffffff") .. ItemName(c.product) .. "|r", string.format(L["yellow %d, grey %d"], c.yellow, c.grey),
+			for _, dish in ipairs(CookRecipesFor(r)) do
+				local color = rank and ns.Cooking.Difficulty(dish.spell, rank)
+				GameTooltip:AddDoubleLine((COOK_COLORS[color] or "|cffffffff") .. ns.Cooking.ItemName(dish.product) .. "|r", string.format(L["yellow %d, grey %d"], dish.yellow, dish.grey),
 					1, 1, 1, 0.7, 0.7, 0.7)
 			end
 			GameTooltip:Show()
@@ -286,7 +288,6 @@ local function Card(parent, r, y)
 		end
 		GameTooltip:Show()
 	end)
-	c:SetScript("OnLeave", GameTooltip_Hide)
 	c.isRankCard = true
 	c.rank = r
 	return c
@@ -299,19 +300,14 @@ local function Paint(c, index, current, rank)
 	c.title:SetText(L[r.name] .. "  " .. GREY .. (r.cooking and L["Cooking up to "] or L["Fishing up to "]) .. r.cap .. "|r")
 	c.check:SetShown(learned)
 	c.icon:SetDesaturated(not learned and not nextUp)
-	local color
 	if learned then
 		c.status:SetText(GOOD .. L["Learned|r"])
-		color = { 0.12, 1, 0 }
 	elseif nextUp then
 		local missing = Missing(r, rank)
 		c.status:SetText(missing and (GOLD .. L["Next: needs "] .. missing .. "|r") or (GOOD .. L["Next: ready to learn!|r"]))
-		color = { 1, 0.82, 0 }
 	else
 		c.status:SetText(GREY .. L["Later|r"])
-		color = { 0.5, 0.5, 0.5 }
 	end
-	c:SetColor(color[1], color[2], color[3], nextUp and 0.22 or learned and 0.1 or 0)
 	c.how:SetText((learned and GREY or "|cffffffff") .. r.how .. "|r")
 	SetZones(c.zones, r, rank)
 	if r.bring then
@@ -344,38 +340,13 @@ end
 -- Ranks view doesn't scroll and the four ranks fill most of it. Tier 3 of the Professions tree,
 -- 2 ranks: 25% then 50% chance of an extra fish while a lure is on (Lure.Luremaster).
 local function PerkCard(parent)
-	local c = ns.UI.Card(parent)
-	c.icon = c:CreateTexture(nil, "ARTWORK")
-	c.icon:SetSize(40, 40)
-	c.icon:SetPoint("TOPLEFT", 12, -8)
-	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	c.icon:SetTexture(C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ns.Lure.LUREMASTER)
-		or "Interface\\Icons\\INV_Misc_Orb_03")
-	c.check = c:CreateTexture(nil, "OVERLAY")
-	c.check:SetSize(18, 18)
-	c.check:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 4, -4)
-	if ns.UI.HasAtlas("UI-LFG-ReadyMark") then
-		c.check:SetAtlas("UI-LFG-ReadyMark")
-	else
-		c.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-	end
-	c.title = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	c.title:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 12, 0)
-	c.status = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	c.status:SetPoint("TOPRIGHT", -12, -10)
-	c.status:SetJustifyH("RIGHT")
-	c.how = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	c.how:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -6)
-	c.how:SetPoint("RIGHT", -12, 0)
-	c.how:SetJustifyH("LEFT")
-	c.how:SetWordWrap(true)
-	c:EnableMouse(true)
+	local c = BaseCard(parent, C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ns.Lure.LUREMASTER)
+		or "Interface\\Icons\\INV_Misc_Orb_03", 12)
 	c:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:SetSpellByID(select(2, ns.Lure.Luremaster()) or ns.Lure.LUREMASTER)
 		GameTooltip:Show()
 	end)
-	c:SetScript("OnLeave", GameTooltip_Hide)
 	return c
 end
 
@@ -400,7 +371,6 @@ local function PaintPerk(c)
 			.. (extra > 0 and string.format(L[" It's given you %d extra fish so far."], extra) or "") .. "|r"
 	end
 	c.how:SetText(how)
-	c:SetColor(rank == 2 and 0.12 or 1, rank == 2 and 1 or 0.82, rank == 2 and 0 or 0, rank == 0 and 0 or rank == 2 and 0.1 or 0.22)
 	return math.max(8 + (c.title:GetStringHeight() or 14) + 6 + (c.how:GetStringHeight() or 12) + 10, 8 + 40 + 10)
 end
 
@@ -503,7 +473,7 @@ Journey.VENDORS = {
 		{ 12957, "Blimo Gadgetspring", "B", 1447, 0.452, 0.908 },
 		{ 12958, "Gigget Zipcoil", "B", 1425, 0.344, 0.384 },
 		{ 12962, "Wik'Tar", "H", 1440, 0.118, 0.340 },
-		{ 14740, L["Katoom the Angler"], "H", 1425, 0.802, 0.814 },
+		{ 14740, "Katoom the Angler", "H", 1425, 0.802, 0.814 },
 		{ 15179, "Mishta", "B", 1451, 0.498, 0.364 },
 	},
 	[6365] = {
@@ -528,7 +498,7 @@ Journey.VENDORS = {
 		{ 10118, "Nessa Shadowsong", "A", 1438, 0.562, 0.924 },
 		{ 12031, "Mai'Lahii", "H", 1443, 0.226, 0.720 },
 		{ 12962, "Wik'Tar", "H", 1440, 0.118, 0.340 },
-		{ 14740, L["Katoom the Angler"], "H", 1425, 0.802, 0.814 },
+		{ 14740, "Katoom the Angler", "H", 1425, 0.802, 0.814 },
 	},
 }
 
@@ -632,7 +602,7 @@ local function Atlas(texture, name, useSize)
 end
 
 -- Gear cards ------------------------------------------------------------------------------------
--- A piece of fishing gear on the window's card, its bar green once you have it: its icon, its name
+-- A piece of fishing gear on the window's card: its icon, its name
 -- in its quality's colour, where it comes from in a few words, and its Fishing bonus large on the
 -- right with whether you have it under it. The full source is in its tooltip.
 local SLOT_ORDER = { "Pole", "Head", "Hands", "Feet" }
@@ -709,11 +679,6 @@ end
 
 PaintGearCard = function(card, bonus, owned, equipped)
 	local g = card.gear
-	if owned then
-		card:SetColor(0.12, 1, 0, equipped and 0.16 or 0.1)
-	else
-		card:SetColor(0.5, 0.5, 0.5, 0)
-	end
 	card.icon:SetTexture(C_Item.GetItemIconByID(g.id))
 	card.icon:SetDesaturated(not owned)
 	local name, _, quality = C_Item.GetItemInfo(g.id)
@@ -791,19 +756,8 @@ end
 
 local function CreateWindow()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastJourneyFrame", L["Fisherman's journey"],
+	local f, inset = UI.CreatePage("OneCastJourneyFrame", L["Fisherman's journey"],
 		C_Item.GetItemIconByID(16083) or "Interface\\Icons\\INV_Misc_Book_09")
-	f:SetSize(WIDTH, ns.UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "journey")
-
 
 	-- Where you stand, in the window's header band: your rank on the left, what it takes to the
 	-- cap on the right; then the stats page's own bar, Forever's Fishing bar.
@@ -908,6 +862,7 @@ function Journey.CookingCurrent()
 	return index, rank, cap
 end
 
+-- Each card as tall as it needs, one under the other. Returns where the next would go.
 local function LayCards(cards, current, rank)
 	local y = RANKS_TOP - 28
 	local learned = 0
@@ -977,7 +932,6 @@ function Journey.Refresh()
 	if not (rank and maxRank) then
 		frame.headline:SetText(L["You haven't learned Fishing yet"])
 		frame.progress:SetRank(0, "0/0")
-		frame.togo:SetText("")
 		frame.togo:SetText(GREY .. L["Learn Apprentice Fishing from any Fishing trainer to start.|r"])
 	else
 		local r = Journey.RANKS[current]
@@ -994,20 +948,7 @@ function Journey.Refresh()
 			frame.togo:SetText(GOOD .. L["Every rank learned: "] .. maxRank .. L[" is as high as Fishing goes.|r"])
 		end
 	end
-	-- Each card as tall as it needs, one under the other.
-	local y = RANKS_TOP - 28
-	local learned = 0
-	for i, c in ipairs(frame.cards) do
-		local h = Paint(c, i, current, rank)
-		c:SetIndex(i)
-		c:ClearAllPoints()
-		c:SetPoint("TOPLEFT", EDGE, y)
-		c:SetPoint("TOPRIGHT", -EDGE, y)
-		c:SetHeight(h)
-		c:Show()
-		y = y - h
-		learned = learned + (i <= current and 1 or 0)
-	end
+	local y = LayCards(frame.cards, current, rank)
 	if frame.perk then
 		local h = PaintPerk(frame.perk)
 		frame.perk:SetIndex(#frame.cards + 1)
@@ -1016,7 +957,6 @@ function Journey.Refresh()
 		frame.perk:SetPoint("TOPRIGHT", -EDGE, y)
 		frame.perk:SetHeight(h)
 	end
-	frame.ranksHeader.text:SetText(string.format(L["Ranks  %s(%d of %d learned)|r"], GREY, learned, #frame.cards))
 end
 
 -- The gear catalogue -------------------------------------------------------------------------
@@ -1177,9 +1117,7 @@ local context = {}       -- what you were last doing: trainer, vendor, quest, lo
 local checked = {}       -- items already looked at this session, for new gear
 local lastCap
 
-local function Secret(v)
-	return issecretvalue and issecretvalue(v)
-end
+local Secret = ns.Secret
 
 local function NpcHere()
 	local guid = UnitGUID and UnitGUID("npc")
@@ -1225,7 +1163,6 @@ local function Source(trainerToo)
 	end
 	return find
 end
-Journey.Source = Source
 
 local function Changed()
 	if ns.Report and ns.Report.Check then
@@ -1309,7 +1246,6 @@ local function ScanGear()
 		end
 	end
 end
-Journey.ScanGear = ScanGear
 
 local tracker = CreateFrame("Frame")
 for _, event in ipairs({ "PLAYER_LOGIN", "SKILL_LINES_CHANGED", "TRAINER_SHOW", "MERCHANT_SHOW", "MERCHANT_CLOSED",

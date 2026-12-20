@@ -130,7 +130,7 @@ def wrap():
         if f in SKIP_FILES:
             continue
         path = os.path.join(ROOT, f)
-        src = open(path, encoding="utf-8").read()
+        src = open(path, encoding="utf-8", newline="").read()  # its own line endings kept
         out, last, count = [], 0, 0
         regions = key_regions(src)
         for start, end, call in lex(src):
@@ -142,26 +142,15 @@ def wrap():
             out.append(src[last:])
             src = "".join(out)
             if not re.search(r"^local L = ns\.L\b", src, re.M):
-                src = re.sub(r"^(local [A-Za-z_]+, ns = \.\.\.\n)", r"\1local L = ns.L -- translations (Locale.lua)\n", src, count=1, flags=re.M)
+                src = re.sub(r"^(local [A-Za-z_]+, ns = \.\.\.(\r?\n))", r"\1local L = ns.L -- translations (Locale.lua)\2", src, count=1, flags=re.M)
             open(path, "w", encoding="utf-8", newline="").write(src)
             total += count
             print(f"{f}: {count}")
     print("wrapped", total)
 
 def phrases():
-    seen = []
-    for f in files():
-        src = open(os.path.join(ROOT, f), encoding="utf-8").read()
-        for m in re.finditer(r'\bL\[("(?:\\.|[^"\\])*")\]', src):
-            if m.group(1) not in seen:
-                seen.append(m.group(1))
-        # Names in key blocks, shown translated by whatever draws them.
-        for a, b in key_regions(src):
-            for m in re.finditer(r'"((?:\\.|[^"\\])*)"', src[a:b]):
-                if re.search(r"[A-Za-z]{2}", m.group(1)) and not NOT_TEXT.match(m.group(1)) and m.group(0) not in seen:
-                    seen.append(m.group(0))
-    for p in seen:
-        print(f"L[{p}] = true")
+    for line in phrases_lines():
+        print(line)
 
 def unwrapped():
     for f in files():
@@ -180,7 +169,7 @@ def unwrap():
         if f in SKIP_FILES:
             continue
         path = os.path.join(ROOT, f)
-        src = open(path, encoding="utf-8").read()
+        src = open(path, encoding="utf-8", newline="").read()
         new = re.sub(r'(?<![\w.])L\[("(?:\\.|[^"\\])*")\]', r"\1", src)
         if new != src:
             open(path, "w", encoding="utf-8", newline="").write(new)
@@ -238,12 +227,6 @@ def write_locale(lang, table):
         if literal in table:
             lines.append(f"L[{literal}] = {table[literal]}")
     open(locale_path(lang), "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
-
-def lua_unquote(literal):
-    return bytes(literal[1:-1], "utf-8").decode("unicode_escape").encode("latin-1").decode("utf-8") if "\\" in literal else literal[1:-1]
-
-def lua_quote(text):
-    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
 
 def sheet(path):
     """Every phrase numbered, one a line: "id<TAB>phrase" (as it reads, \\n for a new line)."""

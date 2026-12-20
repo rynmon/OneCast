@@ -223,7 +223,7 @@ local function HasLoot(tooltip)
 	for i = 2, n do
 		local fs = _G["GameTooltipTextLeft" .. i]
 		local text = fs and fs:GetText()
-		if not (issecretvalue and issecretvalue(text)) and text == L[LOOT_HEADER] then
+		if not ns.Secret(text) and text == L[LOOT_HEADER] then
 			return true
 		end
 	end
@@ -328,7 +328,7 @@ end
 
 -- A pool's tooltip: what it gives, and remembering where you fished it.
 local function OnPoolTooltip(tooltip, name, show)
-	if type(name) ~= "string" or (issecretvalue and issecretvalue(name)) or not IsPoolName(name) then
+	if type(name) ~= "string" or ns.Secret(name) or not IsPoolName(name) then
 		return
 	end
 	AddPoolLoot(tooltip, name, show)
@@ -366,7 +366,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
 		end
 		local first = data and data.lines and data.lines[1]
 		local name = first and first.leftText
-		if not name or (issecretvalue and issecretvalue(name)) then
+		if not name or ns.Secret(name) then
 			local line = _G.GameTooltipTextLeft1
 			name = line and line:GetText()
 		end

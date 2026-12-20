@@ -702,6 +702,12 @@ function ns.RegisterAnyEvent(frame, names)
 	end
 end
 
+-- Whether a value is one the game keeps secret (in a fight, some of what it hands an addon can't be read
+-- or compared without an error).
+function ns.Secret(value)
+	return issecretvalue and issecretvalue(value) or false
+end
+
 -- How many of an item are in the bags.
 function ns.ItemCount(item)
 	return (C_Item.GetItemCount or GetItemCount)(item) or 0
@@ -745,7 +751,7 @@ function ns.MainHandEnchantMs()
 	if paperDoll and paperDoll.GetTemporaryEnchantmentInfo then
 		local info = paperDoll.GetTemporaryEnchantmentInfo(INVSLOT_MAINHAND or 16)
 		local ms = info and info.remainingTimeMs
-		if ms and not (issecretvalue and issecretvalue(ms)) then
+		if ms and not ns.Secret(ms) then
 			return ms
 		end
 		return nil
@@ -804,17 +810,17 @@ end
 -- secret value is an error to do sums with. Nil with no such aura on (or none it'll show).
 function ns.PlayerAura(spellID)
 	local aura = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID and C_UnitAuras.GetPlayerAuraBySpellID(spellID)
-	if (issecretvalue and issecretvalue(aura)) or type(aura) ~= "table" then
+	if ns.Secret(aura) or type(aura) ~= "table" then
 		return nil
 	end
 	local function Number(value)
-		if issecretvalue and issecretvalue(value) then
+		if ns.Secret(value) then
 			return nil
 		end
 		return tonumber(value)
 	end
 	local points = aura.points
-	if (issecretvalue and issecretvalue(points)) or type(points) ~= "table" then
+	if ns.Secret(points) or type(points) ~= "table" then
 		points = nil
 	end
 	return true, points and Number(points[1]), Number(aura.expirationTime)
@@ -1226,6 +1232,24 @@ local function NewSetting(key, store, default, onChange)
 	return setting
 end
 
+-- Every OneCast page: { its name, opens or closes it, opens it (where that's a different thing) }. For
+-- the minimap button's menu and OneCast's page in the game's options.
+local PAGES = ns.Retranslate({
+	{ L["Stats window"], function() ns.Stats.Toggle() end },
+	{ L["Plan my session"], function() ns.Plan.ShowPage() end },
+	{ L["What's biting now"], function() ns.Biting.ShowPage() end },
+	{ L["Tackle box"], function() ns.TackleBox.ToggleWindow() end },
+	{ L["Fishing wardrobe"], function() ns.Wardrobe.Show() end },
+	{ L["Fishing collection"], function() ns.Book.Toggle() end, function() ns.Book.Show() end },
+	{ L["Fisherman's journey"], function() ns.Journey.Show() end },
+	{ L["Fishing achievements"], function() ns.Achievements.ShowPage() end },
+	{ L["Camp"], function() ns.Camp.ShowPage() end },
+	{ L["Fishing Extravaganza"], function() ns.Extravaganza.ShowPage() end },
+	{ L["Feedback"], function() ns.Feedback.Toggle() end, function() ns.Feedback.Show() end },
+	{ L["Data report"], function() ns.Feedback.ToggleReport() end, function() ns.Feedback.ShowReport() end },
+	{ L["What's new"], function() ns.WhatsNew.Toggle() end, function() ns.WhatsNew.Show() end },
+})
+
 local function SettingsPage()
 	local f = CreateFrame("Frame")
 	f:Hide()
@@ -1265,17 +1289,8 @@ local function SettingsPage()
 	open:SetPoint("TOPLEFT", 16, y)
 	open:SetText(L["Open"])
 	y = y - 22
-	for i, entry in ipairs({
-		{ L["Stats window"], function() ns.Stats.Toggle() end },
-		{ L["Tackle box"], function() ns.TackleBox.ToggleWindow() end },
-		{ L["Fishing wardrobe"], function() ns.Wardrobe.Show() end },
-		{ L["Fishing collection"], function() ns.Book.Show() end },
-		{ L["Fisherman's journey"], function() ns.Journey.Show() end },
-		{ L["Feedback"], function() ns.Feedback.Show() end },
-		{ L["Data report"], function() ns.Feedback.ShowReport() end },
-		{ L["What's new"], function() ns.WhatsNew.Show() end },
-	}) do
-		Button(entry[1], entry[2], i % 2 == 1 and 16 or 232)
+	for i, entry in ipairs(PAGES) do
+		Button(entry[1], entry[3] or entry[2], i % 2 == 1 and 16 or 232)
 		if i % 2 == 0 then
 			y = y - 32
 		end
@@ -1438,23 +1453,6 @@ end
 -- buttons, so this is how the collection and the rest are one click away. OneCast's own small
 -- menu rather than the game's: the game's runs its choices inside a protected call, where
 -- opening a window was failing without a word. This one's buttons are plain buttons.
-local MENU = ns.Retranslate({
-	{ L["Stats window"], function() ns.Stats.Toggle() end },
-	{ L["Plan my session"], function() ns.Plan.ShowPage() end },
-	{ L["What's biting now"], function() ns.Biting.ShowPage() end },
-	{ L["Tackle box"], function() ns.TackleBox.ToggleWindow() end },
-	{ L["Fishing wardrobe"], function() ns.Wardrobe.Show() end },
-	{ L["Fishing collection"], function() ns.Book.Toggle() end },
-	{ L["Fisherman's journey"], function() ns.Journey.Show() end },
-	{ L["Fishing achievements"], function() ns.Achievements.ShowPage() end },
-	{ L["Camp"], function() ns.Camp.ShowPage() end },
-	{ L["Fishing Extravaganza"], function() ns.Extravaganza.ShowPage() end },
-	{ L["Feedback"], function() ns.Feedback.Toggle() end },
-	{ L["Data report"], function() ns.Feedback.ToggleReport() end },
-	{ L["What's new"], function() ns.WhatsNew.Toggle() end },
-	false, -- a divider
-	{ L["Options"], function() ns.Hub.ShowOptions() end },
-})
 local MENU_WIDTH, MENU_ROW, MENU_PAD = 170, 20, 10
 
 local menuFrame
@@ -1478,33 +1476,34 @@ local function CreateMenu()
 	title:SetText(L["OneCast"])
 	local y = -MENU_PAD - 18
 	f.buttons = {}
-	for _, entry in ipairs(MENU) do
-		if entry then
-			local b = CreateFrame("Button", nil, f)
-			b:SetPoint("TOPLEFT", MENU_PAD - 2, y)
-			b:SetPoint("TOPRIGHT", -MENU_PAD + 2, y)
-			b:SetHeight(MENU_ROW)
-			b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-			b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-			b.text:SetPoint("LEFT", 4, 0)
-			b.text:SetText(entry[1])
-			b.label = entry[1]
-			b:SetScript("OnClick", function()
-				f:Hide()
-				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-				entry[2]()
-			end)
-			f.buttons[#f.buttons + 1] = b
-			y = y - MENU_ROW
-		else
-			local line = f:CreateTexture(nil, "ARTWORK")
-			line:SetColorTexture(1, 1, 1, 0.15)
-			line:SetHeight(1)
-			line:SetPoint("TOPLEFT", MENU_PAD, y - 5)
-			line:SetPoint("TOPRIGHT", -MENU_PAD, y - 5)
-			y = y - 11
-		end
+	local function Entry(label, onClick)
+		local b = CreateFrame("Button", nil, f)
+		b:SetPoint("TOPLEFT", MENU_PAD - 2, y)
+		b:SetPoint("TOPRIGHT", -MENU_PAD + 2, y)
+		b:SetHeight(MENU_ROW)
+		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		b.text:SetPoint("LEFT", 4, 0)
+		b.text:SetText(label)
+		b.label = label
+		b:SetScript("OnClick", function()
+			f:Hide()
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			onClick()
+		end)
+		f.buttons[#f.buttons + 1] = b
+		y = y - MENU_ROW
 	end
+	for _, entry in ipairs(PAGES) do
+		Entry(entry[1], entry[2])
+	end
+	local line = f:CreateTexture(nil, "ARTWORK")
+	line:SetColorTexture(1, 1, 1, 0.15)
+	line:SetHeight(1)
+	line:SetPoint("TOPLEFT", MENU_PAD, y - 5)
+	line:SetPoint("TOPRIGHT", -MENU_PAD, y - 5)
+	y = y - 11
+	Entry(L["Options"], ns.Hub.ShowOptions)
 	f:SetSize(MENU_WIDTH, -y + MENU_PAD)
 
 	-- A click anywhere else closes it, as the game's menus do.
@@ -1541,7 +1540,6 @@ local function OpenMenu(owner)
 	end
 	menuFrame:Show()
 end
-ns.OpenMenu = OpenMenu
 
 local function SetupMinimapButton()
 	local b = CreateFrame("Button", "OneCastMinimapButton", Minimap)
@@ -1627,7 +1625,7 @@ local function ApplyFishingSpell()
 end
 
 local function IsFishingSpell(spellID)
-	if not spellID or (issecretvalue and issecretvalue(spellID)) then
+	if not spellID or ns.Secret(spellID) then
 		return false
 	end
 	return SpellName(spellID) == fishingName
@@ -1704,19 +1702,17 @@ events:SetScript("OnEvent", function(_, event, ...)
 					_G[name] = L[label]
 				end
 			end
-			-- Settings of features 1.0 removed (themes, milestones, the clean view, the bobber's
-			-- styles and height, the auction source, the report's chat hints): gone from the saves.
-			for _, key in ipairs({ "pageTheme",
-				"reportHint", "milestones", "milestonesSeeded", "milestonesOn",
+			-- Settings 1.0 removed for good: gone from the saves.
+			for _, key in ipairs({ "pageTheme", "reportHint", "milestones", "milestonesSeeded", "milestonesOn",
 				"milestoneAlerts", "sellJunk", "biteTest" }) do
 				db[key] = nil
 			end
-			-- A beam colour that followed the theme, or a custom one: the default now.
 			-- "New catch card" was on or off (1.2.7's first builds): now a choice, off staying off.
 			if db.newCatchCard == false then
 				db.newCatchStyle = "off"
 			end
 			db.newCatchCard = nil
+			-- A beam colour that followed the theme: the default now.
 			if db.beamColor == "theme" then
 				db.beamColor = defaults.beamColor
 			end
@@ -1864,7 +1860,7 @@ SlashCmdList.ONECAST = function(msg)
 		ns.Stats.Toggle(cmd)
 		return
 	elseif cmd == "reset" then
-		ns.Stats.Reset()
+		ns.Stats.ResetSession()
 		Print(L["session stats reset."])
 		return
 	elseif cmd == "gear" then

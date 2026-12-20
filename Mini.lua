@@ -142,7 +142,7 @@ local function Create()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["OneCast mini bar"])
 		GameTooltip:AddLine(L["Click for the full stats. Right-click to close. Drag to move."], 1, 1, 1, true)
-		GameTooltip:AddLine(L["Turn it off under Stats window in OneCast's options."], 0.6, 0.6, 0.6, true)
+		GameTooltip:AddLine(L["Turn it off under Stats and sessions in OneCast's options."], 0.6, 0.6, 0.6, true)
 		GameTooltip:Show()
 	end)
 	body:SetScript("OnLeave", GameTooltip_Hide)
@@ -206,8 +206,8 @@ local function GoalLine(i)
 end
 
 -- "Tanaris needs 300: no fish get away", "Riverglades needs 225: 44 short, fish get away".
-local function ZoneLine(zone, badge)
-	local status = ns.Stats.ZoneStatus(zone)
+local function ZoneLine(zone, spot, badge)
+	local status = ns.Stats.ZoneStatus(zone, spot)
 	local place = badge.place or zone
 	local said
 	if status.kind == "ok" then
@@ -237,8 +237,9 @@ function Mini.Refresh()
 	frame.titleText:SetText(rank and string.format("%s %d/%d%s", ns.GetFishingName and ns.GetFishingName() or L["Fishing"],
 		rank, maxRank, (modifier or 0) > 0 and string.format(L[" |cff20ff20+%d|r"], modifier) or "") or L["Fishing"])
 	local zone = Stats.CurrentZone()
-	local badge = zone and Stats.ZoneBadge(zone)
-	frame.zone:SetText(badge and ZoneLine(zone, badge) or "")
+	local spot = GetSubZoneText and GetSubZoneText() or nil -- a lake or town with a level of its own
+	local badge = zone and Stats.ZoneBadge(zone, spot)
+	frame.zone:SetText(badge and ZoneLine(zone, spot, badge) or "")
 	frame.session:SetText(Stats.Summary() or L["|cff9d9d9dNo casts yet this session.|r"])
 	-- The latest catch: its icon, its name, and when.
 	local last = Stats.LatestCatch and Stats.LatestCatch()
@@ -614,7 +615,7 @@ local function CreateCard(name)
 		if mouse == "LeftButton" and self.notice then
 			self.notice.open()
 		elseif mouse == "LeftButton" and self.itemID and ns.Book and ns.Collection and ns.Collection.IsFish(self.itemID) then
-			ns.Book.ShowCollection()
+			ns.Book.Show()
 			ns.Book.ShowFish(self.itemID)
 		end
 	end)
@@ -907,7 +908,7 @@ function Mini.NewCatchCard(l, preview, test, quiet, progress)
 		{ preview = preview, quiet = quiet, progress = progress or true })
 end
 
--- A rare or wanted catch, with "Rare catch alerts as" on Card: the card in place of the raid
+-- A rare or wanted catch, with "Show catch alerts as" on Card: the card in place of the raid
 -- warning, `header` saying which. A controller rumbles, as for the raid warning.
 function Mini.AlertCard(l, header, preview)
 	if not l then
@@ -941,17 +942,25 @@ function Mini.PreviewNewCatchCard(quiet)
 	return l and Mini.NewCatchCard(l, true, nil, quiet)
 end
 
+-- A catch in the raid warning's big text, after `lead`, with its sound.
+local function CatchWarning(lead, l)
+	if not l then
+		return
+	end
+	local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
+	ns.RaidWarning(lead .. (color and color.hex or "|cffffffff") .. (l.name or "?") .. "|r!")
+	if not (ns.db and ns.db.alertSound == false) then
+		PlaySound(SOUNDKIT.RAID_WARNING)
+	end
+end
+
 -- A catch new to the collection, as "Show new catches as" says: the card, the raid warning, or
 -- nothing. `test` (/onecast newcard test) shows it even with Off, as the card. `progress`: as for
 -- NewCatchCard.
 function Mini.NewCatchAlert(l, test, progress)
 	local style = ns.db and ns.db.newCatchStyle or "card"
 	if style == "warning" then
-		local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
-		ns.RaidWarning(L["New for your collection: "] .. (color and color.hex or "|cffffffff") .. (l.name or "?") .. "|r!")
-		if not (ns.db and ns.db.alertSound == false) then
-			PlaySound(SOUNDKIT.RAID_WARNING)
-		end
+		CatchWarning(L["New for your collection: "], l)
 	elseif style ~= "off" or test then
 		Mini.NewCatchCard(l, false, test, nil, progress)
 	end
@@ -960,14 +969,7 @@ end
 -- A new catch as it'll show (the preview buttons, and choosing a style).
 function Mini.PreviewNewCatch()
 	if ns.db and ns.db.newCatchStyle == "warning" then
-		local l = PreviewCatch()
-		if l then
-			local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
-			ns.RaidWarning(L["New for your collection: "] .. (color and color.hex or "|cffffffff") .. (l.name or "?") .. "|r!")
-			if not (ns.db and ns.db.alertSound == false) then
-				PlaySound(SOUNDKIT.RAID_WARNING)
-			end
-		end
+		CatchWarning(L["New for your collection: "], PreviewCatch())
 		return
 	end
 	return Mini.PreviewNewCatchCard()
@@ -984,14 +986,7 @@ function Mini.PreviewCatchAlert()
 	if ns.db and ns.db.alertStyle == "card" then
 		return Mini.PreviewAlertCard()
 	end
-	local l = PreviewCatch()
-	if l then
-		local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
-		ns.RaidWarning(L["Caught "] .. (color and color.hex or "|cffffffff") .. (l.name or "?") .. "|r!")
-		if not (ns.db and ns.db.alertSound == false) then
-			PlaySound(SOUNDKIT.RAID_WARNING)
-		end
-	end
+	CatchWarning(L["Caught "], PreviewCatch())
 end
 
 -- Placing the cards and the skill-up pop-up (Options > Alerts > Move): the screen dims under an

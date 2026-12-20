@@ -67,10 +67,6 @@ Camp.COOLDOWN_MINUTES = 60 -- shared by every camp feature
 
 Camp.Count = ns.ItemCount
 
-function Camp.ItemName(itemID, fallback)
-	return ns.ItemName(itemID, fallback)
-end
-
 -- True if the recipe is learned, false if not, nil if the game can't say.
 function Camp.Known(craft)
 	return ns.KnowsSpell(craft.recipe)
@@ -135,9 +131,7 @@ for _, craft in ipairs(Camp.CRAFTS) do
 	end
 end
 
-local function Secret(v)
-	return issecretvalue and issecretvalue(v)
-end
+local Secret = ns.Secret
 
 -- Corpses counted already: a loot window can be opened again, and the game can say it's ready
 -- more than once. { [creature's GUID .. item ID] = true }, for the session.
@@ -264,17 +258,10 @@ end)
 -- what the buffs have brought in. Every string grows to fit: nothing is cut short.
 
 local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
-local HEADER = 24
 local GREY, GOOD, BAD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffff4040", "|cffffd100"
 local page
 
--- Every string on the page, for its tests; and its hover areas.
-local function Text(parent, font)
-	local fs = parent:CreateFontString(nil, "OVERLAY", font or "OneCastFontHighlightSmall")
-	fs:SetJustifyH("LEFT")
-	page.strings[#page.strings + 1] = fs
-	return fs
-end
+local Text = ns.UI.Text
 
 -- A link in chat on Shift-click, the item's own tooltip on hover with `extra` lines after it.
 local function ItemHover(region, itemID, extra)
@@ -294,10 +281,9 @@ local function ItemHover(region, itemID, extra)
 			ns.InsertChatLink(link)
 		end
 	end)
-	page.hovers[#page.hovers + 1] = region
 end
 
-local function Icon(...) return ns.UI.Icon(...) end -- ns.UI is built by Stats.lua, which may load later
+local Icon = ns.UI.Icon
 
 -- A craft's card: built once, filled and sized by PaintCraft.
 local function CraftCard(parent, craft)
@@ -385,21 +371,20 @@ local function PaintCraft(c, width)
 	local rank = ns.Stats.FishingSkill()
 	local known = Camp.Known(craft)
 	local hasBlueprint = craft.blueprint and Camp.Count(craft.blueprint) > 0
-	local status, color
+	local status
 	if known then
-		status, color = GOOD .. L["Learned|r"], { 0.12, 1, 0 }
+		status = GOOD .. L["Learned|r"]
 	elseif hasBlueprint then
-		status, color = GOLD .. L["Blueprint in your bags|r"], { 1, 0.82, 0 }
+		status = GOLD .. L["Blueprint in your bags|r"]
 	elseif rank and rank < craft.skill then
-		status, color = BAD .. string.format(L["Needs %d Fishing|r"], craft.skill), { 1, 0.25, 0.25 }
+		status = BAD .. string.format(L["Needs %d Fishing|r"], craft.skill)
 	else
-		status, color = GREY .. L["Not learned yet|r"], { 0.5, 0.5, 0.5 }
+		status = GREY .. L["Not learned yet|r"]
 	end
-	c:SetColor(color[1], color[2], color[3], known and 0.1 or 0.16)
 	c.icon:SetTexture(C_Item.GetItemIconByID(craft.item) or "Interface\\Icons\\INV_Misc_QuestionMark")
 	local made = Camp.Count(craft.item)
 	c.made:SetText(made > 0 and made or "")
-	c.name:SetText(Camp.ItemName(craft.item, craft.name))
+	c.name:SetText(ns.ItemName(craft.item, craft.name))
 	c.status:SetText(status)
 	c.effect:SetText(craft.effect or craft.does)
 	c.effect:SetWidth(width - 12 - 34 - 10 - PAD)
@@ -408,7 +393,7 @@ local function PaintCraft(c, width)
 		local r = row.reagent
 		local have = Camp.Count(r[1])
 		row.icon:SetTexture(C_Item.GetItemIconByID(r[1]) or "Interface\\Icons\\INV_Misc_QuestionMark")
-		row.name:SetText(Camp.ItemName(r[1], r[3]))
+		row.name:SetText(ns.ItemName(r[1], r[3]))
 		row.need:SetText((have >= r[2] and GOOD or BAD) .. math.min(have, r[2]) .. "/" .. r[2] .. "|r")
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", 56, -y)
@@ -444,14 +429,9 @@ local function InfoRow(parent, index)
 	return row
 end
 
-local function Place(...) return ns.UI.Place(...) end
+local Place = ns.UI.Place
 
-local function PlaceHeader(header, y)
-	header:ClearAllPoints()
-	header:SetPoint("TOPLEFT", header:GetParent(), "TOPLEFT", EDGE, -y)
-	header:SetPoint("TOPRIGHT", header:GetParent(), "TOPRIGHT", -EDGE, -y)
-	return y + HEADER + 4
-end
+local PlaceHeader = ns.UI.PlaceHeader
 
 function Camp.PaintPage()
 	local f = page
@@ -485,14 +465,12 @@ function Camp.PaintPage()
 		now.icon:SetDesaturated(false)
 		now.title:SetText(GOOD .. SpellName(craft.buff, craft.buffName) .. "|r")
 		now.sub:SetText((timeLeft and string.format(L["%d more minutes, "], math.ceil(timeLeft / 60)) or "")
-			.. L["from a "] .. Camp.ItemName(craft.item, craft.name) .. ".")
-		now:SetColor(0.12, 1, 0)
+			.. L["from a "] .. ns.ItemName(craft.item, craft.name) .. ".")
 	else
 		now.icon:SetTexture(C_Item.GetItemIconByID(Camp.CRAFTS[#Camp.CRAFTS].item))
 		now.icon:SetDesaturated(true)
 		now.title:SetText(L["No camp buff on"])
 		now.sub:SetText(L["Sit by a campfire with a Fishing Rack or Fishing Hut to get one."])
-		now:SetColor(0.5, 0.5, 0.5, 0.08)
 	end
 	now.buff = craft and craft.buff
 	now.sub:SetWidth(width - 12 - 34 - 10 - PAD)
@@ -574,7 +552,6 @@ function Camp.PaintPage()
 						GameTooltip:Show()
 					end)
 					chip:SetScript("OnLeave", GameTooltip_Hide)
-					page.hovers[#page.hovers + 1] = chip
 					f.chips[used] = chip
 				end
 				if x + 26 > EDGE + width then
@@ -601,20 +578,9 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastCampFrame", L["Camp"],
+	local f, inset = UI.CreatePage("OneCastCampFrame", L["Camp"],
 		C_Item.GetItemIconByID(279966) or "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth")
 	page = f
-	f.strings, f.hovers = {}, {}
-	f:SetSize(PAGE_WIDTH, UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "camp")
 
 	-- Two columns, each with its own headers.
 	f.left = CreateFrame("Frame", nil, inset)
@@ -682,7 +648,6 @@ local function CreatePage()
 			GameTooltip:Show()
 		end)
 		row:SetScript("OnLeave", GameTooltip_Hide)
-		page.hovers[#page.hovers + 1] = row
 		f.fires[i] = row
 	end
 
@@ -717,10 +682,9 @@ end
 -- The Camp page, from the window's Camp tab or /onecast camp.
 function Camp.ShowPage()
 	page = page or CreatePage()
-	page:Show()
-	Camp.PaintPage()
-end
-
-function Camp.Page()
-	return page
+	if page:IsShown() then
+		Camp.PaintPage()
+	else
+		page:Show() -- and paints
+	end
 end

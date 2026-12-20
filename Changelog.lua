@@ -37,6 +37,7 @@ ns.CHANGELOG = {
 			} },
 			{ "Fixed", {
 				{ "Nightfin Snapper and Sunscale Salmon's hours were wrong.", "OneCast said one bites only at night and the other only by day. Both bite in the morning and the evening too." },
+				{ "Extravaganza checklist.", "With no lures left in your bags, the one already on your pole was marked as a problem. Now it isn't.", open = "contest" },
 			} },
 		},
 	},

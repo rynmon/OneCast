@@ -118,7 +118,7 @@ local function StopCapture(button)
 	capturing = nil
 	button:EnableKeyboard(false)
 	button:SetScript("OnKeyDown", nil)
-	button:SetScript("OnMouseDown", nil)
+	button:SetScript("OnMouseDown", button.pressArt)
 	button:Refresh()
 end
 
@@ -215,6 +215,7 @@ function Onboarding.CaptureButton(parent, width, height, onChange, labels)
 		b:RegisterForClicks("LeftButtonUp")
 	end
 	b.onChange = onChange
+	b.pressArt = b:GetScript("OnMouseDown") -- the template's, put back after a key is taken
 	function b:Refresh()
 		if capturing == self then
 			return

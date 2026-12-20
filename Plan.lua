@@ -622,8 +622,8 @@ end
 -- The goals across the top, then three columns: the zones for the goal, best first; the one chosen, with
 -- its buttons, facts and pools; and what you'd catch there.
 
-local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
-local HEADER, ROW = 24, 20
+local PAGE_WIDTH, EDGE, GAP = ns.UI.PAGE_WIDTH, 10, 8
+local HEADER, ROW = 24, ns.UI.LINE_HEIGHT
 local GOAL_HEIGHT = 36
 local ZONES_WIDTH, PLAN_WIDTH = 240, 310 -- the first two columns: the third takes the rest
 local TOP = GAP + GOAL_HEIGHT            -- where the columns start
@@ -637,81 +637,9 @@ local built      -- the plans on show
 local picked     -- the zone clicked in the list, if not the best
 local zonePage = 1 -- the page of the zone list on show
 
-local function Text(parent, font)
-	local fs = parent:CreateFontString(nil, "OVERLAY", font or "OneCastFontHighlightSmall")
-	fs:SetJustifyH("LEFT")
-	return fs
-end
+local Text = ns.UI.Text
 
-local function PlaceHeader(header, y)
-	ns.UI.Place(header, header:GetParent(), y)
-	return y + HEADER + 4
-end
-
--- A shaded line: an icon, a label and a value, with a tooltip, and a click if it's a button.
-local function LineRow(parent, index, onClick)
-	local row = CreateFrame(onClick and "Button" or "Frame", nil, parent)
-	row:SetHeight(ROW)
-	ns.UI.RowBackground(row, index)
-	row.icon = ns.UI.Icon(row, 16)
-	row.icon:SetPoint("LEFT", 4, 0)
-	row.value = Text(row)
-	row.value:SetPoint("RIGHT", -PAD, 0)
-	row.value:SetJustifyH("RIGHT")
-	row.label = Text(row)
-	row.label:SetWordWrap(false)
-	if onClick then
-		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		row:SetScript("OnClick", onClick)
-	end
-	row:EnableMouse(true)
-	row:SetScript("OnEnter", function(self)
-		if not (self.tip or self.item) then
-			return
-		end
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if self.item then
-			GameTooltip:SetItemByID(self.item)
-		else
-			GameTooltip:SetText(self.label:GetText() or "", 1, 0.82, 0)
-		end
-		if self.tip then
-			GameTooltip:AddLine(self.tip, 1, 1, 1, true)
-		end
-		if self.warning then
-			GameTooltip:AddLine(self.warning, 1, 0.3, 0.3, true)
-		end
-		if self.hint then
-			GameTooltip:AddLine(self.hint, 0.6, 0.8, 1, true)
-		end
-		GameTooltip:Show()
-	end)
-	row:SetScript("OnLeave", GameTooltip_Hide)
-	return row
-end
-
-local function SetRow(row, label, value, icon, tip, item)
-	row.label:SetText(label)
-	row.value:SetText(value or "")
-	row.label:ClearAllPoints()
-	row.icon:SetShown(icon ~= nil)
-	if icon then
-		row.icon:SetTexture(icon)
-		row.label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
-	else
-		row.label:SetPoint("LEFT", PAD, 0)
-	end
-	row.label:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
-	row.tip, row.item = tip, item
-end
-
-local function Rows(parent, n, onClick)
-	local list = {}
-	for i = 1, n do
-		list[i] = LineRow(parent, i, onClick)
-	end
-	return list
-end
+local PlaceHeader = ns.UI.PlaceHeader
 
 -- Sets `rows` to `lines` ({ label, value, icon, tip, item, warning, hint }) from `y` down, hiding the rest.
 local function PaintRows(rows, lines, parent, y)
@@ -719,7 +647,7 @@ local function PaintRows(rows, lines, parent, y)
 		local line = lines[i]
 		row:SetShown(line ~= nil)
 		if line then
-			SetRow(row, line.label, line.value, line.icon, line.tip, line.item)
+			ns.UI.SetLine(row, line.label, line.value, line.icon, line.tip, line.item)
 			row.warning, row.hint = line.warning, line.hint -- the tooltip's red and blue lines, under the rest
 			ns.UI.Place(row, parent, y, ROW)
 			y = y + ROW
@@ -906,13 +834,6 @@ end
 -- The pools in the chosen zone, from `y` down: each with how many places, and what a catch from it is
 -- worth. Ticked ones are in the route; for trunks, it's only the wreckage that has them.
 local function PaintPools(f, p, mapID, y, width)
-	f.poolHeader:SetShown(p ~= nil)
-	if not p then
-		PaintRows(f.loop, {}, f.middle, y)
-		PaintRows(f.pools, {}, f.middle, y)
-		Note(f.poolNote, nil)
-		return
-	end
 	local trunks = Trunks()
 	local kinds = trunks and { (ns.Routes.TrunkKind(mapID)) } or ns.Routes.Kinds(mapID)
 	y = PlaceHeader(f.poolHeader, y)
@@ -1047,37 +968,31 @@ local function PaintZones(f, goal, p)
 			warning = z.unfriendly and TheirLand() or nil, hint = L["Click: plan for this zone."],
 			icon = icon }
 	end
-	y = PaintRows(f.zones, lines, f.left, y)
-	Note(f.zoneNote, #lines == 0 and (built.why or L["No zones to compare."]) or nil, f.left, y, ZONES_WIDTH - 2 * EDGE)
+	PaintRows(f.zones, lines, f.left, y)
 end
 
 local function PaintPlan(f, goal, p)
 	local M = f.middle
-	local mapID = p and ns.Book.ZoneMapID(p.zone)
+	local mapID = ns.Book.ZoneMapID(p.zone)
 	local y = PlaceHeader(f.planHeader, GAP)
-	f.card:SetShown(p ~= nil)
-	f.map:SetShown(p ~= nil)
-	f.route:SetShown(p ~= nil)
-	if p then
-		f.card.title:SetText(p.zone .. (p.here and "  " .. GOOD .. L["you're here|r"] or ""))
-		f.card.sub:SetText(Plan.ValueText(goal, p))
-		f.card.icon:SetTexture(p.trunks and C_Item.GetItemIconByID(p.trunks.trunk) or GOAL_ICON[goal])
-		ns.UI.Place(f.card, M, y, 46)
-		y = y + 50
-		local half = (PLAN_WIDTH - 2 * EDGE - 4) / 2
-		f.map:ClearAllPoints()
-		f.map:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE, -y)
-		f.map:SetSize(half, 24)
-		f.map:SetEnabled(mapID ~= nil)
-		f.route:ClearAllPoints()
-		f.route:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE + half + 4, -y)
-		f.route:SetSize(half, 24)
-		local following = Following(mapID)
-		f.route:SetText(following and L["Stop route"] or L["Follow a route"])
-		f.route:SetEnabled(following or #ns.Routes.For(mapID, Trunks()) > 0)
-		y = y + 30
-	end
-	y = PaintRows(f.facts, p and Facts(p) or {}, M, y)
+	f.card.title:SetText(p.zone .. (p.here and "  " .. GOOD .. L["you're here|r"] or ""))
+	f.card.sub:SetText(Plan.ValueText(goal, p))
+	f.card.icon:SetTexture(p.trunks and C_Item.GetItemIconByID(p.trunks.trunk) or GOAL_ICON[goal])
+	ns.UI.Place(f.card, M, y, 46)
+	y = y + 50
+	local half = (PLAN_WIDTH - 2 * EDGE - 4) / 2
+	f.map:ClearAllPoints()
+	f.map:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE, -y)
+	f.map:SetSize(half, 24)
+	f.map:SetEnabled(mapID ~= nil)
+	f.route:ClearAllPoints()
+	f.route:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE + half + 4, -y)
+	f.route:SetSize(half, 24)
+	local following = Following(mapID)
+	f.route:SetText(following and L["Stop route"] or L["Follow a route"])
+	f.route:SetEnabled(following or #ns.Routes.For(mapID, Trunks()) > 0)
+	y = y + 30
+	y = PaintRows(f.facts, Facts(p), M, y)
 	PaintPools(f, p, mapID, y + GAP, PLAN_WIDTH - 2 * EDGE)
 end
 
@@ -1085,10 +1000,10 @@ local function PaintCatch(f, goal, p)
 	local R = f.right
 	local width = PAGE_WIDTH - 10 - ZONES_WIDTH - PLAN_WIDTH - 2 * EDGE
 	local y = PlaceHeader(f.catchHeader, GAP)
-	f.catchHeader.text:SetText(goal == "trunks" and (p and p.trunks.mine and string.format(L["In the %d you've opened"], p.trunks.opened) or L["What a trunk can hold"]) or goal == "new" and L["What you could find"]
-		or goal == "cooking" and L["Fish to cook"] or p and p.byPools and L["An hour round the pools"] or L["An hour's catch"])
+	f.catchHeader.text:SetText(goal == "trunks" and (p.trunks.mine and string.format(L["In the %d you've opened"], p.trunks.opened) or L["What a trunk can hold"]) or goal == "new" and L["What you could find"]
+		or goal == "cooking" and L["Fish to cook"] or p.byPools and L["An hour round the pools"] or L["An hour's catch"])
 	local lines = {}
-	for i = 1, math.min(p and p.trunks and CATCH_ROWS - 1 or CATCH_ROWS, p and #p.rows or 0) do
+	for i = 1, math.min(p.trunks and CATCH_ROWS - 1 or CATCH_ROWS, #p.rows) do
 		local r = p.rows[i]
 		local fish = ns.FISH_BY_ID[r.id]
 		local name, tip = ns.ItemName(r.id, r.name or fish and fish.name), r.note
@@ -1107,7 +1022,7 @@ local function PaintCatch(f, goal, p)
 		end
 		lines[i] = { label = name, value = r.right, icon = C_Item.GetItemIconByID(r.id), tip = tip, item = r.id }
 	end
-	if p and p.trunks then
+	if p.trunks then
 		lines[#lines + 1] = { label = GOLD .. L["An average trunk"] .. "|r", value = Money(built.Price(p.trunks.trunk)),
 			icon = C_Item.GetItemIconByID(p.trunks.trunk),
 			tip = p.trunks.mine and L["What yours held, shared out between them."]
@@ -1115,7 +1030,7 @@ local function PaintCatch(f, goal, p)
 	end
 	y = PaintRows(f.catches, lines, R, y)
 	y = Note(f.catchNote, #lines == 0 and L["Nothing to list yet."] or nil, R, y, width)
-	Note(f.note, p and Basis(goal, p, #ns.Routes.Kinds(ns.Book.ZoneMapID(p.zone))) or nil, R, y + 4, width)
+	Note(f.note, Basis(goal, p, #ns.Routes.Kinds(ns.Book.ZoneMapID(p.zone))), R, y + 4, width)
 end
 
 -- When the auction prices were last scanned, top right: orange once they're old.
@@ -1155,7 +1070,6 @@ local function Paint()
 	PaintPlan(f, goal, p)
 	PaintCatch(f, goal, p)
 end
-Plan.Paint = Paint
 
 -- Bags, skills, zones and item names change in bursts: one repaint for the lot.
 local pending = false
@@ -1264,18 +1178,8 @@ end
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastPlanFrame", L["Plan my session"], "Interface\\Icons\\INV_Misc_Map_01")
+	local f, inset = UI.CreatePage("OneCastPlanFrame", L["Plan my session"], "Interface\\Icons\\INV_Misc_Map_01")
 	page = f
-	f:SetSize(PAGE_WIDTH, UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "plan")
 
 	f.scan = CreateFrame("Frame", nil, f)
 	f.scan:SetHeight(20)
@@ -1325,7 +1229,7 @@ local function CreatePage()
 
 	f.zoneHeader = UI.SectionHeader(Left, -GAP)
 	f.zoneHeader.text:SetText(L["Zones, best first"])
-	f.zones = Rows(Left, ZONE_ROWS, function(self)
+	f.zones = UI.Lines(Left, ZONE_ROWS, function(self)
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 		picked = self.zone
 		Paint()
@@ -1361,9 +1265,6 @@ local function CreatePage()
 	f.pager.next = UI.PageButton(f.pager, "Next")
 	f.pager.next:SetPoint("RIGHT", -26, 0)
 	f.pager.next:SetScript("OnClick", function() Turn(1) end)
-	f.zoneNote = Text(Left)
-	f.zoneNote:SetTextColor(0.66, 0.66, 0.66)
-	f.zoneNote:SetWordWrap(true)
 
 	f.planHeader = UI.SectionHeader(M, -GAP)
 	f.planHeader.text:SetText(L["The plan"])
@@ -1397,15 +1298,15 @@ local function CreatePage()
 			yards and string.format(L[", about %d yards round"], math.floor(yards / 100 + 0.5) * 100) or ""), 0.8, 0.8, 0.8, true)
 		GameTooltip:Show()
 	end)
-	f.facts = Rows(M, FACT_ROWS)
+	f.facts = UI.Lines(M, FACT_ROWS)
 	f.poolHeader = UI.SectionHeader(M, -GAP)
 	f.poolHeader.text:SetText(L["Pools here"])
-	f.loop = Rows(M, 1, function(self)
+	f.loop = UI.Lines(M, 1, function(self)
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 		ns.Routes.SetArea(self.mapID, not select(2, ns.Routes.Area(self.mapID)))
 		Paint()
 	end)
-	f.pools = Rows(M, POOL_ROWS, function(self)
+	f.pools = UI.Lines(M, POOL_ROWS, function(self)
 		if self.pool then
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			ns.Routes.SetWanted(self.pool, not ns.Routes.Wanted(self.pool))
@@ -1417,7 +1318,7 @@ local function CreatePage()
 	f.poolNote:SetWordWrap(true)
 
 	f.catchHeader = UI.SectionHeader(R, -GAP)
-	f.catches = Rows(R, CATCH_ROWS)
+	f.catches = UI.Lines(R, CATCH_ROWS)
 	f.catchNote = Text(R)
 	f.catchNote:SetTextColor(0.66, 0.66, 0.66)
 	f.note = Text(R)

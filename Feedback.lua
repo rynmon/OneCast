@@ -189,6 +189,13 @@ function Feedback.Text()
 	return table.concat(out, "\n")
 end
 
+-- How many letters are written, as the box's own limit counts them: an accented, Russian, Chinese or
+-- Korean letter is one, though it's kept as two or three bytes.
+local function LettersText(text)
+	local _, letters = text:gsub("[^\128-\191]", "")
+	return string.format(L["%s%d of %d|r"], GREY, letters, MAX_LETTERS)
+end
+
 local function LinkFor(link)
 	return link.url or link[Draft().kind] or link.bug
 end
@@ -196,12 +203,7 @@ end
 ---------------------------------------------------------------------------------------------
 -- The page: write it on the left; the text to copy and where to paste it on the right.
 
-local function Text(parent, font)
-	local fs = parent:CreateFontString(nil, "OVERLAY", font or "OneCastFontHighlightSmall")
-	fs:SetJustifyH("LEFT")
-	page.strings[#page.strings + 1] = fs
-	return fs
-end
+local Text = ns.UI.Text
 
 -- A dark box with a thin border, for writing in and for copying from.
 local function Box(parent)
@@ -376,9 +378,6 @@ local function Paint()
 	end
 	f.foundScroll:SetShown(data)
 	f.foundEmpty:SetShown(false)
-	f.write:ClearAllPoints()
-	f.write:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", -4, -8)
-	f.write:SetPoint("BOTTOMRIGHT", -EDGE, 64)
 	if data then
 		PaintFound(f)
 	else
@@ -387,7 +386,7 @@ local function Paint()
 			f.write.edit:SetText(text)
 		end
 		f.setup:SetChecked(draft.setup and true or false)
-		f.letters:SetText(string.format(L["%s%d of %d|r"], GREY, #text, MAX_LETTERS))
+		f.letters:SetText(LettersText(text))
 	end
 	f.copyHeader.text:SetText(data and L["Your report"] or L["Your message"])
 	f.copy.edit:SetText(Feedback.Text())
@@ -398,23 +397,11 @@ local function Paint()
 		row.box:SetCursorPosition(0)
 	end
 end
-Feedback.Paint = Paint
 
 local function CreatePage()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastFeedbackFrame", L["Feedback"], "Interface\\Icons\\INV_Letter_15")
+	local f, inset = UI.CreatePage("OneCastFeedbackFrame", L["Feedback"], "Interface\\Icons\\INV_Letter_15")
 	page = f
-	f.strings = {}
-	f:SetSize(PAGE_WIDTH, UI.PAGE_HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "feedback")
 
 	-- Two columns over a band the full width, for the links: each address shown whole.
 	local BAND = GAP + HEADER + 4 + #Feedback.LINKS * LINK_ROW + EDGE
@@ -473,13 +460,13 @@ local function CreatePage()
 	f.hint:SetTextColor(0.66, 0.66, 0.66)
 
 	local write = Box(Left)
-	write:SetPoint("TOPLEFT", EDGE, -GAP - HEADER - 132 - second)
+	write:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", -4, -8)
 	write:SetPoint("BOTTOMRIGHT", -EDGE, 64)
 	write.edit:SetMaxLetters(MAX_LETTERS)
 	write.edit:SetScript("OnTextChanged", function(self, userInput)
 		if userInput then
 			SetDraftText(Draft(), self:GetText())
-			f.letters:SetText(string.format(L["%s%d of %d|r"], GREY, #self:GetText(), MAX_LETTERS))
+			f.letters:SetText(LettersText(self:GetText()))
 			f.copy.edit:SetText(Feedback.Text())
 			f.copy.edit:SetCursorPosition(0)
 		end
@@ -599,8 +586,11 @@ end
 -- The Feedback page, from the window's tab or /onecast feedback.
 function Feedback.Show()
 	page = page or CreatePage()
-	page:Show()
-	Paint()
+	if page:IsShown() then
+		Paint()
+	else
+		page:Show() -- and paints
+	end
 end
 
 -- The data report: the Feedback page with Data report picked.

@@ -385,18 +385,8 @@ end
 
 local function CreateWindow()
 	local UI = ns.UI
-	local f, inset = UI.CreateShell("OneCastWhatsNewFrame", L["What's new in OneCast  "] .. GREY .. "v" .. (ns.VERSION or "?") .. "|r",
+	local f, inset = UI.CreatePage("OneCastWhatsNewFrame", L["What's new in OneCast  "] .. GREY .. "v" .. (ns.VERSION or "?") .. "|r",
 		"Interface\\Icons\\INV_Scroll_03")
-	f:SetSize(WIDTH, HEIGHT)
-	f:SetPoint("CENTER")
-	f:SetFrameStrata("DIALOG")
-	f:SetToplevel(true)
-	f:SetClampedToScreen(true)
-	f:SetMovable(true)
-	f:EnableMouse(true)
-	f:RegisterForDrag("LeftButton")
-	f:SetScript("OnDragStart", f.StartMoving)
-	UI.RememberPosition(f, "whatsNew")
 
 	-- Right of the portrait, above the inset: how much there is.
 	local summary = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")

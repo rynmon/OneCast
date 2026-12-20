@@ -381,7 +381,7 @@ local function AddCaughtLine(tooltip, data)
 		return
 	end
 	local itemID = data.id
-	if type(itemID) ~= "number" or (issecretvalue and issecretvalue(itemID)) then
+	if type(itemID) ~= "number" or ns.Secret(itemID) then
 		return
 	end
 	if not (ns.FISH_BY_ID and ns.FISH_BY_ID[itemID]) and not Store().items[itemID] then

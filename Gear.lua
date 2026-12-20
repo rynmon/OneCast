@@ -64,7 +64,7 @@ local function FindPoleInBags()
 					fallback = fallback or link
 				else
 					local score = ItemLevel(link) + (lastID and id == lastID and 10000 or 0)
-					+ (chosenID and id == chosenID and 100000 or 0)
+						+ (chosenID and id == chosenID and 100000 or 0)
 					if not bestScore or score > bestScore then
 						best, bestScore = link, score
 					end
@@ -123,18 +123,17 @@ local OUTFIT_SLOTS = {
 	INVTYPE_HAND = 10, INVTYPE_CLOAK = 15,
 }
 
--- A tooltip line naming Fishing in the client's own language ("Angeln", "Pêche"...) with a
--- "+N" on it: "Equip: Increased Fishing +5", "Fishing +2", "+5 Angeln". The "+" keeps out
--- "Requires Fishing (225)".
 -- Every Fishing line on an item added up: its own bonus and a lasting enchant on it (the fishing
--- line's +5). A timed one is a lure, "Fishing Lure (+25 Fishing Skill) (10 min)": that's the
+-- line's +5). Such a line names Fishing in the client's own language ("Angeln", "Pêche"...) with a
+-- "+N" on it: "Equip: Increased Fishing +5", "Fishing +2", "+5 Angeln"; the "+" keeps out "Requires
+-- Fishing (225)". A timed one is a lure, "Fishing Lure (+25 Fishing Skill) (10 min)": that's the
 -- lure's, not the item's, so it's left out.
 local function FishingBonus(data)
 	local fishing = (ns.GetFishingName and ns.GetFishingName() or "Fishing"):lower()
 	local total = 0
 	for _, line in ipairs(data and data.lines or {}) do
 		local text = line.leftText
-		if type(text) == "string" and not (issecretvalue and issecretvalue(text)) then
+		if type(text) == "string" and not ns.Secret(text) then
 			local lower = text:lower()
 			if (lower:find(fishing, 1, true) or lower:find("fishing", 1, true)) and not text:match("%(%d+[^%d%)]+%)%s*$") then
 				local n = text:match("%+%s*(%d+)")
@@ -238,7 +237,7 @@ function Gear.Candidates(invSlot)
 	for bag = 0, NUM_BAG_SLOTS or 4 do
 		for slot = 1, C_Container.GetContainerNumSlots(bag) do
 			local link = C_Container.GetContainerItemLink(bag, slot)
-			local id, _, _, equipLoc = nil, nil, nil, nil
+			local id, equipLoc, _
 			if link then
 				id, _, _, equipLoc = C_Item.GetItemInfoInstant(link)
 			end
@@ -288,7 +287,6 @@ function Gear.Locked()
 	return InCombatLockdown() and true or false
 end
 
--- What goes on with the pole: slot -> { link, bonus }, for every slot that changes.
 -- Any item's Fishing bonus, from the game's own tooltip for it: 0 if it has none, nil while
 -- the game is still loading the item.
 function Gear.ItemBonus(itemID)
@@ -369,6 +367,16 @@ local function CancelRestoreTimer()
 	end
 end
 
+-- What's in your hands, kept to put back later, unless something already is.
+local function SaveWeapons()
+	if not charDB.savedWeapons then
+		charDB.savedWeapons = {
+			main = GetInventoryItemLink("player", MAIN),
+			off = GetInventoryItemLink("player", OFF),
+		}
+	end
+end
+
 -- Called from the cast button's PreClick, out of combat. Returns true when this press
 -- should not cast: a pole is being equipped instead.
 function Gear.PreClick()
@@ -395,12 +403,7 @@ function Gear.PreClick()
 
 	restoring = false
 	CancelRestoreTimer()
-	if not charDB.savedWeapons then
-		charDB.savedWeapons = {
-			main = GetInventoryItemLink("player", MAIN),
-			off = GetInventoryItemLink("player", OFF),
-		}
-	end
+	SaveWeapons()
 	charDB.lastPole = pole
 	Equip(pole, MAIN)
 	WearOutfit(charDB.savedWeapons)
@@ -419,12 +422,7 @@ function Gear.WearNow()
 	end
 	restoring = false
 	CancelRestoreTimer()
-	if not charDB.savedWeapons then
-		charDB.savedWeapons = {
-			main = GetInventoryItemLink("player", MAIN),
-			off = GetInventoryItemLink("player", OFF),
-		}
-	end
+	SaveWeapons()
 	local chosen = charDB.outfitPole
 	local held = GetInventoryItemID("player", MAIN)
 	if not ns.HasFishingPole() or (chosen and held ~= chosen) then
@@ -594,7 +592,6 @@ function Gear.OnCombatStart()
 	end
 end
 
--- Global for the "Re-equip weapons" key binding.
 -- Done fishing: weapons and your own gear back on, and the session so far summed up. The stats
 -- window and mini bar stay open unless "Done fishing closes the stats window" is on. The session
 -- itself carries on until it's reset. The stats' sword button, the mini bar's, a key binding, and
@@ -616,6 +613,7 @@ function OneCast_DoneFishing()
 	end
 end
 
+-- Global for the "Re-equip weapons" key binding.
 function OneCast_RestoreWeapons()
 	if InCombatLockdown() and Gear.HasSaved() then
 		ns.Print(L["your weapons will go back on when combat ends."])
