@@ -611,13 +611,22 @@ local function CreateCard(name)
 			return
 		end
 		self:Hide()
-		if mouse == "LeftButton" and self.itemID and ns.Book and ns.Collection and ns.Collection.IsFish(self.itemID) then
+		if mouse == "LeftButton" and self.achievement then
+			ns.Achievements.ShowPage()
+		elseif mouse == "LeftButton" and self.itemID and ns.Book and ns.Collection and ns.Collection.IsFish(self.itemID) then
 			ns.Book.ShowCollection()
 			ns.Book.ShowFish(self.itemID)
 		end
 	end)
 	c:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		if self.achievement then
+			GameTooltip:SetText(self.achievement.title, 1, 0.82, 0)
+			GameTooltip:AddLine(self.achievement.text, 1, 1, 1, true)
+			GameTooltip:AddLine(L["Click: see your achievements. Right-click: dismiss."], 0.6, 0.8, 1, true)
+			GameTooltip:Show()
+			return
+		end
 		if self.link then
 			GameTooltip:SetHyperlink(self.link)
 		elseif self.itemID then
@@ -811,12 +820,30 @@ function Mini.PreviewSkillUp()
 	end
 end
 
+-- A filled-in card, put in its place in the stack and shown. opts as for ShowCard.
+local function PutUp(c, i, opts)
+	c:ClearAllPoints()
+	c:SetPoint("TOP", CardAnchor(), "TOP", 0, -(i - 1) * (CARD_HEIGHT + CARD_GAP))
+	c.left = CARD_STAY
+	-- A preview over the window it was asked from (the setup, the options); a real one under them.
+	c:SetFrameStrata(opts.preview and "FULLSCREEN" or "HIGH")
+	c.hideAnim:Stop()
+	c:SetAlpha(0)
+	c:Show()
+	c.showAnim:Stop()
+	c.showAnim:Play()
+	if not opts.quiet and not (ns.db and ns.db.alertSound == false) then
+		PlaySound(SOUNDKIT.UI_EPICLOOT_TOAST or SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.IG_QUEST_LIST_COMPLETE)
+	end
+	return c
+end
+
 -- One card: `l` the catch, { id, name, link, icon, quality }; `header` the gold line over its name.
 -- opts.preview: over the windows (asked for from the setup or the options); opts.quiet: no
 -- sound; opts.progress: the collection's progress in the corner, or { caught, total } for it.
 local function ShowCard(l, header, opts)
 	local c, i = FreeCard()
-	c.itemID, c.link = l.id, l.link
+	c.itemID, c.link, c.achievement = l.id, l.link, nil
 	local icon = l.icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(l.id))
 	c.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 	local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
@@ -845,20 +872,21 @@ local function ShowCard(l, header, opts)
 		caught, total = ns.Collection.Progress()
 	end
 	c.progress:SetText(total > 0 and string.format(L["%d of %d"], caught, total) or "")
-	c:ClearAllPoints()
-	c:SetPoint("TOP", CardAnchor(), "TOP", 0, -(i - 1) * (CARD_HEIGHT + CARD_GAP))
-	c.left = CARD_STAY
-	-- A preview over the window it was asked from (the setup, the options); a real one under them.
-	c:SetFrameStrata(opts.preview and "FULLSCREEN" or "HIGH")
-	c.hideAnim:Stop()
-	c:SetAlpha(0)
-	c:Show()
-	c.showAnim:Stop()
-	c.showAnim:Play()
-	if not opts.quiet and not (ns.db and ns.db.alertSound == false) then
-		PlaySound(SOUNDKIT.UI_EPICLOOT_TOAST or SOUNDKIT.UI_QUEST_ROLLING_FORWARD_01 or SOUNDKIT.IG_QUEST_LIST_COMPLETE)
-	end
-	return c
+	return PutUp(c, i, opts)
+end
+
+-- A fishing achievement earned: { title, text (what was done), icon, step, steps }. A click opens
+-- the achievements page.
+function Mini.AchievementCard(a)
+	local c, i = FreeCard()
+	c.itemID, c.link, c.achievement = nil, nil, a
+	c.icon:SetTexture(a.icon)
+	c.iconBorder:SetColorTexture(1, 0.82, 0, 0.9)
+	c.header:SetText(L["Achievement earned!"])
+	c.name:SetText("|cffffffff" .. a.title .. "|r")
+	c.sub:SetText(a.text)
+	c.progress:SetText(a.steps > 1 and string.format(L["%d of %d"], a.step, a.steps) or "")
+	return PutUp(c, i, {})
 end
 
 -- New for the collection (New catch card): `preview` and `test` say so in its heading. `progress`:

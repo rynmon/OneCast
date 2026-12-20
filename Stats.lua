@@ -948,6 +948,9 @@ function Containers.Loot(containerID)
 		entry.count = entry.count + l.quantity
 		record.items[l.id] = entry
 	end
+	if ns.Achievements then
+		ns.Achievements.Later()
+	end
 	RefreshIfShown()
 end
 end
@@ -1487,6 +1490,9 @@ local function OnLootReady(autoLooted)
 	AlertIfRare(loot)
 	CountWanted(loot)
 	Stats.OfferAutoLoot(autoLooted)
+	if ns.Achievements then
+		ns.Achievements.Later()
+	end
 	if ns.Report then
 		ns.Report.Check()
 	end

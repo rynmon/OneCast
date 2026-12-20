@@ -63,6 +63,7 @@ local defaults = {
 	newCatchMessage = true,
 	newCatchStyle = "card",  -- a catch new to the collection, on screen: "card", "warning" (raid warning) or "off"
 	goalAlerts = true,
+	achievementAlerts = true, -- a card and a line in chat for each achievement earned
 	alertSound = true,
 	tabBadges = true,
 	skillToast = true,
@@ -196,6 +197,8 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["When your Fishing goes up, a pop-up says so: a card, or the classic \"+1 Fishing\" (Skill-up pop-up style). It shows where you've placed it (Move), else over the mini bar if it's open."] },
 	{ cmd = "wanted", key = "goalAlerts", label = L["Wanted catch alerts"],
 		tooltip = L["An alert when you catch something on your wanted list (right-click a catch to add it). With a number wanted, a word in chat halfway and an alert when you have them all. They count either way."] },
+	{ cmd = "achievementalerts", key = "achievementAlerts", label = L["Achievement alerts"],
+		tooltip = L["A card on screen and a line in chat when you earn a fishing achievement. They count either way."] },
 	{ cmd = "newcatch", key = "newCatchMessage", label = L["New catches in chat"],
 		tooltip = L["A line in chat when you catch something none of your characters has caught before."] },
 	{ cmd = "alert", key = "alert", label = L["Rare catch alert"],
@@ -260,6 +263,7 @@ local OPTION_PAGES = {
 	{ name = "Alerts",
 		{ "Rare and wanted catches", "alert", "alertQuality", "alertStyle", "goalAlerts" },
 		{ "New for your collection", "newCatchStyle", "newCatchMessage" },
+		{ "Achievements", "achievementAlerts" },
 		{ "Skill-ups", "skillToast", "skillToastStyle" },
 		{ "Sound and placement", "alertSound", "newCatchCardMove", "alertPreview" },
 		{ "Reminders", "foodReminder", "campReminder", "extravaganza" },
@@ -1423,6 +1427,7 @@ local MENU = ns.Retranslate({
 	{ L["Fishing wardrobe"], function() ns.Wardrobe.Show() end },
 	{ L["Fishing collection"], function() ns.Book.Toggle() end },
 	{ L["Fisherman's journey"], function() ns.Journey.Show() end },
+	{ L["Fishing achievements"], function() ns.Achievements.ShowPage() end },
 	{ L["Camp"], function() ns.Camp.ShowPage() end },
 	{ L["Fishing Extravaganza"], function() ns.Extravaganza.ShowPage() end },
 	{ L["Feedback"], function() ns.Feedback.Toggle() end },
@@ -1859,6 +1864,9 @@ SlashCmdList.ONECAST = function(msg)
 		return
 	elseif cmd == "route" or cmd == "route next" or cmd == "route trunks" then
 		ns.Routes.Command(cmd:match("^route (%a+)"))
+		return
+	elseif cmd == "achievements" then
+		ns.Achievements.ShowPage()
 		return
 	elseif cmd == "plan" then
 		ns.Plan.ShowPage()

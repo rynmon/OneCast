@@ -50,6 +50,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `WorldMap.lua` | The fishing strip on the world map, following the zone on show or under the mouse |
 | `Junk.lua` | Selling the grey junk you fished up at a vendor |
 | `Journey.lua` | The Fisherman's journey: the Fishing ranks, how and where each is learned, and where to fish at each; and the gear catalogue (`Journey.GEAR`, its vendors and spots) the wardrobe's Gear guide draws |
+| `Achievements.lua` | Fishing achievements: the list, counting them from the collection and a snapshot of each character (`OneCastDB.achievements`), and their page. Steps never move once released: what's earned is kept by step number. In the list a name is `title`, since `name` fields aren't translated |
 | `Wardrobe.lua` | The fishing wardrobe: each slot's choice, the pole, and your character wearing it; the Gear guide tab |
 | `RecipeSellers.lua` | Who sells each fish recipe and where they stand (generated from Classic's vendors and Forever's maps) |
 | `PoolSpots.lua` | Where pools appear in Classic's zones, on Forever's maps, which trunk each zone's wreckage has and what trunks hold (generated from VMaNGOS's world database) |

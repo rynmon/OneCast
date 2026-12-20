@@ -9,6 +9,26 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.4.0",
+		date = "December 2026",
+		feature = {
+			title = "Fishing achievements",
+			icon = "Interface\\Icons\\INV_Crown_01",
+			open = "achievements",
+			text = "Goals to keep fishing for, from your first 100 catches to winning the Extravaganza.",
+			points = {
+				{ "What you've done counts.", "Your catches so far are already in. Pool catches count from 1.3, when OneCast began telling pools apart." },
+				{ "All your characters, together.", "Each one adds its fishing the next time it logs in." },
+				{ "See what's close.", "The page opens on the ones you've nearly earned, and a card tells you when you do. Turn the card off in Options > Alerts." },
+			},
+		},
+		sections = {
+			{ "New", {
+				{ "Achievements page.", "Open it from its tab, or type /onecast achievements.", open = "achievements" },
+			} },
+		},
+	},
+	{
 		version = "1.3.0",
 		date = "20 December 2026",
 		feature = {

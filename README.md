@@ -140,6 +140,13 @@ And around it:
 - **Show on map** sets a waypoint to Expert's book in Booty Bay and to Nat Pagle for the Artisan quest. Nat's four fish tick off as you catch them.
 - **Luremaster:** under the ranks, the Legacy system's fishing perk: whether you've learned it, your rank (25% or 50% chance of an extra fish while a lure is on), and how many extra fish it's given you.
 
+### 🏅 Fishing achievements
+Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies, zones, pools, treasure and the Extravaganza. Open them from their tab, or type `/onecast achievements`.
+
+- The page opens on the ones **you've nearly earned**, with a bar for each. Hover one to see its steps, or what's left to catch.
+- **What you've already done counts**, and all your characters count together, each from the next time it logs in.
+- Earn one and a card says so. Turn that off in **Options > Alerts**, and they still count.
+
 ### 🏕️ Fishing at camp
 ![The Camp page: the Fish Bowl, Fishing Rack and Fishing Hut with their reagents and where the blueprints drop, your camp buff right now, the campfires, and what you caught with each buff on](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/camp.png?v=1.0.8)
 
@@ -192,7 +199,7 @@ And around it:
 ![The Options tab: categories on the left, their settings in the middle (the theme, theme effects, side tabs and window scale first), and the one you hover explained on the right](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/options.png?v=1.0.8)
 
 - Built from WoW Forever's own art and UI style, so it looks like part of the game.
-- **One window for everything:** stats, tackle box, wardrobe, collection, Camp, Fisherman's journey, the Extravaganza, feedback, What's new and options, with side tabs to move between them. It opens wherever you last dragged it, on the page you had open.
+- **One window for everything:** stats, tackle box, wardrobe, collection, Camp, Fisherman's journey, achievements, the Extravaganza, feedback, What's new and options, with side tabs to move between them. It opens wherever you last dragged it, on the page you had open.
 - **Every setting in the window,** a category at a time, with each one explained beside it as you hover.
 - **Stays open while you need it:** Escape is left to the game's menu and windows, and Done fishing leaves the stats up. Either can close OneCast instead, if you'd rather (**Options → Stats and sessions**).
 - Scale the whole window (drag a corner, Ctrl + mouse wheel, or `/onecast scale`), or lock it in place.
@@ -234,6 +241,7 @@ And around it:
 | `/onecast feedback` | Report a bug or suggest an idea |
 | `/onecast report` | Your data report: fishing numbers to share, to help fill in Forever's |
 | `/onecast pad` | What OneCast sees of your controller, if it isn't behaving |
+| `/onecast achievements` | Fishing achievements |
 | `/onecast new` | What's new |
 | `/onecast help` | Every command, and a toggle for every setting |
 

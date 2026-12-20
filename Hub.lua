@@ -177,6 +177,8 @@ local TABS = ns.Retranslate({
 		open = function() ns.Book.ShowCollection() end },
 	{ key = "journey", hint = "/onecast journey", label = L["Fisherman's journey"], item = 16083, icon = "Interface\\Icons\\Trade_Fishing",
 		open = function() ns.Journey.Show() end },
+	{ key = "achievements", hint = "/onecast achievements", label = L["Fishing achievements"], icon = "Interface\\Icons\\INV_Crown_01",
+		open = function() ns.Achievements.ShowPage() end },
 	{ key = "camp", hint = "/onecast camp", label = L["Camp"], item = 279966, icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth",
 		open = function() ns.Camp.ShowPage() end },
 	{ key = "contest", hint = "/onecast contest", label = L["Fishing Extravaganza"], item = 19807, icon = "Interface\\Icons\\INV_Misc_Fish_18",

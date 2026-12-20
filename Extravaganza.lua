@@ -513,6 +513,9 @@ local function Won()
 	announcedGoal = true
 	bagWatch:UnregisterEvent("BAG_UPDATE_DELAYED")
 	ns.Print(L["you're a Master Angler! Take your Extravagant Extravaganza Coin to Jang in Booty Bay for one of her prizes."])
+	if ns.Achievements then
+		ns.Achievements.Later()
+	end
 	if RefreshPage then
 		RefreshPage()
 	end
