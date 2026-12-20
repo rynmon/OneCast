@@ -35,9 +35,13 @@ Every cast, reel and lure is still your own press. OneCast never fishes for you.
 ### 🧺 Plan my session
 Say what you're after, and OneCast says where to fish. Open it from its tab, or type `/onecast plan`.
 
+![Plan my session's Money page: the zones by what an hour should bring, Azshara's plan with pools against open water and the pools found there, and what an hour round them should catch](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/plan-money.png?v=1.3.0)
+
 - **Pick a goal:** money, Cooking skill, Fishing skill, new catches or trunk pools. The zones in your reach are listed best first, with what an hour in each should bring, and any lure or food you'd need.
 - **Pools or open water?** For money, each zone shows which of the two should pay more. It uses your own catches once you have enough in a zone, and Classic's odds for pools, so take those as an estimate.
 - **Pool routes:** a loop past every place a zone's pools can appear, drawn on the world map, with a waypoint that moves on as you reach each one. Choose which pools to pass, only the best trunks, or a short loop round Booty Bay. They're where pools can appear, so some will be empty.
+
+![A pool route on Azshara's map: a blue loop through every stop, a waypoint on the next one, and the zone's gold an hour in OneCast's card](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/pool-route.png?v=1.3.0)
 
 ### 📊 Session stats
 ![The stats window's Session tab: the Fishing bar, the zone's status, fish, vendor and auction gold per hour, Luremaster's extra fish, your Fishing with gear, and each catch with its share and value, with what opened trunks held under them](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/stats.png?v=1.0.8)
@@ -195,7 +199,7 @@ And around it:
 - Minimap button and addon compartment entry.
 - A **What's new** page shows every update.
 
-![What's new: every version on the left, and the one you pick on the right, its changes under New, Changed and Fixed](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/whats-new.png?v=1.0.8)
+![What's new: the versions and what each was about on the left; on the right, 1.3.0 led by Plan my session with a button that opens it, then its changes with links to their pages](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/whats-new.png?v=1.3.0)
 
 ## Opening things
 - **The OneCast window:** left-click the minimap button for a menu of every page, use the side tabs, or the OneCast window key binding.
