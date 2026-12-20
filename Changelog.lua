@@ -25,6 +25,17 @@ ns.CHANGELOG = {
 		sections = {
 			{ "New", {
 				{ "Achievements page.", "Open it from its tab, or type /onecast achievements.", open = "achievements" },
+				{ "What's biting now.", "A new page for the fish that keep hours, like Nightfin Snapper and Stonescale Eel: which are in, for how long, and where. It also lists what bites where you are. Open it from its tab, or type /onecast biting.", open = "biting" },
+				{ "Biting alerts.", "Tick a fish on that page, and a card tells you when it starts biting and when it's at its best." },
+				{ "AM/PM times.", "Show every time as 6:00 PM rather than 18:00. Turn it on in Options > General.", open = "options:General" },
+			} },
+			{ "Improved", {
+				{ "A tidier row of side tabs.", "They're in groups now. Journey and achievements share a tab, and so do What's new and feedback: switch between them along the top." },
+				{ "The window keeps its size.", "Every page is now as wide as the collection, except Session stats and the Tackle box, so it no longer jumps about as you change tabs." },
+				{ "Plan my session minds the clock.", "Its estimates from Classic's odds and other players' catches now follow the hour and the season.", open = "plan" },
+			} },
+			{ "Fixed", {
+				{ "Nightfin Snapper and Sunscale Salmon's hours were wrong.", "OneCast said one bites only at night and the other only by day. Both bite in the morning and the evening too." },
 			} },
 		},
 	},

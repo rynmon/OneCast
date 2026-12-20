@@ -30,7 +30,7 @@ local lootOpen = false  -- shown for a loot window that needs clicking
 local KEEP = {
 	"OneCastStatsFrame", "OneCastMiniFrame", "OneCastCatchWindow", "OneCastSkillToast", "OneCastHubTabs",
 	"OneCastTackleButton", "OneCastApplyLureButton", "OneCastTackleWindow", "OneCastBookFrame",
-	"OneCastWardrobeFrame", "OneCastJourneyFrame", "OneCastAchievementsFrame", "OneCastCampFrame", "OneCastContestFrame", "OneCastFeedbackFrame", "OneCastOptionsWindow",
+	"OneCastWardrobeFrame", "OneCastJourneyFrame", "OneCastAchievementsFrame", "OneCastBitingFrame", "OneCastCampFrame", "OneCastContestFrame", "OneCastFeedbackFrame", "OneCastOptionsWindow",
 	"OneCastWhatsNewFrame", "OneCastSetup", "OneCastMenu", "OneCastItemMenu",
 	"OneCastNewCatch1", "OneCastNewCatch2", "OneCastNewCatch3", "OneCastNewCatchMover", "OneCastSkillCard",
 	"GameTooltip", "ItemRefTooltip",

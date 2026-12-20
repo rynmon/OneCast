@@ -263,7 +263,7 @@ end)
 -- Blueprint comes from), on the right the buff on you now, how camps work, the campfires, and
 -- what the buffs have brought in. Every string grows to fit: nothing is cut short.
 
-local PAGE_WIDTH, EDGE, GAP, PAD = 660, 10, 8, 10
+local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
 local HEADER = 24
 local GREY, GOOD, BAD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffff4040", "|cffffd100"
 local page

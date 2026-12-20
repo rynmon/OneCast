@@ -19,7 +19,7 @@ local L = ns.L -- translations (Locale.lua)
 local Journey = {}
 ns.Journey = Journey
 
-local WIDTH = 660
+local WIDTH = ns.UI.PAGE_WIDTH
 local EDGE, GAP = 10, 8
 local CARD_HEIGHT = 98 -- before its first paint: then as tall as it needs
 local RANKS_TOP = -GAP - 28 - 29 - 8 -- the Ranks header, under the Fishing bar
@@ -135,8 +135,8 @@ local function ZoneText(r, most)
 	local list = ZonesFor(r)
 	local names = {}
 	for i, z in ipairs(list) do
-		if i > (most or 4) then
-			names[#names + 1] = string.format(L["and %d more"], #list - (most or 4))
+		if i > most then
+			names[#names + 1] = string.format(L["and %d more"], #list - most)
 			break
 		end
 		names[#names + 1] = z.zone .. " " .. GREY .. z.needed .. "|r"
@@ -144,27 +144,30 @@ local function ZoneText(r, most)
 	return #names > 0 and table.concat(names, ", ") or (GREY .. L["none listed|r"])
 end
 
--- The zones on one line: as many as fit it (four at most), then "and N more". Long names
--- (Stranglethorn Vale, Dustwallow Marsh) would otherwise run off the end of the card.
 local COOK_COLORS = { orange = "|cffff8040", yellow = "|cffffff00", green = "|cff40bf40", grey = "|cff808080" }
 
-local function SetZones(fs, r, rank)
-	if r.cooking then
-		-- The recipes to cook through it, each in its colour at your Cooking now.
-		local names, list = {}, CookRecipesFor(r)
-		for i, c in ipairs(list) do
-			if i > 4 then
-				names[#names + 1] = string.format(L["and %d more"], #list - 4)
-				break
-			end
-			local color = rank and ns.Cooking.Difficulty(c.spell, rank)
-			names[#names + 1] = (COOK_COLORS[color] or "|cffffffff") .. ItemName(c.product) .. "|r"
+-- The recipes to cook through a rank, each in its colour at your Cooking now.
+local function CookText(r, rank, most)
+	local names, list = {}, CookRecipesFor(r)
+	for i, c in ipairs(list) do
+		if i > most then
+			names[#names + 1] = string.format(L["and %d more"], #list - most)
+			break
 		end
-		fs:SetText(GOLD .. L["Cook:|r "] .. (#names > 0 and table.concat(names, ", ") or (GREY .. L["none listed|r"])))
-		return
+		local color = rank and ns.Cooking.Difficulty(c.spell, rank)
+		names[#names + 1] = (COOK_COLORS[color] or "|cffffffff") .. ItemName(c.product) .. "|r"
 	end
-	for most = 4, 1, -1 do
-		fs:SetText(GOLD .. L["Fish in:|r "] .. ZoneText(r, most))
+	return #names > 0 and table.concat(names, ", ") or (GREY .. L["none listed|r"])
+end
+
+-- The zones or recipes on one line: as many as fit it (six at most), then "and N more". Long
+-- names (Stranglethorn Vale, Dustwallow Marsh) would otherwise take a second line.
+local MOST_NAMES = 6
+
+local function SetZones(fs, r, rank)
+	for most = MOST_NAMES, 1, -1 do
+		fs:SetText(r.cooking and (GOLD .. L["Cook:|r "] .. CookText(r, rank, most))
+			or (GOLD .. L["Fish in:|r "] .. ZoneText(r, most)))
 		local room = fs:GetWidth() or 0
 		local wide = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or 0
 		if room <= 0 or wide <= room then
@@ -742,6 +745,8 @@ GearBest = function(parent)
 	-- and the total as the last row.
 	local p = CreateFrame("Frame", nil, parent)
 	local header = ns.UI.SectionHeader(p, 0)
+	header:SetPoint("TOPLEFT") -- in line with its rows and the header above
+	header:SetPoint("TOPRIGHT")
 	header.text:SetText(L["The best you have"])
 	p.lines = {}
 	local function Line(i, label)

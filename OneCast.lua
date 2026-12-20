@@ -44,6 +44,7 @@ local defaults = {
 	catchWindow = false, -- this session's catch in a small window of its own
 	lockWindow = false,
 	tabSide = "right", -- the OneCast window's side tabs: "right" or "left"
+	clock12 = false, -- times as 6:00 PM rather than 18:00
 	language = "", -- OneCast's language: a locale ("deDE"), or "" for the game's own
 	alert = true,
 	alertQuality = 2, -- Uncommon
@@ -64,6 +65,7 @@ local defaults = {
 	newCatchStyle = "card",  -- a catch new to the collection, on screen: "card", "warning" (raid warning) or "off"
 	goalAlerts = true,
 	achievementAlerts = true, -- a card and a line in chat for each achievement earned
+	biteAlerts = true, -- a card and a line in chat when a fish ticked on What's biting now starts
 	alertSound = true,
 	tabBadges = true,
 	skillToast = true,
@@ -199,6 +201,8 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["An alert when you catch something on your wanted list (right-click a catch to add it). With a number wanted, a word in chat halfway and an alert when you have them all. They count either way."] },
 	{ cmd = "achievementalerts", key = "achievementAlerts", label = L["Achievement alerts"],
 		tooltip = L["A card on screen and a line in chat when you earn a fishing achievement. They count either way."] },
+	{ cmd = "bitealerts", key = "biteAlerts", label = L["Biting alerts"],
+		tooltip = L["A card on screen and a line in chat when a fish you've ticked on What's biting now starts biting, and when it's at its best."] },
 	{ cmd = "newcatch", key = "newCatchMessage", label = L["New catches in chat"],
 		tooltip = L["A line in chat when you catch something none of your characters has caught before."] },
 	{ cmd = "alert", key = "alert", label = L["Rare catch alert"],
@@ -221,6 +225,8 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["A small card on the world map with the zone's fishing level, how your skill stands and your fish caught there. On a continent, it follows the zone under the mouse. Drag it anywhere, Ctrl + mouse wheel over it to size it, right-click to put it back."] },
 	{ cmd = "badges", key = "tabBadges", label = L["Green dots on the side tabs"],
 		tooltip = L["A green dot on the Feedback tab when your data report has something new to share, and on What's new when there's a version you haven't read."] },
+	{ cmd = "ampm", key = "clock12", label = L["AM/PM times"],
+		tooltip = L["Show times as 6:00 PM rather than 18:00, on every OneCast page."] },
 	{ cmd = "minimap", key = "minimapButton", label = L["Show minimap button"],
 		tooltip = L["Show the OneCast button on the minimap. Drag it to move it."] },
 })
@@ -266,7 +272,7 @@ local OPTION_PAGES = {
 		{ "Achievements", "achievementAlerts" },
 		{ "Skill-ups", "skillToast", "skillToastStyle" },
 		{ "Sound and placement", "alertSound", "newCatchCardMove", "alertPreview" },
-		{ "Reminders", "foodReminder", "campReminder", "extravaganza" },
+		{ "Reminders", "biteAlerts", "foodReminder", "campReminder", "extravaganza" },
 	},
 }
 -- A page scrolls past about 554 px (24 a row, 40 a section), but one that fits reads better.
@@ -562,7 +568,7 @@ local CHOICES = ns.Retranslate({
 -- l10n: keys (page and section names are keys: Hub.lua translates them as it shows them)
 local OPTION_MAIN = {
 	{ "Look", "theme", "themeEffects", "tabSide", "statsScale", "collectionTicks" },
-	{ "General", "setup", "language", "minimapButton", "tabBadges", "loginMessage" },
+	{ "General", "setup", "language", "clock12", "minimapButton", "tabBadges", "loginMessage" },
 	{ "Tooltips and map", "catchTooltip", "poolTooltip", "mapStrip", "rememberPools" },
 }
 -- l10n: end
@@ -631,6 +637,18 @@ end
 
 function ns.LargerText()
 	return ns.db and ns.db.largerText and true or false
+end
+
+-- Every time in a finished text as the AM/PM option has it: "18:00" stays, or becomes "6:00 PM".
+-- Phrases and their translations are all written the 24-hour way, and go through this to be shown.
+function ns.Clock(text)
+	if not (text and ns.db and ns.db.clock12) then
+		return text
+	end
+	return (text:gsub("%f[%d](%d%d?):(%d%d)%f[%D]", function(h, m)
+		local hour = tonumber(h)
+		return string.format("%d:%s %s", (hour + 11) % 12 + 1, m, hour >= 12 and (TIMEMANAGER_PM or "PM") or (TIMEMANAGER_AM or "AM"))
+	end))
 end
 
 -- "Larger text": every OneCast window this much bigger, on top of its Window scale.
@@ -1423,6 +1441,7 @@ end
 local MENU = ns.Retranslate({
 	{ L["Stats window"], function() ns.Stats.Toggle() end },
 	{ L["Plan my session"], function() ns.Plan.ShowPage() end },
+	{ L["What's biting now"], function() ns.Biting.ShowPage() end },
 	{ L["Tackle box"], function() ns.TackleBox.ToggleWindow() end },
 	{ L["Fishing wardrobe"], function() ns.Wardrobe.Show() end },
 	{ L["Fishing collection"], function() ns.Book.Toggle() end },
@@ -1865,6 +1884,9 @@ SlashCmdList.ONECAST = function(msg)
 	elseif cmd == "route" or cmd == "route next" or cmd == "route trunks" then
 		ns.Routes.Command(cmd:match("^route (%a+)"))
 		return
+	elseif cmd == "biting" then
+		ns.Biting.ShowPage()
+		return
 	elseif cmd == "achievements" then
 		ns.Achievements.ShowPage()
 		return
@@ -1928,6 +1950,7 @@ SlashCmdList.ONECAST = function(msg)
 	Print(L["/onecast wardrobe - choose what you wear to fish"])
 	Print(L["/onecast journey - the Fishing ranks, and where to learn the next"])
 	Print(L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"])
+	Print(L["/onecast biting - which fish are biting at this hour, and for how long"])
 	Print(L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"])
 	Print(L["/onecast route trunks - only the pools with this zone's best trunk: Mithril Bound ones where there are any"])
 	Print(L["/onecast contest - the Fishing Extravaganza (/onecast riggle for a waypoint to Booty Bay)"])

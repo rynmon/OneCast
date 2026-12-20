@@ -20,7 +20,7 @@ Feedback.LINKS = {
 local MAX_LETTERS = 2000
 local LINK_ROW, LINK_WIDTH = 28, 480 -- wide enough for the longest address, whole
 
-local PAGE_WIDTH, EDGE, GAP, PAD = 660, 10, 8, 10
+local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
 local HEADER = 24
 local GREY, GOOD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffffd100"
 local page
@@ -36,7 +36,7 @@ local KINDS = ns.Retranslate({
 		hint = L["The words as you see them now, and how you'd put them. One phrase or as many as you like."] },
 })
 local KIND_ORDER = { "bug", "idea", "data", "translation" }
-local KIND_WIDTH, KIND_STEP = 96, 102 -- three in the column: 10 + 2 * 102 + 96 = 310 of 315
+local KIND_WIDTH, KIND_STEP = 127, 134 -- three in the column: 10 + 2 * 134 + 127 = 405 of 415
 local KIND_ROW = 26 -- a second row for the fourth, in a language with a translation
 local FOUND_ROWS = 40 -- findings shown at most; the report itself holds them all
 

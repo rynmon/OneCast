@@ -147,16 +147,9 @@ end
 
 -- What bites ----------------------------------------------------------------------------------------
 
--- Night and day as Classic's fish keep them: night is 18:00 to 6:00, realm time.
+-- Not a contest's fish, nor one whose hours or season say it won't (Biting.lua).
 local function BitesNow(fish)
-	if fish.event then
-		return false
-	end
-	local hour = fish.when and GetGameTime()
-	if type(hour) ~= "number" then
-		return true
-	end
-	return (fish.when == "night") == (hour >= 18 or hour < 6)
+	return not fish.event and ns.Biting.Weight(fish.id) > 0
 end
 
 -- Each zone's catch by Classic's odds, as shares of a catch: zone -> { [itemID] = share }. A zone
@@ -220,14 +213,29 @@ local function Mix(zone, ignoreMine)
 	if not source then
 		return nil
 	end
-	for id in pairs(mix) do
+	local before, after = 0, 0
+	for id, share in pairs(mix) do
 		local fish = ns.FISH_BY_ID[id]
+		before = before + share
 		if fish and not BitesNow(fish) then
-			mix[id] = nil
+			share = nil
+		elseif fish and source ~= "you" then
+			-- More or fewer at this hour. Players' reports are recent, so the season's in them already;
+			-- yours were made at the hours you fish.
+			share = share * ns.Biting.Weight(id, source == "players")
+		end
+		mix[id] = share
+		after = after + (share or 0)
+	end
+	-- A cast still catches something: what isn't biting leaves room for the rest.
+	if source ~= "you" and after > 0 then
+		for id, share in pairs(mix) do
+			mix[id] = share * before / after
 		end
 	end
 	return mix, source
 end
+Plan.Mix = Mix
 
 -- Catches an hour, from a zone's totals or your all-time ones; nil without enough to go by. In open water
 -- alone once there's enough of that, if you've fished pools: the way between those isn't casting.
@@ -504,6 +512,15 @@ local function Zones(here)
 	return list
 end
 
+-- The zones worth considering that your Fishing can manage: { [zone] = true }.
+function Plan.InReach()
+	local reach, tackle = {}, Tackle()
+	for _, z in ipairs(tackle and Zones() or {}) do
+		reach[z.zone] = Reach(z.zone, tackle) and true or nil
+	end
+	return reach
+end
+
 -- The plans for a goal, best first: { goal, plans, why (in words, with no plans), loading (prices
 -- still on their way), priced (an auction price was used), tackle, Price (one item's worth) }. A plan: { zone, rate, pace,
 -- needed, bring, short (some will get away), mix, rows, value, gold, spot, here, unfriendly }.
@@ -602,7 +619,7 @@ end
 -- The goals across the top, then three columns: the zones for the goal, best first; the one chosen, with
 -- its buttons, facts and pools; and what you'd catch there.
 
-local PAGE_WIDTH, EDGE, GAP, PAD = 840, 10, 8, 10
+local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
 local HEADER, ROW = 24, 20
 local GOAL_HEIGHT = 36
 local ZONES_WIDTH, PLAN_WIDTH = 240, 310 -- the first two columns: the third takes the rest

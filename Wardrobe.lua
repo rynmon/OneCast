@@ -14,12 +14,12 @@ local L = ns.L -- translations (Locale.lua)
 local Wardrobe = {}
 ns.Wardrobe = Wardrobe
 
-local WIDTH = 760
+local WIDTH = ns.UI.PAGE_WIDTH
 local EDGE, GAP = 10, 8
 local SLOT = 40          -- a slot's icon
 local ROWS = 6           -- rows down each side: the pole is on the right side's last
 local BOTTOM_ROOM = 106  -- under the slots: the summary card and the buttons
-local LABEL_WIDTH = 190
+local LABEL_WIDTH = 210
 local MODEL_WIDTH = WIDTH - 10 - 2 * EDGE - 2 * (SLOT + 8 + LABEL_WIDTH) - 2 * GAP
 local ZOOM_MIN, ZOOM_MAX, ZOOM_STEP = 0.55, 1.5, 0.08
 local GOOD, GREY, GOLD, RED = "|cff20ff20", "|cff9d9d9d", "|cffffd100", "|cffff2020"

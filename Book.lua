@@ -12,7 +12,7 @@ local L = ns.L -- translations (Locale.lua)
 local Book = {}
 ns.Book = Book
 
-local WIDTH, HEIGHT = 840, ns.UI.PAGE_HEIGHT -- as tall as every page
+local WIDTH, HEIGHT = ns.UI.PAGE_WIDTH, ns.UI.PAGE_HEIGHT -- as tall as every page
 local COLS, ROWS = 4, 3
 local PER_PAGE = COLS * ROWS
 local CELL_W, CELL_H = 86, 108
@@ -32,11 +32,6 @@ local CATEGORIES = ns.Retranslate({
 	{ key = "zones", label = L["Zones"] },
 })
 local CAT_ORDER = { fish = 1, special = 2, trophy = 3, bloated = 4, treasure = 5 }
--- FishData's `when`: fish that bite only at some hours in Classic.
-local WHEN_TEXT = ns.Retranslate({
-	night = L["In Classic it bites only at night, 18:00-06:00 realm time."],
-	day = L["In Classic it bites only by day, 06:00-18:00 realm time."],
-})
 local CAT_NAME = ns.Retranslate({ fish = "Fish", special = L["Special catch"], trophy = L["Trophy fish"], bloated = L["Bloated fish"],
 	treasure = "Treasure" })
 local CAT_LEAD = ns.Retranslate({
@@ -282,8 +277,9 @@ local function Summary(fish)
 		end
 		text = text .. string.format(L[" Used in %s."], table.concat(parts, L[" and "]))
 	end
-	if fish.when then
-		text = text .. " " .. WHEN_TEXT[fish.when]
+	local hours = ns.Biting and ns.Biting.Describe(fish.id)
+	if hours then
+		text = text .. " " .. hours
 	end
 	if fish.event == "extravaganza" and ns.Extravaganza then
 		text = text .. " " .. ns.Extravaganza.Describe(fish.id)
@@ -1206,7 +1202,7 @@ local function RenderLeft(fish, info)
 		end
 		local when = TimeOfDay(info)
 		if when then
-			Paragraph(SOFT .. when .. "|r", INK)
+			Paragraph(SOFT .. ns.Clock(when) .. "|r", INK)
 		end
 	else
 		local tip = (fish.zones and fish.zones[1]) or (fish.more and fish.more[1] and fish.more[1][1])

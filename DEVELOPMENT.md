@@ -45,7 +45,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `Book.lua` | The collection book window: fish grid, each fish's page with zones, map and recipes, and the Zones ladder of every zone's level |
 | `Changelog.lua` | Release notes, shown in the What's new window and used for releases |
 | `WhatsNew.lua` | The What's new window and the login chat line |
-| `Hub.lua` | One window for everything: the side tabs, each page in the same place at the window's scale, the grip, the lock, the Options tab (categories, settings and a details pane) and reopening after a `/reload` |
+| `Hub.lua` | One window for everything: the pages (`PAGES`) and the side tabs that hold them (`TABS`; two pages on one tab get tabs of their own along the top), each page in the same place at the window's scale, the grip, the lock, the Options tab (categories, settings and a details pane) and reopening after a `/reload` |
 | `Mini.lua` | Mini mode: a slim bar in place of the stats while you fish |
 | `WorldMap.lua` | The fishing strip on the world map, following the zone on show or under the mouse |
 | `Junk.lua` | Selling the grey junk you fished up at a vendor |
@@ -56,6 +56,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `PoolSpots.lua` | Where pools appear in Classic's zones, on Forever's maps, which trunk each zone's wreckage has and what trunks hold (generated from VMaNGOS's world database) |
 | `Routes.lua` | Pool routes: a short loop past a zone's pools, drawn on the world map and followed with the game's waypoint; and what a pool's catch is worth |
 | `Plan.lua` | Plan my session: the best zone for a goal (gold, Cooking, Fishing, new catches or trunk pools), from your own catches, the atlas or Classic's odds, and its page |
+| `Biting.lua` | What's biting now: the fish that keep hours or a season (`B.FISH`, the only place those are kept), how each bites now, the alerts and the page. The planner weighs its odds by `B.Weight`; the book and the Cooking list describe them with `B.Describe` |
 | `Search.lua` | One search across catches, zones, pools, recipes, gear, ranks and settings |
 | `Controller.lua` | Controller support: the fishing and window buttons, window navigation in the gamepad interface, button icons and rumble |
 | `CleanView.lua` | "Hide the game's interface while fishing": UIParent faded (never hidden: that taints Blizzard's frames), OneCast's own frames and the tooltips kept |

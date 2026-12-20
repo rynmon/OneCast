@@ -15,7 +15,7 @@ ns.WhatsNew = WhatsNew
 
 local PROJECT_URL = "https://www.curseforge.com/wow/addons/onecast"
 local LINK = "addon:" .. ADDON .. ":whatsnew"
-local WIDTH, HEIGHT = 840, ns.UI.PAGE_HEIGHT -- as wide as the collection book, as tall as every page
+local WIDTH, HEIGHT = ns.UI.PAGE_WIDTH, ns.UI.PAGE_HEIGHT
 local LIST_WIDTH = 246
 local ROW_HEIGHT = 36
 local EDGE, GAP, HEADER = 10, 8, 24
@@ -401,6 +401,7 @@ local function CreateWindow()
 	-- Right of the portrait, above the inset: how much there is.
 	local summary = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 	summary:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 62, 6)
+	f.summary = summary -- after the tabs it shares with Feedback (Hub.lua)
 	summary:SetText(unread > 1
 		and string.format(L["%d new versions since you last looked, marked with a dot."], unread)
 		or string.format(L["%d versions and %d changes, newest first. Pick one to read it."], #ns.CHANGELOG, TotalChanges()))

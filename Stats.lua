@@ -2365,7 +2365,7 @@ local function RecordsView()
 		rows[i] = { id = e.id, icon = e.icon, quality = e.quality, right = date("%d %b", e.time),
 			name = (e.name or "?") .. (e.quantity and e.quantity > 1 and (" x" .. e.quantity) or ""),
 			note = (e.why == "new" and L["New for your collection. "] or e.why == "wanted" and L["Wanted. "] or "")
-				.. string.format(L["Caught in %s, %s."], e.zone or "?", date("%d %b %H:%M", e.time)) }
+				.. string.format(L["Caught in %s, %s."], e.zone or "?", ns.Clock(date("%d %b %H:%M", e.time))) }
 	end
 	return L["All-time records"], tiles, stats, rows, L["Notable catches"],
 		L["Nothing yet. Rare catches, wanted fish and new fish for your collection show here."]
@@ -3719,7 +3719,7 @@ local function ItemRow(parent, index, y)
 		if h then
 			-- A past session: everything it was.
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText((h.start and date("%A %d %B, %H:%M", h.start) or L["Session"]) .. "  ·  " .. (h.zone or "?"))
+			GameTooltip:SetText((h.start and ns.Clock(date("%A %d %B, %H:%M", h.start)) or L["Session"]) .. "  ·  " .. (h.zone or "?"))
 			GameTooltip:AddDoubleLine(L["Caught"], string.format(L["%d of %d"], h.catches, h.casts or h.catches), 1, 0.82, 0, 1, 1, 1)
 			GameTooltip:AddDoubleLine(L["Fishing time"], Stats.FormatDuration(h.time), 1, 0.82, 0, 1, 1, 1)
 			local rate = h.time and h.time >= 60 and h.catches / h.time * 3600
@@ -3936,7 +3936,8 @@ end
 
 -- The window's building blocks, shared by every window so they always match.
 ns.UI = {
-	PAGE_HEIGHT = WINDOW_HEIGHT, -- every page of the window: switching tabs only changes the width
+	PAGE_HEIGHT = WINDOW_HEIGHT, -- every page of the window
+	PAGE_WIDTH = 840, -- every page but the stats and the tackle box, so switching tabs doesn't resize it
 	CloseOwn = CloseOwn,
 	RememberPosition = RememberPosition,
 	ShowOnMap = ShowOnMap,

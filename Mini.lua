@@ -611,8 +611,8 @@ local function CreateCard(name)
 			return
 		end
 		self:Hide()
-		if mouse == "LeftButton" and self.achievement then
-			ns.Achievements.ShowPage()
+		if mouse == "LeftButton" and self.notice then
+			self.notice.open()
 		elseif mouse == "LeftButton" and self.itemID and ns.Book and ns.Collection and ns.Collection.IsFish(self.itemID) then
 			ns.Book.ShowCollection()
 			ns.Book.ShowFish(self.itemID)
@@ -620,10 +620,10 @@ local function CreateCard(name)
 	end)
 	c:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-		if self.achievement then
-			GameTooltip:SetText(self.achievement.title, 1, 0.82, 0)
-			GameTooltip:AddLine(self.achievement.text, 1, 1, 1, true)
-			GameTooltip:AddLine(L["Click: see your achievements. Right-click: dismiss."], 0.6, 0.8, 1, true)
+		if self.notice then
+			GameTooltip:SetText(self.notice.title, 1, 0.82, 0)
+			GameTooltip:AddLine(self.notice.text, 1, 1, 1, true)
+			GameTooltip:AddLine(self.notice.hint, 0.6, 0.8, 1, true)
 			GameTooltip:Show()
 			return
 		end
@@ -843,7 +843,7 @@ end
 -- sound; opts.progress: the collection's progress in the corner, or { caught, total } for it.
 local function ShowCard(l, header, opts)
 	local c, i = FreeCard()
-	c.itemID, c.link, c.achievement = l.id, l.link, nil
+	c.itemID, c.link, c.notice = l.id, l.link, nil
 	local icon = l.icon or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(l.id))
 	c.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
 	local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[l.quality or 1]
@@ -875,18 +875,26 @@ local function ShowCard(l, header, opts)
 	return PutUp(c, i, opts)
 end
 
+-- News that isn't a catch: { header, title, text, icon, corner, hint (its tooltip's last line), open
+-- (what a click does) }.
+function Mini.NoticeCard(n)
+	local c, i = FreeCard()
+	c.itemID, c.link, c.notice = nil, nil, n
+	c.icon:SetTexture(n.icon)
+	c.iconBorder:SetColorTexture(1, 0.82, 0, 0.9)
+	c.header:SetText(n.header)
+	c.name:SetText("|cffffffff" .. n.title .. "|r")
+	c.sub:SetText(n.text)
+	c.progress:SetText(n.corner or "")
+	return PutUp(c, i, {})
+end
+
 -- A fishing achievement earned: { title, text (what was done), icon, step, steps }. A click opens
 -- the achievements page.
 function Mini.AchievementCard(a)
-	local c, i = FreeCard()
-	c.itemID, c.link, c.achievement = nil, nil, a
-	c.icon:SetTexture(a.icon)
-	c.iconBorder:SetColorTexture(1, 0.82, 0, 0.9)
-	c.header:SetText(L["Achievement earned!"])
-	c.name:SetText("|cffffffff" .. a.title .. "|r")
-	c.sub:SetText(a.text)
-	c.progress:SetText(a.steps > 1 and string.format(L["%d of %d"], a.step, a.steps) or "")
-	return PutUp(c, i, {})
+	return Mini.NoticeCard({ header = L["Achievement earned!"], title = a.title, text = a.text, icon = a.icon,
+		corner = a.steps > 1 and string.format(L["%d of %d"], a.step, a.steps) or nil,
+		hint = L["Click: see your achievements. Right-click: dismiss."], open = function() ns.Achievements.ShowPage() end })
 end
 
 -- New for the collection (New catch card): `preview` and `test` say so in its heading. `progress`:

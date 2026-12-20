@@ -160,15 +160,18 @@ end
 ns.UI.UpdateEscape = UpdateWatcher
 
 local TAB_SIZE, TAB_GAP = 32, 14
+local GROUP_GAP = 14 -- more, between one group of tabs and the next
 local RAIL_TOP = 48 -- below the window's title bar
 local RAIL_TOP_LEFT = 72 -- below the portrait, on the left
 
--- The tabs, top to bottom. `open` shows that panel; the panel registers itself with Attach.
-local TABS = ns.Retranslate({
+-- The pages. `open` shows that panel; the panel registers itself with Attach.
+local PAGES = ns.Retranslate({
 	{ key = "session", hint = "/onecast stats", label = L["Session stats"], icon = "Interface\\Icons\\INV_Misc_Fish_68",
 		open = function() ns.Stats.Show() end },
 	{ key = "plan", hint = "/onecast plan", label = L["Plan my session"], icon = "Interface\\Icons\\INV_Misc_Map_01",
 		open = function() ns.Plan.ShowPage() end },
+	{ key = "biting", hint = "/onecast biting", label = L["What's biting now"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01",
+		open = function() ns.Biting.ShowPage() end },
 	{ key = "tackle", hint = "/onecast tackle", label = L["Tackle box"], icon = 466035,
 		open = function() ns.TackleBox.ShowWindow() end },
 	{ key = "wardrobe", hint = "/onecast wardrobe", label = L["Fishing wardrobe"], item = 19972, icon = "Interface\\Icons\\INV_Helmet_31",
@@ -191,8 +194,36 @@ local TABS = ns.Retranslate({
 		open = function() Hub.ShowOptions() end },
 })
 
-local panels = {}    -- frame -> function returning its tab key
-local tabsByKey = {} -- key -> TABS entry
+local pagesByKey = {} -- key -> PAGES entry
+for _, def in ipairs(PAGES) do
+	pagesByKey[def.key] = def
+end
+
+-- The side tabs, top to bottom: the pages each holds, and whether a new group starts with it. Two
+-- pages on one tab (its label and icon its own) have tabs of their own along their tops.
+local TABS = ns.Retranslate({
+	{ key = "session", pages = { "session" } },
+	{ key = "plan", pages = { "plan" } },
+	{ key = "biting", pages = { "biting" } },
+	{ key = "tackle", pages = { "tackle" }, group = true },
+	{ key = "wardrobe", pages = { "wardrobe" } },
+	{ key = "collection", pages = { "collection" }, group = true },
+	{ key = "progress", pages = { "journey", "achievements" }, label = L["Journey and achievements"] },
+	{ key = "camp", pages = { "camp" }, group = true },
+	{ key = "contest", pages = { "contest" } },
+	{ key = "about", pages = { "news", "feedback" }, label = L["What's new and feedback"], group = true },
+	{ key = "options", pages = { "options" } },
+})
+local tabByPage = {} -- a page's key -> its TABS entry
+for _, tab in ipairs(TABS) do
+	for _, key in ipairs(tab.pages) do
+		tabByPage[key] = tab
+	end
+end
+-- What each shared page's own tab says, where its name is too long or its version's in it.
+local SHORT = ns.Retranslate({ achievements = L["Achievements"], feedback = L["Feedback"] })
+
+local panels = {}    -- frame -> function returning its page's key
 local active         -- the panel open now
 local rail
 
@@ -223,11 +254,7 @@ end
 
 -- The rail ----------------------------------------------------------------------------------
 
-for _, def in ipairs(TABS) do
-	tabsByKey[def.key] = def
-end
-
--- The page open now, by its tab's key.
+-- The page open now, by its key.
 local function CurrentKey()
 	return active and panels[active] and panels[active]()
 end
@@ -242,14 +269,93 @@ local BADGES = {
 	end,
 }
 
+local function Waiting(page)
+	local badge = BADGES[page]
+	return badge and not (ns.db and ns.db.tabBadges == false) and badge() and true or false
+end
+
+-- A side tab has a dot for any of its pages; the pages' own tabs say which.
 function Hub.UpdateBadges()
 	if not (rail and rail:IsShown()) then
 		return
 	end
-	local on = not (ns.db and ns.db.tabBadges == false)
 	for _, tab in ipairs(rail.tabs) do
-		local badge = BADGES[tab.key]
-		tab.badge:SetShown(on and badge and badge() and true or false)
+		local any = false
+		for _, page in ipairs(tab.pages) do
+			any = any or Waiting(page)
+		end
+		tab.badge:SetShown(any)
+	end
+	for _, b in ipairs(active and active.sharedTabs or {}) do
+		b.badge:SetShown(Waiting(b.page))
+	end
+end
+
+-- Open a side tab: its one page; or of two, the one last open. A version you haven't read comes
+-- first, as its dot goes once you've seen it (Feedback's stays until you share your report).
+local function OpenTab(tab)
+	local page = ns.db and ns.db.tabPage and ns.db.tabPage[tab.key]
+	if tabByPage[page] ~= tab then
+		page = tab.pages[1]
+	end
+	if tabByPage.news == tab and Waiting("news") then
+		page = "news"
+	end
+	pagesByKey[page].open()
+end
+
+-- The tabs along the top of a page that shares its side tab, as the wardrobe's: one for each page.
+local function AddSharedTabs(frame, page)
+	local shared = tabByPage[page] and tabByPage[page].pages or {}
+	if #shared < 2 then
+		return
+	end
+	frame.Tabs = {}
+	for i, key in ipairs(shared) do
+		local name = frame:GetName() and frame:GetName() .. "Tab" .. i
+		local b = ns.UI.TryCreate("Button", name, frame, "PanelTopTabButtonTemplate")
+			or CreateFrame("Button", name, frame, "UIPanelButtonTemplate")
+		ns.Theme.Register(b, "button")
+		b:SetID(i)
+		b:SetText(SHORT[key] or pagesByKey[key].label)
+		b:SetWidth(math.max(90, (b:GetTextWidth() or 0) + 34))
+		if i == 1 then
+			b:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", 66, -60) -- on the inset's edge, clear of the portrait
+		else
+			b:SetPoint("LEFT", frame.Tabs[i - 1], "RIGHT", 2, 0)
+		end
+		b.badge = b:CreateTexture(nil, "OVERLAY", nil, 7)
+		b.badge:SetSize(10, 10)
+		b.badge:SetPoint("CENTER", b, "TOPRIGHT", -10, -8)
+		b.badge:SetTexture("Interface\\COMMON\\Indicator-Green")
+		b.badge:Hide()
+		b.page = key
+		b:SetScript("OnClick", function()
+			if key ~= page then
+				PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+				pagesByKey[key].open()
+			end
+		end)
+		frame.Tabs[i] = b
+	end
+	frame.sharedTabs = frame.Tabs
+	for i, key in ipairs(shared) do
+		if key == page then
+			if PanelTemplates_SetNumTabs and PanelTemplates_SetTab and frame:GetName() then
+				PanelTemplates_SetNumTabs(frame, #shared)
+				PanelTemplates_SetTab(frame, i)
+			else
+				frame.selectedTab = i
+			end
+		end
+	end
+	-- The page's line about itself goes after them.
+	if frame.summary then
+		frame.summary:ClearAllPoints()
+		frame.summary:SetPoint("LEFT", frame.Tabs[#shared], "RIGHT", 12, 0)
+		frame.summary:SetPoint("RIGHT", frame, "RIGHT", -14, 0)
+		frame.summary:SetJustifyH("LEFT")
+		frame.summary:SetWordWrap(false)
 	end
 end
 
@@ -260,9 +366,13 @@ local function UpdateTabs()
 	local current = CurrentKey()
 	Hub.LayoutTabs()
 	for _, tab in ipairs(rail.tabs) do
-		tab:SetChecked(tab.key == current)
+		tab:SetChecked(tabByPage[current] == tab.def)
 	end
 	if current and ns.db then
+		if tabByPage[current] and #tabByPage[current].pages > 1 then
+			ns.db.tabPage = ns.db.tabPage or {}
+			ns.db.tabPage[tabByPage[current].key] = current
+		end
 		ns.db.lastPage = current -- for the key binding that reopens the window
 	end
 	Hub.UpdateBadges()
@@ -281,11 +391,14 @@ function Hub.LayoutTabs()
 	if not rail then
 		return
 	end
-	local y = 0
+	local y, newGroup = 0, false
 	for _, tab in ipairs(rail.tabs) do
 		local shown = not TabHidden(tab.key)
 		tab:SetShown(shown)
+		newGroup = newGroup or tab.def.group -- a hidden tab's gap goes to the next on show
 		if shown then
+			y = y + (newGroup and y > 0 and GROUP_GAP or 0)
+			newGroup = false
 			tab:ClearAllPoints()
 			tab:SetPoint("TOPLEFT", 0, -y)
 			y = y + TAB_SIZE + TAB_GAP
@@ -305,7 +418,7 @@ function Hub.SideTabs()
 	for _, tab in ipairs(rail.tabs) do
 		if tab:IsShown() then
 			list[#list + 1] = tab
-			if tab.key == key then
+			if tabByPage[key] == tab.def then
 				current = #list
 			end
 		end
@@ -319,10 +432,8 @@ end
 
 local function HiddenCount()
 	local n = 0
-	for key in pairs(ns.db and ns.db.hiddenTabs or {}) do
-		if key ~= "options" then
-			n = n + 1
-		end
+	for _, tab in ipairs(TABS) do
+		n = n + (TabHidden(tab.key) and 1 or 0)
 	end
 	return n
 end
@@ -355,6 +466,7 @@ local function CreateRail()
 	r:Hide()
 	r.tabs = {}
 	for i, def in ipairs(TABS) do
+		local first = pagesByKey[def.pages[1]] -- its icon, and its label if it's the only page
 		-- After the spellbook's side tabs: an icon on a tab-shaped backing, lit when chosen.
 		local tab = CreateFrame("CheckButton", nil, r)
 		tab:SetSize(TAB_SIZE, TAB_SIZE)
@@ -367,7 +479,7 @@ local function CreateRail()
 		tab.back = back
 		local icon = tab:CreateTexture(nil, "ARTWORK")
 		icon:SetAllPoints()
-		icon:SetTexture((def.item and C_Item.GetItemIconByID(def.item)) or def.icon)
+		icon:SetTexture((first.item and C_Item.GetItemIconByID(first.item)) or first.icon)
 		icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 		tab.icon = icon
 		-- Built as textures with their blend mode set on them: the client ignores the blend mode
@@ -390,7 +502,7 @@ local function CreateRail()
 		tab.badge:SetPoint("CENTER", tab, "TOPRIGHT", -3, -3)
 		tab.badge:SetTexture("Interface\\COMMON\\Indicator-Green")
 		tab.badge:Hide()
-		tab.key, tab.label = def.key, def.label
+		tab.def, tab.key, tab.pages, tab.label = def, def.key, def.pages, def.label or first.label
 		tab:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		tab:SetScript("OnClick", function(self, button)
 			if button == "RightButton" then
@@ -401,14 +513,14 @@ local function CreateRail()
 			end
 			PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
 			Hub.TourSeen()
-			def.open()
+			OpenTab(def)
 			UpdateTabs()
 		end)
 		tab:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText(def.label)
-			if def.hint then
-				GameTooltip:AddLine(L["Also "] .. def.hint, 0.6, 0.8, 1)
+			GameTooltip:SetText(self.label)
+			for _, page in ipairs(def.pages) do
+				GameTooltip:AddLine(L["Also "] .. pagesByKey[page].hint, 0.6, 0.8, 1)
 			end
 			local key = GetBindingKey and GetBindingKey("ONECAST_WINDOW")
 			if key then
@@ -480,6 +592,7 @@ function Hub.Attach(key, frame, currentKey)
 	panels[frame] = currentKey or function()
 		return key
 	end
+	AddSharedTabs(frame, key)
 	ns.UI.CloseOwn(frame) -- its X works in combat too
 	ns.UI.EscapeCloses(frame, true)
 	if ns.CleanView then
@@ -569,12 +682,12 @@ end
 
 -- A page's name, by its tab's key.
 function Hub.Label(key)
-	return tabsByKey[key] and tabsByKey[key].label or ""
+	return pagesByKey[key] and pagesByKey[key].label or ""
 end
 
--- Open a page by its tab's key.
+-- Open a page by its key.
 function Hub.Open(key)
-	local def = tabsByKey[key] or tabsByKey.session
+	local def = pagesByKey[key] or pagesByKey.session
 	def.open()
 end
 
@@ -722,7 +835,7 @@ end
 -- setting, so the two always agree and a new option shows in both. As wide as the collection, a
 -- category at a time. The cast key is set here too, with the game's own binding (Onboarding.lua).
 
-local OPTIONS_WIDTH, ROW, HEADER, GAP = 840, 24, 26, 8
+local OPTIONS_WIDTH, ROW, HEADER, GAP = ns.UI.PAGE_WIDTH, 24, 26, 8
 local EDGE = 10
 local INDENT = 16 -- settings that belong to the one above
 -- Every label starts where a checkbox's does, and every value sits in the same place with its
@@ -1007,6 +1120,10 @@ local function CreateOptions()
 		check.label:SetWordWrap(false)
 		check.label:SetText(opt.label)
 		check.opt = opt
+		-- The AM/PM option's own words name both ways, so they stay as written.
+		local function Tooltip()
+			return opt.key == "clock12" and opt.tooltip or ns.Clock(opt.tooltip)
+		end
 		local function Now()
 			return OptionValue(opt.key, opt.char) and "on" or "off"
 		end
@@ -1014,10 +1131,10 @@ local function CreateOptions()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			SetOption(opt.key, self:GetChecked() and true or false)
 			f:Refresh() -- settings that belong to this one follow it
-			ShowDetail(opt.label, opt.tooltip, Now(), opt.cmd)
+			ShowDetail(opt.label, Tooltip(), Now(), opt.cmd)
 		end)
 		local function Enter()
-			Hover(line, opt.label, opt.tooltip, Now(), opt.cmd)
+			Hover(line, opt.label, Tooltip(), Now(), opt.cmd)
 		end
 		check:SetScript("OnEnter", Enter)
 		check:SetScript("OnLeave", function() Unhover(line) end)

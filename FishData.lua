@@ -26,8 +26,7 @@
 --
 -- Fields: id (item), name, cat ("fish", "special", "trophy", "bloated", "treasure"), zones (most
 -- common first), more ({ zone, source }), recipes ({ spell ID, name, profession, skill };
--- skill is left out where unknown: the client data doesn't hold required skill), when
--- ("night" or "day": bites only then in Classic), event ("extravaganza": bites only during
+-- skill is left out where unknown: the client data doesn't hold required skill), event ("extravaganza": bites only during
 -- the Stranglethorn Fishing Extravaganza in Classic). The game supplies icons, quality and
 -- flavour text.
 
@@ -291,7 +290,7 @@ ns.FISH = {
 		more = { { "Riverglades", "reported" } },
 		recipes = { { 20916, "Mithril Headed Trout", "Cooking", 175 }, { 1262990, "Fishing Rack", "Fishing", 140 } },
 	},
-	{ id = 13759, name = "Raw Nightfin Snapper", cat = "fish", when = "night",
+	{ id = 13759, name = "Raw Nightfin Snapper", cat = "fish",
 		zones = { "Moonglade", "Western Plaguelands", "Felwood", "The Hinterlands", "Deadwind Pass", "Eastern Plaguelands" },
 		recipes = { { 18243, "Nightfin Soup", "Cooking", 250 } },
 	},
@@ -330,7 +329,7 @@ ns.FISH = {
 		zones = { "Eastern Plaguelands", "Tanaris" },
 		recipes = { { 18242, "Hot Smoked Bass", "Cooking", 240 } },
 	},
-	{ id = 13760, name = "Raw Sunscale Salmon", cat = "fish", when = "day",
+	{ id = 13760, name = "Raw Sunscale Salmon", cat = "fish",
 		zones = { "Eastern Plaguelands", "Moonglade", "Deadwind Pass", "Western Plaguelands", "Winterspring", "Tanaris" },
 		more = { { "Riverglades", "reported" } },
 		recipes = { { 18244, "Poached Sunscale Salmon", "Cooking", 250 } },

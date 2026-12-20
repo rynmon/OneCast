@@ -637,10 +637,9 @@ local function FishNextNote(s)
 	if not s.known then
 		text = text .. "\n" .. L["You don't know this recipe yet."]
 	end
-	if s.data.when == "night" then
-		text = text .. "\n" .. L["In Classic it bites only at night, 18:00-06:00 realm time."]
-	elseif s.data.when == "day" then
-		text = text .. "\n" .. L["In Classic it bites only by day, 06:00-18:00 realm time."]
+	local hours = ns.Biting and ns.Biting.Describe(s.fish)
+	if hours then
+		text = text .. "\n" .. hours
 	end
 	return text
 end

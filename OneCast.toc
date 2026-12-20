@@ -58,6 +58,7 @@ Wardrobe.lua
 Journey.lua
 Achievements.lua
 Plan.lua
+Biting.lua
 Search.lua
 Controller.lua
 Onboarding.lua

@@ -85,7 +85,7 @@ A.LIST = ns.Retranslate({
 			item = 6360, icon = "Interface\\Icons\\INV_Misc_Fish_14" },
 		{ id = "bloated", title = L["Fit to burst"], text = L["Catch all %s bloated fish."], set = BLOATED,
 			item = 6645, icon = "Interface\\Icons\\INV_Misc_Fish_21" },
-		{ id = "clock", title = L["Day and night"], text = L["Catch the salmon that only bites by day and the snapper that only bites at night."], set = DAY_AND_NIGHT,
+		{ id = "clock", title = L["Day and night"], text = L["Catch the salmon that likes the afternoon and the snapper that likes the small hours."], set = DAY_AND_NIGHT,
 			item = 13760, icon = "Interface\\Icons\\INV_Misc_Fish_19" },
 		{ id = "rum", title = L["Yo ho ho"], text = L["Fish up all %s of the Rumsey Rums."], set = RUMS,
 			item = 21151, icon = "Interface\\Icons\\INV_Drink_04" },
@@ -354,7 +354,7 @@ end
 
 -- What a step asks for. (A few have no number in them, which string.format doesn't mind.)
 local function Task(a, step)
-	return string.format(a.steps[step] == 1 and a.one or a.text, Number(a, a.steps[step]))
+	return ns.Clock(string.format(a.steps[step] == 1 and a.one or a.text, Number(a, a.steps[step])))
 end
 
 local function Icon(a)
@@ -443,7 +443,7 @@ end
 -- The kinds on the left, with how many of each you've earned, and the chosen kind's on the
 -- right. It opens on "Nearly there": what's closest, and what you earned last.
 
-local WIDTH = 840
+local WIDTH = ns.UI.PAGE_WIDTH
 local LIST_WIDTH = 246
 local ROW_HEIGHT = 30
 local EDGE, GAP, HEADER = 10, 8, 24

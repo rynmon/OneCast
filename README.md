@@ -43,6 +43,15 @@ Say what you're after, and OneCast says where to fish. Open it from its tab, or 
 
 ![A pool route on Azshara's map: a blue loop through every stop, a waypoint on the next one, and the zone's gold an hour in OneCast's card](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/pool-route.png?v=1.3.0)
 
+### 🕰️ What's biting now
+Some fish keep hours. This page shows which are in, for how long, and when each is at its best. Open it from its tab, or type `/onecast biting`.
+
+- **Nightfin Snapper, Sunscale Salmon, Stonescale Eel, Winter Squid and Summer Bass:** each with its day drawn out, its season if it has one, and where you can catch it with your Fishing.
+- **Where you are:** everything that bites in your zone at this hour, commonest first.
+- **Tell me:** tick a fish, and a card says when it starts biting and when it's at its best. Turn the cards off in **Options > Alerts**.
+
+The hours are Classic's, in realm time. Catch a fish at an hour when it shouldn't bite, and the page learns it.
+
 ### 📊 Session stats
 ![The stats window's Session tab: the Fishing bar, the zone's status, fish, vendor and auction gold per hour, Luremaster's extra fish, your Fishing with gear, and each catch with its share and value, with what opened trunks held under them](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/stats.png?v=1.0.8)
 
@@ -199,7 +208,7 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 ![The Options tab: categories on the left, their settings in the middle (the theme, theme effects, side tabs and window scale first), and the one you hover explained on the right](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/options.png?v=1.0.8)
 
 - Built from WoW Forever's own art and UI style, so it looks like part of the game.
-- **One window for everything:** stats, tackle box, wardrobe, collection, Camp, Fisherman's journey, achievements, the Extravaganza, feedback, What's new and options, with side tabs to move between them. It opens wherever you last dragged it, on the page you had open.
+- **One window for everything:** stats, Plan my session, What's biting now, tackle box, wardrobe, collection, Camp, Fisherman's journey, achievements, the Extravaganza, feedback, What's new and options, with side tabs to move between them. Journey and achievements share a tab, as do What's new and feedback. It opens wherever you last dragged it, on the page you had open.
 - **Every setting in the window,** a category at a time, with each one explained beside it as you hover.
 - **Stays open while you need it:** Escape is left to the game's menu and windows, and Done fishing leaves the stats up. Either can close OneCast instead, if you'd rather (**Options → Stats and sessions**).
 - Scale the whole window (drag a corner, Ctrl + mouse wheel, or `/onecast scale`), or lock it in place.
@@ -231,6 +240,7 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 | `/onecast done` | Done fishing: weapons and gear back on |
 | `/onecast reset` | Start a new session |
 | `/onecast plan` | Where to fish for gold, Cooking, Fishing or new catches |
+| `/onecast biting` | Which fish are biting at this hour, and for how long |
 | `/onecast route` | A route round this zone's fishing pools, on or off (`/onecast route next` skips a place). In Booty Bay, a short one of its own |
 | `/onecast route trunks` | Only the pools with this zone's best trunk: Mithril Bound ones in Tanaris, Feralas, Azshara and Stranglethorn Vale |
 | `/onecast contest` | The Fishing Extravaganza page |

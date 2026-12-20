@@ -342,7 +342,7 @@ end
 -- A sentence for the fish's page in the book: when it bites, and what it's handed in for.
 function X.Describe(fishID)
 	local running, seconds = X.Status()
-	local text = L["Bites only during the Stranglethorn Fishing Extravaganza, "] .. L[X.SCHEDULE] .. "."
+	local text = L["Bites only during the Stranglethorn Fishing Extravaganza, "] .. ns.Clock(L[X.SCHEDULE]) .. "."
 	local rare = fishID and X.RARE[fishID]
 	if rare then
 		text = text .. L[" Fishbot 5000 in Booty Bay trades it for "] .. ItemName(rare[1], rare[2]) .. "."
@@ -696,7 +696,7 @@ end)
 -- The Extravaganza page: this week's contest, the race, getting ready and where they bite on
 -- the left; the rare fish, Jang's prizes and your contests on the right.
 
-local PAGE_WIDTH, EDGE, GAP, PAD = 660, 10, 8, 10
+local EDGE, GAP, PAD = 10, 8, 10
 local HEADER = 24
 local ROW = 20
 local GREY, GOOD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffffd100"
@@ -801,7 +801,7 @@ local function Paint()
 		return
 	end
 	local width = f.left:GetWidth()
-	width = (width and width > 0 and width or (PAGE_WIDTH - 10) / 2) - 2 * EDGE
+	width = (width and width > 0 and width or (ns.UI.PAGE_WIDTH - 10) / 2) - 2 * EDGE
 	local running, seconds = X.Status()
 	local c = X.Current()
 	local bags = X.TastyfishInBags()
@@ -813,7 +813,7 @@ local function Paint()
 	local card = f.week
 	local title, sub, color
 	if running == nil then
-		title, sub, color = L["Sundays, 14:00 to 16:00"], L["Realm time isn't known yet."], { 0.5, 0.5, 0.5 }
+		title, sub, color = ns.Clock(L["Sundays, 14:00 to 16:00"]), L["Realm time isn't known yet."], { 0.5, 0.5, 0.5 }
 	elseif c and c.won then
 		title, sub, color = GOOD .. L["You won this week|r"],
 			L["You're a Master Angler. Trade your Extravagant Extravaganza Coin with Jang in Booty Bay."], { 0.12, 1, 0 }
@@ -822,7 +822,7 @@ local function Paint()
 			string.format(L["Catch %d Speckled Tastyfish in Stranglethorn Vale and bring them to Riggle Bassbait in Booty Bay. The first %d win."], X.GOAL, X.WINNERS),
 			{ 0.12, 1, 0 }
 	else
-		title, sub = string.format(L["Starts in %s"], X.FormatWait(seconds)), L["Sundays, 14:00 to 16:00 realm time, in Stranglethorn Vale."]
+		title, sub = string.format(L["Starts in %s"], X.FormatWait(seconds)), ns.Clock(L["Sundays, 14:00 to 16:00 realm time, in Stranglethorn Vale."])
 		color = seconds <= 3 * 3600 and { 1, 0.82, 0 } or { 0.5, 0.5, 0.5 }
 	end
 	card:SetColor(color[1], color[2], color[3], running and 0.16 or 0.1)
@@ -1012,7 +1012,7 @@ local function CreatePage()
 	local f, inset = UI.CreateShell("OneCastContestFrame", L["Fishing Extravaganza"], ItemIcon(X.TASTYFISH))
 	page = f
 	f.strings, f.hovers = {}, {}
-	f:SetSize(PAGE_WIDTH, UI.PAGE_HEIGHT)
+	f:SetSize(UI.PAGE_WIDTH, UI.PAGE_HEIGHT)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetToplevel(true)
