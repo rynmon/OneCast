@@ -246,7 +246,7 @@ local function ItemText(id)
 end
 
 -- The trunks or rums among `ids` that none of your characters has caught, with the word they share dropped
--- (Iron Bound, Black Label); nil if you've had them all.
+-- (Iron Bound, Black Label), as lines of two; nil if you've had them all.
 local function Needed(ids, what)
 	local names = {}
 	for _, id in ipairs(ids) do
@@ -256,7 +256,14 @@ local function Needed(ids, what)
 			names[#names + 1] = what == "trunk" and name:gsub(" Trunk$", "") or name:gsub("^Rumsey Rum ", "")
 		end
 	end
-	return names[1] and table.concat(names, ", ")
+	if not names[1] then
+		return nil
+	end
+	local lines = {}
+	for i = 1, #names, 2 do
+		lines[#lines + 1] = names[i] .. (names[i + 1] and ", " .. names[i + 1] or "")
+	end
+	return lines
 end
 
 local function Percent(pct)
@@ -269,8 +276,9 @@ local function AddWorth(tooltip, pool)
 	if not (ns.Plan and ns.Routes) then
 		return
 	end
+	-- Without the coin's own colour, which would hide the line's.
 	local function Short(copper)
-		return ns.Stats.ShortGold(math.floor(copper + 0.5))
+		return (ns.Stats.ShortGold(math.floor(copper + 0.5)):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 	end
 	local worth = ns.Routes.PoolWorth(pool, ns.Plan.Price, (ZonePosition()))
 	if worth and worth >= 1 then
@@ -314,10 +322,12 @@ local function AddPoolLoot(tooltip, name, show)
 					tooltip:AddDoubleLine(ItemText(id), i == 1 and Percent(entry.pct) or "", 1, 1, 1, 0.7, 0.7, 0.7)
 				end
 			else
-				tooltip:AddDoubleLine(entry.what == "rum" and L["Rum"] or L["Trunk"], Percent(entry.pct), 1, 1, 1, 0.7, 0.7, 0.7)
-				local needed = Needed(entry.ids, entry.what)
-				if needed then
-					tooltip:AddLine("    " .. string.format(L["still to catch: %s"], needed), 0.12, 1, 0, true)
+				local needed, icon = Needed(entry.ids, entry.what), C_Item.GetItemIconByID(entry.ids[1])
+				tooltip:AddDoubleLine((icon and ("|T" .. icon .. ICON) or "") .. (entry.what == "rum" and L["Rum"] or L["Trunk"])
+					.. (needed and L["  |cff20ff20not caught yet|r"] or ""), Percent(entry.pct), 1, 1, 1, 0.7, 0.7, 0.7)
+				-- Which: a line for every two, as the game would wrap a long one back to the edge.
+				for _, line in ipairs(needed or {}) do
+					tooltip:AddLine("      " .. line, 0.62, 0.62, 0.62)
 				end
 			end
 		else
