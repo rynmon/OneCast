@@ -191,15 +191,15 @@ Your fishing, day by day. Pick a day, or a whole month, to see what you caught, 
 ### 🎨 Themes
 ![One stats window cut diagonally into four themes, each band in its own colours](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/themes.png?v=1.4.0)
 
-- **33 themes** recolour every OneCast window. Pick one in **Options → Look**, or step through them with `/onecast theme` (or name one: `/onecast theme voldun`).
-- Each is a place, not just a palette: its own **scenery** along the foot of each window, **particles** drifting over it (bubbles, snow, rain, embers, fireflies, falling leaves), an **emblem** in the title bar, and its own **water** in the Fishing bar.
+- **34 themes** recolour every OneCast window. Pick one in **Options → Look**, or step through them with `/onecast theme` (or name one: `/onecast theme voldun`).
+- Each is a place, not just a palette: its own **scenery** along the foot of each window, **particles** drifting over it (bubbles, snow, rain, embers, fireflies, falling leaves; **Winter Veil** adds twinkling Christmas lights), an **emblem** in the title bar, and its own **water** in the Fishing bar.
 - **Forever**, the default, is the game's own look. **Theme effects** keeps everything (Full), stills the particles (Still), or leaves only the colours. **Reduce motion** stills them too.
 
 | | Themes |
 |---|---|
 | **The game's own** | Forever, Dark, Class Colours |
 | **On the water** | Tidal, Abyss, Murloc, Darkshore, Stormsong |
-| **Around Azeroth** | Ashenvale, Azshara, Durotar, Silverpine, Hillsbrad, Marsh, Winterspring, Booty Bay, Golden Hour, Moonlit, Fisherman's Lodge, Deviate, Ember |
+| **Around Azeroth** | Ashenvale, Azshara, Durotar, Silverpine, Hillsbrad, Marsh, Winterspring, Winter Veil, Booty Bay, Golden Hour, Moonlit, Fisherman's Lodge, Deviate, Ember |
 | **Further afield** | Zuldazar, Vol'dun, Drustvar, Suramar, Shadowmoon, Fel, Mechagon, Bastion, Revendreth, Ardenweald |
 | **Your side** | Alliance, Horde |
 

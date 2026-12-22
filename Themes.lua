@@ -13,7 +13,7 @@ ns.Theme = Theme
 
 Theme.DEFAULT = "forever"
 Theme.ORDER = { "forever", "dark", "tidal", "abyss", "golden", "marsh", "moonlit", "lodge",
-	"bootybay", "murloc", "winterspring", "deviate", "ember", "ashenvale", "darkshore", "azshara",
+	"bootybay", "murloc", "winterspring", "winterveil", "deviate", "ember", "ashenvale", "darkshore", "azshara",
 	"durotar", "silverpine", "hillsbrad", "stormsong", "zuldazar", "voldun", "drustvar", "suramar",
 	"shadowmoon", "fel", "mechagon", "bastion", "revendreth", "ardenweald", "alliance", "horde",
 	"class" }
@@ -111,6 +111,16 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.76, 0.84, 0.94 },
 		header = { 0.72, 0.84, 0.98 },
 		button = { 0.66, 0.76, 0.90 },
+	},
+	-- The Feast of Winter Veil, Azeroth's Christmas: Greatfather Winter's red over evergreen,
+	-- with fairy lights strung along the top of each window.
+	winterveil = {
+		id = "winterveil",
+		label = L["Winter Veil"],
+		frame = { 1, 0.26, 0.22 },
+		inset = { 0.42, 0.72, 0.50 },
+		header = { 0.95, 0.27, 0.22 },
+		button = { 0.28, 0.66, 0.36 },
 	},
 	-- The Wailing Caverns' Deviate Fish: purple scales and a toxic green glow.
 	deviate = {
@@ -434,6 +444,7 @@ end
 -- vista: a scenery name (its -Back, -Mid and -Fore layers). motes: kind ("up", "down",
 -- "wander"), count, colour, size, speed, sway, alpha, twinkle, star (glint texture).
 -- emblem: an item whose icon badges the portrait. water: the bar's flipbook profession and tint.
+-- lights: the colours of a string of fairy lights along the window's top edge, in turn.
 Theme.SCENES = {
 	dark = { vista = "Underground", emblem = 13757,
 		motes = { kind = "up", count = 8, color = { 0.8, 0.8, 0.85 }, size = { 2, 3 }, speed = { 4, 9 }, sway = 6, alpha = 0.25 } },
@@ -455,6 +466,9 @@ Theme.SCENES = {
 		motes = { kind = "up", count = 14, color = { 0.55, 1, 0.75 }, size = { 2, 5 }, speed = { 10, 20 }, sway = 9, alpha = 0.35 } },
 	winterspring = { vista = "FrostfireRidge", emblem = 13755, water = { tint = { 0.85, 0.95, 1 } },
 		motes = { kind = "down", count = 22, color = { 1, 1, 1 }, size = { 2, 4 }, speed = { 8, 18 }, sway = 14, alpha = 0.6 } },
+	winterveil = { vista = "FrostfireRidge", emblem = 21524, water = { prof = "Blacksmithing", tint = { 1, 0.20, 0.16 } },
+		motes = { kind = "down", count = 30, color = { 1, 1, 1 }, size = { 2, 5 }, speed = { 8, 20 }, sway = 12, alpha = 0.7 },
+		lights = { { 1, 0.30, 0.25 }, { 1, 0.80, 0.30 }, { 0.30, 0.95, 0.35 }, { 0.45, 0.72, 1 } } },
 	deviate = { vista = "NorthernBarrens", emblem = 6522, water = { prof = "Alchemy" },
 		motes = { kind = "up", count = 10, color = { 0.5, 1, 0.4 }, size = { 2, 4 }, speed = { 3, 7 }, sway = 12, alpha = 0.45, twinkle = 0.8 } },
 	ember = { vista = "BlackrockMountain", emblem = 6359, water = { prof = "Blacksmithing" },
@@ -651,7 +665,6 @@ local function ApplyMotes(scene, spec)
 			m.tex:Hide()
 		end
 	end
-	scene.driver:SetShown(on and true or false)
 end
 
 local function StepMotes(scene, elapsed)
@@ -702,6 +715,129 @@ local function StepMotes(scene, elapsed)
 	end
 end
 
+-- Just over a window's metal border, which the game draws well above the window itself, and
+-- under its title.
+local function OverBorder(f)
+	local border = f.NineSlice
+	return (border and border.GetFrameLevel and border:GetFrameLevel() or f:GetFrameLevel()) + 6
+end
+
+-- Fairy lights: bulbs on a cord that dips between its hooks, along the window's top edge from
+-- the portrait to the close button. Each colour brightens in turn, slowly, so nothing flashes.
+local LIGHT_GAP = 19  -- between bulbs
+local LIGHT_SWAG = 6  -- bulbs from one hook to the next
+local LIGHT_SAG = 3   -- how far the cord dips
+local LIGHT_STEP = 0.05 -- seconds between brightness updates
+
+local function NewLight(holder)
+	local bulb = holder:CreateTexture(nil, "ARTWORK")
+	bulb:SetSize(6, 6)
+	bulb:SetColorTexture(1, 1, 1, 1)
+	local mask = holder:CreateMaskTexture()
+	mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(bulb)
+	bulb:AddMaskTexture(mask)
+	local glow = holder:CreateTexture(nil, "OVERLAY")
+	glow:SetTexture("Interface\\Cooldown\\star4")
+	glow:SetBlendMode("ADD")
+	glow:SetSize(20, 20)
+	glow:SetPoint("CENTER", bulb)
+	local cord = holder:CreateLine(nil, "BACKGROUND")
+	cord:SetThickness(1.5)
+	cord:SetColorTexture(0.06, 0.20, 0.10, 1)
+	return { bulb = bulb, glow = glow, cord = cord }
+end
+
+local function LightLevel(light, phase)
+	local level = 0.8 + 0.2 * math.sin(phase + light.turn)
+	light.bulb:SetAlpha(level)
+	light.glow:SetAlpha(level * level * 0.8)
+end
+
+local function LayoutLights(scene)
+	local holder, colors = scene.lightHolder, scene.lightColors
+	if not (holder and colors) then
+		return
+	end
+	local left = scene.noEmblem and 10 or 92 -- clear of the portrait and the emblem, which a small window lacks
+	local room = (scene.frame:GetWidth() or 0) - left - 30
+	local count = room > 0 and math.floor(room / LIGHT_GAP) + 1 or 0
+	scene.lightCount = count
+	local lastX, lastY
+	for i = 1, math.max(count, #scene.lights) do
+		local light = scene.lights[i]
+		if i <= count and not light then
+			light = NewLight(holder)
+			scene.lights[i] = light
+		end
+		light.bulb:SetShown(i <= count)
+		light.glow:SetShown(i <= count)
+		light.cord:SetShown(i > 1 and i <= count)
+		if i <= count then
+			local x = left + (i - 1) * LIGHT_GAP
+			local y = 2 - LIGHT_SAG * math.sin(math.pi * ((i - 1) % LIGHT_SWAG) / LIGHT_SWAG)
+			local turn = (i - 1) % #colors
+			local color = colors[turn + 1]
+			light.turn = turn * 2 * math.pi / #colors
+			light.bulb:SetVertexColor(color[1], color[2], color[3])
+			light.glow:SetVertexColor(color[1], color[2], color[3])
+			light.bulb:ClearAllPoints()
+			light.bulb:SetPoint("CENTER", holder, "TOPLEFT", x, y - 2)
+			if lastX then
+				light.cord:SetStartPoint("TOPLEFT", holder, lastX, lastY)
+				light.cord:SetEndPoint("TOPLEFT", holder, x, y)
+			end
+			lastX, lastY = x, y
+			LightLevel(light, math.pi / 4) -- how they stay when the effects are still
+		end
+	end
+end
+
+local function ApplyLights(scene, spec)
+	local effects = Effects()
+	local colors = spec and spec.lights and effects ~= "off" and spec.lights or nil
+	scene.lightColors = colors
+	scene.lightsMove = colors and effects == "all"
+	local holder = scene.lightHolder
+	if not colors then
+		if holder then
+			holder:Hide()
+		end
+		return
+	end
+	if not holder then
+		local f = scene.frame
+		if not (f and f.CreateLine) then
+			scene.lightColors, scene.lightsMove = nil, nil
+			return
+		end
+		holder = CreateFrame("Frame", nil, f)
+		holder:SetAllPoints()
+		holder:SetFrameLevel(OverBorder(f))
+		scene.lightHolder, scene.lights = holder, {}
+		f:HookScript("OnSizeChanged", function()
+			LayoutLights(scene)
+		end)
+	end
+	holder:Show()
+	LayoutLights(scene)
+end
+
+local function StepLights(scene, elapsed)
+	if not scene.lightsMove then
+		return
+	end
+	scene.lightWait = (scene.lightWait or 0) - elapsed
+	if scene.lightWait > 0 then
+		return
+	end
+	scene.lightWait = LIGHT_STEP
+	local phase = GetTime() * 1.5
+	for i = 1, scene.lightCount or 0 do
+		LightLevel(scene.lights[i], phase)
+	end
+end
+
 -- The emblem: the theme's item icon, round, in the title bar beside the portrait.
 local function ApplyEmblem(scene, spec)
 	local badge = scene.badge
@@ -727,7 +863,7 @@ local function ApplyEmblem(scene, spec)
 		badge = CreateFrame("Frame", nil, f)
 		badge:SetSize(16, 16)
 		badge:SetPoint("CENTER", f, "TOPLEFT", 74, -11)
-		badge:SetFrameLevel(f:GetFrameLevel() + 20)
+		badge:SetFrameLevel(OverBorder(f))
 		local ring = badge:CreateTexture(nil, "BACKGROUND")
 		ring:SetSize(19, 19)
 		ring:SetPoint("CENTER")
@@ -758,7 +894,9 @@ local function ApplyScene(scene, theme)
 	local spec = Theme.SCENES[theme.id]
 	ApplyVista(scene, spec)
 	ApplyMotes(scene, spec)
+	ApplyLights(scene, spec)
 	ApplyEmblem(scene, spec)
+	scene.driver:SetShown((scene.spec or scene.lightsMove) and true or false)
 end
 
 -- A window's scene lives on its main inset, behind everything on it.
@@ -767,11 +905,12 @@ local function AddScene(frame, inset, noEmblem)
 		return
 	end
 	local scene = { owner = inset, frame = frame, vista = {}, motes = {}, noEmblem = noEmblem }
-	-- Drives the particles; a hidden window's frames don't update, so it costs nothing then.
+	-- Drives the particles and the lights; a hidden window's frames don't update, so it costs nothing then.
 	scene.driver = CreateFrame("Frame", nil, inset)
 	scene.driver:Hide()
 	scene.driver:SetScript("OnUpdate", function(_, elapsed)
 		StepMotes(scene, elapsed)
+		StepLights(scene, elapsed)
 	end)
 	inset:HookScript("OnSizeChanged", function()
 		LayoutVista(scene)
