@@ -1402,6 +1402,7 @@ L["As far as Fishing goes. Well done!"] = "Дальше рыбная ловля 
 L["This rank is full: learn the next one to keep going."] = "Этот ранг заполнен: выучите следующий, чтобы расти дальше."
 L["About %d catch to the next point."] = "Примерно %d улов до следующего очка."
 L["About %d catches to the next point."] = "Примерно %d уловов до следующего очка."
+L["Skill up! (preview)"] = "Навык повышен! (пример)"
 L["%d%% of catches"] = "%d%% уловов"
 L["%s catches"] = "%s уловов"
 L["Achievement earned!"] = "Достижение получено!"

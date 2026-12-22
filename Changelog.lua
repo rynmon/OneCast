@@ -28,7 +28,7 @@ ns.CHANGELOG = {
 		sections = {
 			{ "New", {
 				{ "Fishing achievements.", "Goals from your first 100 catches to winning the Extravaganza. What you've already caught counts, on all your characters once each has logged in. A card tells you when you earn one.", open = "achievements" },
-				{ "Fishing log.", "Your fishing, day by day: what you caught, where and for how long. It starts with this version. Find it beside achievements, or type /onecast log.", open = "log" },
+				{ "Fishing log.", "Your fishing, day by day: what you caught, where and for how long. It starts with this version. Find it on the tab beside achievements.", open = "log" },
 				{ "What's biting now.", "Which of the fish that keep hours are in, like Nightfin Snapper and Stonescale Eel, for how long, and where. It also lists what bites where you are.", open = "biting" },
 				{ "Biting alerts.", "Click a fish's bell on that page, and a card tells you when it starts biting and when it's at its best.", open = "biting" },
 				{ "AM/PM times.", "Show every time as 6:00 PM rather than 18:00. Turn it on in Options > General.", open = "options:General" },
@@ -62,6 +62,7 @@ ns.CHANGELOG = {
 				{ "Gear guide.", "An item your game doesn't know could make the page redraw itself all the time it was open.", open = "wardrobe" },
 				{ "Links to the collection.", "With a search still typed there, clicking a zone or an achievement could show no fish. The link now clears it.", open = "collection" },
 				{ "Pop-out catch window.", "Names and prices that load late now show there without waiting for your next catch." },
+				{ "Skill-up card.", "Its bar stayed almost empty, however close you were to your cap. It now shows how far along you are." },
 				{ "Data report.", "A Hearthstone or a potion could be listed as a new fishing food. Those are gone from it.", open = "feedback" },
 				{ "Translations.", "Odds such as \"1 in 2,000\" and a few other words were still in English, and two pool names in French had a stray backslash." },
 			} },

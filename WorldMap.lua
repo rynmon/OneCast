@@ -197,7 +197,7 @@ local function Update()
 end
 WorldMap.Update = Update
 
-local MAX_MISSING = 8 -- named on its tooltip
+local MAX_MISSING = 6 -- named on its tooltip
 
 -- What the card hasn't room for: why the zone's hard for you, what each way of fishing it brings, and what
 -- you've still to catch there.
@@ -222,15 +222,31 @@ local function ShowTip(self)
 		end
 		local count = ns.Book and ns.Book.ZoneFishCount(zone)
 		if count and #count.missing > 0 then
-			local names = {}
-			for i = 1, math.min(MAX_MISSING, #count.missing) do
-				local fish = count.missing[i]
-				names[i] = ns.ItemName(fish.id, fish.name)
+			-- By name, but for trophies and bloated fish: a zone has the same few at every weight.
+			local names, trophies, bloated = {}, 0, 0
+			for _, fish in ipairs(count.missing) do
+				if fish.cat == "trophy" then
+					trophies = trophies + 1
+				elseif fish.cat == "bloated" then
+					bloated = bloated + 1
+				else
+					names[#names + 1] = ns.ItemName(fish.id, fish.name)
+				end
 			end
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddDoubleLine(L["Still to catch"], tostring(#count.missing), 1, 0.82, 0, 1, 1, 1)
-			GameTooltip:AddLine(table.concat(names, ", ") .. (#count.missing > MAX_MISSING and "  " .. string.format(L["+%d more"], #count.missing - MAX_MISSING) or ""),
-				1, 1, 1, true)
+			for i = 1, math.min(MAX_MISSING, #names) do
+				GameTooltip:AddLine(names[i], 1, 1, 1)
+			end
+			if #names > MAX_MISSING then
+				GameTooltip:AddLine(string.format(L["+%d more"], #names - MAX_MISSING), 0.62, 0.62, 0.62)
+			end
+			if trophies > 0 then
+				GameTooltip:AddDoubleLine(L["Trophies"], tostring(trophies), 0.72, 0.66, 0.55, 1, 1, 1)
+			end
+			if bloated > 0 then
+				GameTooltip:AddDoubleLine(L["Bloated"], tostring(bloated), 0.72, 0.66, 0.55, 1, 1, 1)
+			end
 		end
 	end
 	GameTooltip:AddLine(" ")

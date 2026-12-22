@@ -1402,6 +1402,7 @@ L["As far as Fishing goes. Well done!"] = "Weiter geht Angeln nicht. Gut gemacht
 L["This rank is full: learn the next one to keep going."] = "Dieser Rang ist voll: Lerne den nächsten, um weiterzukommen."
 L["About %d catch to the next point."] = "Etwa %d Fang bis zum nächsten Punkt."
 L["About %d catches to the next point."] = "Etwa %d Fänge bis zum nächsten Punkt."
+L["Skill up! (preview)"] = "Fertigkeit gestiegen! (Vorschau)"
 L["%d%% of catches"] = "%d%% der Fänge"
 L["%s catches"] = "%s Fängen"
 L["Achievement earned!"] = "Erfolg errungen!"

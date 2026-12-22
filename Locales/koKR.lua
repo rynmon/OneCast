@@ -1402,6 +1402,7 @@ L["As far as Fishing goes. Well done!"] = "더 이상 오를 수 없습니다. �
 L["This rank is full: learn the next one to keep going."] = "이 등급이 가득 찼습니다: 계속하려면 다음 등급을 배우세요."
 L["About %d catch to the next point."] = "다음 포인트까지 약 %d번 어획."
 L["About %d catches to the next point."] = "다음 포인트까지 약 %d번 어획."
+L["Skill up! (preview)"] = "숙련도 상승! (미리 보기)"
 L["%d%% of catches"] = "어획의 %d%%"
 L["%s catches"] = "%s 어획"
 L["Achievement earned!"] = "업적 달성!"

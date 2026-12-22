@@ -736,6 +736,7 @@ end
 -- against the rank's cap, on a bar, and what's next: about how many catches the next point
 -- takes, or with the rank full, that it's time to learn the next one. A click opens the
 -- journey's ranks. Classic is the rising "+1 Fishing" above.
+local BAR_LEFT, BAR_RIGHT = 70, 16 -- its bar, in from the card's sides
 local skillCard
 
 local function SkillCard()
@@ -745,8 +746,8 @@ local function SkillCard()
 		c.iconBorder:SetColorTexture(1, 0.82, 0, 0.9)
 		-- The rank as a bar along the foot of the card, as the Fishing bar is.
 		c.barBg = c:CreateTexture(nil, "ARTWORK")
-		c.barBg:SetPoint("BOTTOMLEFT", 70, 12)
-		c.barBg:SetPoint("BOTTOMRIGHT", -16, 12)
+		c.barBg:SetPoint("BOTTOMLEFT", BAR_LEFT, 12)
+		c.barBg:SetPoint("BOTTOMRIGHT", -BAR_RIGHT, 12)
 		c.barBg:SetHeight(4)
 		c.barBg:SetColorTexture(1, 1, 1, 0.12)
 		c.bar = c:CreateTexture(nil, "ARTWORK", nil, 1)
@@ -782,11 +783,8 @@ local function FillSkillCard(gained, rank, maxRank)
 	c.header:SetText(L["Skill up!"])
 	c.name:SetText(string.format("|cffffffff+%d %s|r", gained, name))
 	c.progress:SetText(maxRank and string.format("%d / %d", rank, maxRank) or tostring(rank))
-	local width = c.barBg:GetWidth()
-	if not width or width <= 0 then
-		width = CARD_WIDTH - 86
-	end
-	c.bar:SetWidth(math.max(1, width * math.min(1, rank / math.max(1, maxRank or rank))))
+	-- Not the bar's own width: the game has it wrong until the card's been placed and drawn.
+	c.bar:SetWidth(math.max(1, (CARD_WIDTH - BAR_LEFT - BAR_RIGHT) * math.min(1, rank / math.max(1, maxRank or rank))))
 	if maxRank and rank >= maxRank then
 		c.sub:SetText(maxRank >= 300 and L["As far as Fishing goes. Well done!"]
 			or L["This rank is full: learn the next one to keep going."])
@@ -833,6 +831,9 @@ function Mini.SkillCardSample(on, preview)
 	maxRank = maxRank and maxRank > 0 and maxRank or 225
 	rank = math.min(rank or 150, maxRank - 1)
 	local c = FillSkillCard(1, rank, maxRank)
+	if preview then
+		c.header:SetText(L["Skill up! (preview)"])
+	end
 	c:SetPoint("CENTER", ToastAnchor(), "CENTER")
 	c.left = preview and CARD_STAY or math.huge
 	c.hideAnim:Stop()
