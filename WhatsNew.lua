@@ -1,11 +1,11 @@
--- OneCast "What's new" window: versions listed on the left, the selected version's notes on the
--- right, the page-turn arrows under the list. Also the login chat line announcing the version,
--- with a clickable [What's new] link.
+-- OneCast "What's new" window: versions listed on the left by month, the selected version's notes
+-- on the right, and a search across every version's notes over the list. Also the login chat line
+-- announcing the version, with a clickable [What's new] link.
 --
 -- Laid out to be taken in at a glance. A release's main feature leads, on a card with a button
--- that opens it. The rest is in sections, each in its own colour (New, Changed, Fixed, Reported
--- by), with a button for each along the top that goes straight to it. A change is its name, what
--- it means under that, and, where it has one, a link to its page.
+-- that opens it. The rest is in sections, told apart by the thin bar beside each change (New,
+-- Changed, Fixed, Reported by). A change is its name and what it means, run together, and, where
+-- it has one, a link to its page. Notes too long for the page get a button for each section.
 
 local ADDON, ns = ...
 local L = ns.L -- translations (Locale.lua)
@@ -16,21 +16,24 @@ ns.WhatsNew = WhatsNew
 local PROJECT_URL = "https://www.curseforge.com/wow/addons/onecast"
 local LINK = "addon:" .. ADDON .. ":whatsnew"
 local WIDTH, HEIGHT = ns.UI.PAGE_WIDTH, ns.UI.PAGE_HEIGHT
-local LIST_WIDTH = 246
-local ROW_HEIGHT = 36
+local LIST_WIDTH = 262
+local ROW_HEIGHT = 24
 local EDGE, GAP, HEADER = 10, 8, 24
-local LIST_TOP = -GAP - HEADER - 4 -- the first version, under the list's header
-local ARROWS = 34                   -- the page-turn arrows under the list
+local LIST_TOP = -GAP - HEADER - 4  -- the first row, under the list's header
+local SEARCH = 28                   -- the search box, over the versions
 local JUMPS = 26                    -- the sections' buttons, over the notes
+local NOTES_HEIGHT = HEIGHT - 88 + LIST_TOP - EDGE -- the notes' part of the page, without those
+local MIN_LETTERS, MOST_FOUND = 2, 60 -- to search for, and changes shown at most
 
--- Each section's colour on the dark page, for its heading and its cards' bars.
+-- Each section's colour, on the bars beside its changes and nowhere else.
 local SECTION_COLOR = {
 	New = { 0.12, 1, 0 },
 	Changed = { 0.4, 0.7, 1 },
+	Improved = { 0.4, 0.7, 1 },
 	Fixed = { 1, 0.6, 0.2 },
 }
 local REPORTED_COLOR = { 0.8, 0.55, 1 }
-local GREY = "|cff9d9d9d"
+local GREY, GOLD = "|cff9d9d9d", "|cffffd100"
 
 local function SectionColor(name)
 	return name:find("^Reported by") and REPORTED_COLOR or SECTION_COLOR[name] or { 1, 0.82, 0 }
@@ -38,6 +41,7 @@ end
 
 local frame
 local selected = 1
+local query -- what's searched for, in lower case, or nil
 
 local function CountChanges(release)
 	local n = release.feature and #release.feature.points or 0
@@ -52,9 +56,37 @@ local function Name(lead)
 	return (lead:gsub("%.$", ""))
 end
 
--- What a version was about, for the list: its main feature, or else its first change.
+-- What a version was about, for the list: its short title, its main feature, or its first change.
 local function Headline(release)
-	return release.feature and release.feature.title or Name(release.sections[1][2][1][1])
+	return release.title or release.feature and release.feature.title or Name(release.sections[1][2][1][1])
+end
+
+local function ChangesText(n)
+	return n == 1 and L["1 change"] or string.format(L["%d changes"], n)
+end
+
+-- A release's changes with the searched words in them, its main feature's points too:
+-- { change, section name } each.
+local function Matches(release)
+	local out = {}
+	local function try(change, section)
+		if (change[1] .. " " .. change[2]):lower():find(query, 1, true) then
+			out[#out + 1] = { change, section }
+		end
+	end
+	local feature = release.feature
+	if feature then
+		try({ feature.title, feature.text, open = feature.open }, "New")
+		for _, point in ipairs(feature.points) do
+			try(point, "New")
+		end
+	end
+	for _, section in ipairs(release.sections) do
+		for _, change in ipairs(section[2]) do
+			try(change, section[1])
+		end
+	end
+	return out
 end
 
 -- How many versions came out since you last opened this page, kept until you log out or reload
@@ -139,9 +171,9 @@ local function Put(fs, x, y, width, text)
 	return math.ceil(fs:GetStringHeight() or 12)
 end
 
-local PAD = 12     -- inside the main feature's card, and beside a change's bar
-local LINE = 3     -- a name to what it means
-local SPACE = 11   -- one change to the next
+local PAD = 10     -- inside the main feature's card, and beside a change's bar
+local LINE = 2     -- the main feature's name to what it does
+local SPACE = 7    -- one change to the next
 
 -- The release's main feature: a gold card with its page's icon, a button that opens it, what it
 -- does, and its points.
@@ -157,12 +189,12 @@ local function Feature(content, feature, width, y)
 		edge:SetWidth(3)
 		edge:SetColorTexture(1, 0.82, 0, 0.95)
 		c.icon = c:CreateTexture(nil, "ARTWORK")
-		c.icon:SetSize(36, 36)
+		c.icon:SetSize(32, 32)
 		c.icon:SetPoint("TOPLEFT", PAD + 2, -PAD)
 		c.title = Text(c, "GameFontNormalLarge")
 		c.text = Text(c, "OneCastFontHighlightSmall")
 		c.button = CreateFrame("Button", nil, c, "UIPanelButtonTemplate")
-		c.button:SetPoint("TOPRIGHT", -PAD, -PAD - 6)
+		c.button:SetPoint("TOPRIGHT", -PAD, -PAD - 4)
 		c.button:SetText(L["Open"])
 		c.button:SetSize(math.max(80, (c.button:GetTextWidth() or 0) + 28), 24)
 		c.button:SetScript("OnClick", function(self) OpenPage(self.open) end)
@@ -174,11 +206,11 @@ local function Feature(content, feature, width, y)
 	card.button.open = feature.open
 
 	-- Beside the icon, clear of the button.
-	local x = PAD + 2 + 36 + 10
+	local x = PAD + 2 + 32 + 10
 	local beside = width - x - PAD - card.button:GetWidth() - 10
 	local h = PAD + Put(card.title, x, PAD, beside, feature.title) + LINE
 	h = h + Put(card.text, x, h, beside, feature.text)
-	h = math.max(h, PAD + 36) + 10
+	h = math.max(h, PAD + 32) + 6
 	for _, point in ipairs(feature.points) do
 		local p = Take("point", function()
 			local f = CreateFrame("Frame", nil, card)
@@ -191,27 +223,39 @@ local function Feature(content, feature, width, y)
 		end)
 		p:SetPoint("TOPLEFT", card, "TOPLEFT", x, -h)
 		p:SetPoint("TOPRIGHT", card, "TOPRIGHT", -PAD, -h)
-		local ph = Put(p.text, 11, 0, width - x - PAD - 11, "|cffffd100" .. point[1] .. "|r  " .. point[2])
+		local ph = Put(p.text, 11, 0, width - x - PAD - 11, GOLD .. Name(point[1]) .. "|r  " .. point[2])
 		p:SetHeight(ph)
-		h = h + ph + 6
+		h = h + ph + 4
 	end
-	h = h + PAD - 6
+	h = h + PAD - 4
 	card:SetHeight(h)
-	return y + h + 14
+	return y + h + 8
 end
 
--- A section's header, as every page's: its name in the section's colour, how many after it.
-local function Heading(content, section, color, y)
-	local h = Take("heading", function() return ns.UI.SectionHeader(content, 0) end)
-	h.text:SetText(section[1] .. "  " .. GREY .. "(" .. #section[2] .. ")|r")
-	h.text:SetTextColor(color[1], color[2], color[3])
+-- A header over some changes, as every page's: a section's, or a version's in a search, with a
+-- button to read that version whole.
+local function Heading(content, text, count, y, version)
+	local h = Take("heading", function()
+		local h = ns.UI.SectionHeader(content, 0)
+		h.read = ns.UI.HeaderButton(h)
+		h.read:SetPoint("RIGHT", -4, 0)
+		h.read:SetLabel(nil, L["Read it all"])
+		h.read:SetScript("OnClick", function(self)
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			WhatsNew.Read(self.version)
+		end)
+		return h
+	end)
+	h.text:SetText(text .. "  " .. GREY .. "(" .. count .. ")|r")
+	h.read.version = version
+	h.read:SetShown(version ~= nil)
 	h:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -y)
 	h:SetPoint("TOPRIGHT", content, "TOPRIGHT", 0, -y)
-	return y + HEADER + 8
+	return y + HEADER + 5
 end
 
--- A change: a thin bar in its section's colour, its name in gold with its page's link at the far
--- end, and what it means under both.
+-- A change: a thin bar in its section's colour, its name in gold and what it means after it, and
+-- its page's link at the far end.
 local function Change(content, change, color, width, y)
 	local r = Take("change", function()
 		local f = CreateFrame("Frame", nil, content)
@@ -219,15 +263,14 @@ local function Change(content, change, color, width, y)
 		f.bar:SetPoint("TOPLEFT", 2, 0)
 		f.bar:SetPoint("BOTTOMLEFT", 2, 0)
 		f.bar:SetWidth(2)
-		f.lead = Text(f, "OneCastFontNormalSmall")
 		f.note = Text(f, "OneCastFontHighlightSmall")
 		f.link = CreateFrame("Button", nil, f)
 		f.link:SetPoint("TOPRIGHT", -2, 2)
 		f.link.text = f.link:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 		f.link.text:SetPoint("RIGHT")
-		f.link.text:SetTextColor(0.44, 0.84, 1) -- a chat link's blue
+		f.link.text:SetTextColor(0.72, 0.66, 0.55)
 		f.link:SetScript("OnEnter", function(self) self.text:SetTextColor(1, 1, 1) end)
-		f.link:SetScript("OnLeave", function(self) self.text:SetTextColor(0.44, 0.84, 1) end)
+		f.link:SetScript("OnLeave", function(self) self.text:SetTextColor(0.72, 0.66, 0.55) end)
 		f.link:SetScript("OnClick", function(self) OpenPage(self.open) end)
 		return f
 	end)
@@ -243,8 +286,7 @@ local function Change(content, change, color, width, y)
 		r.link:SetSize(linkWidth, 16)
 		linkWidth = linkWidth + 12
 	end
-	local h = Put(r.lead, PAD, 0, width - PAD - linkWidth, Name(change[1])) + LINE
-	h = h + Put(r.note, PAD, h, width - PAD - 4, change[2])
+	local h = Put(r.note, PAD, 0, width - PAD - math.max(4, linkWidth), GOLD .. Name(change[1]) .. "|r  " .. change[2])
 	r:SetHeight(h)
 	return y + h + SPACE
 end
@@ -304,81 +346,164 @@ local function Jumps(release)
 	return true
 end
 
-local function RenderPage()
-	local release = ns.CHANGELOG[selected]
+local function RenderRelease(release, width)
 	local content = frame.content
-	ResetPools()
-
 	frame.pageHeader.text:SetText(L["Version "] .. release.version)
 	frame.meta:SetText(release.date .. (release.version == ns.VERSION and L["  ·  |cff20ff20installed|r"] or ""))
-	frame.PlaceNotes(Jumps(release) and JUMPS or 0)
-
-	local width = content:GetWidth()
 	local y = 0
 	if release.feature then
 		y = Feature(content, release.feature, width, y)
 	end
-	frame.sectionTops = {}
 	for i, section in ipairs(release.sections) do
-		local color = SectionColor(section[1])
 		frame.sectionTops[i] = y
-		y = Heading(content, section, color, y)
+		y = Heading(content, section[1], #section[2], y)
 		for _, change in ipairs(section[2]) do
-			y = Change(content, change, color, width, y)
+			y = Change(content, change, SectionColor(section[1]), width, y)
 		end
-		y = y + 6
+		y = y + 3
 	end
+	-- Only notes that need scrolling need a way to jump about in them.
+	frame.PlaceNotes(y > NOTES_HEIGHT and Jumps(release) and JUMPS or 0)
+	return y
+end
 
+-- Every change with the searched words in it, newest version first, under a header for each.
+local function RenderFound(width)
+	local content = frame.content
+	local y, shown, total = 0, 0, 0
+	for i, release in ipairs(ns.CHANGELOG) do
+		local found = Matches(release)
+		total = total + #found
+		if #found > 0 and shown < MOST_FOUND then
+			frame.sectionTops[i] = y
+			y = Heading(content, release.version .. "  " .. GREY .. release.date .. "|r", #found, y, i)
+			for _, match in ipairs(found) do
+				if shown < MOST_FOUND then
+					shown = shown + 1
+					y = Change(content, match[1], SectionColor(match[2]), width, y)
+				end
+			end
+			y = y + 3
+		end
+	end
+	frame.pageHeader.text:SetText(L["Search: "] .. "|cffffffff" .. query .. "|r")
+	frame.meta:SetText(shown < total and string.format(L["the newest %d of %d changes"], shown, total) or ChangesText(total))
+	frame.nothing:SetShown(total == 0)
+	frame.PlaceNotes(0)
+	return y
+end
+
+local function RenderPage()
+	local content = frame.content
+	ResetPools()
+	frame.sectionTops = {}
+	frame.nothing:Hide()
+	local width = content:GetWidth()
+	local y = query and RenderFound(width) or RenderRelease(ns.CHANGELOG[selected], width)
 	content:SetHeight(math.max(y, 1))
 	frame.ScrollTo(0)
 end
 
 -- List ----------------------------------------------------------------------------------
 
--- The list shows as many versions as fit, scrolled so the selected one is always in view
--- (the arrows and the mouse wheel move through the rest).
-local firstShown = 1
-
-local function Fit()
-	return math.max(1, math.floor((HEIGHT - 60 - 28 + LIST_TOP - ARROWS - EDGE) / ROW_HEIGHT))
-end
-
--- `free`: moved with the scroll bar, so the list needn't show the chosen version.
-local function UpdateList(free)
-	local fit = Fit()
-	if not free then
-		if selected < firstShown then
-			firstShown = selected
-		elseif selected >= firstShown + fit then
-			firstShown = selected - fit + 1
+-- The versions, newest first, a line for each month over its own. In a search, only those with
+-- something in them.
+local function Entries()
+	local entries, month = {}, nil
+	for i, release in ipairs(ns.CHANGELOG) do
+		local found = query and #Matches(release)
+		if found ~= 0 then
+			local its = release.date:match("%a+ %d+$") or release.date
+			if its ~= month then
+				month = its
+				entries[#entries + 1] = { month = month }
+			end
+			entries[#entries + 1] = { index = i, release = release, found = found }
 		end
 	end
-	local most = math.max(1, #frame.rows - fit + 1)
-	firstShown = math.max(1, math.min(firstShown, most))
-	frame.scrollBar:SetHeight(fit * ROW_HEIGHT)
-	frame.scrollBar:Set(firstShown - 1, most - 1, fit, #frame.rows)
-	for i, row in ipairs(frame.rows) do
-		local slot = i - firstShown
-		row:SetShown(slot >= 0 and slot < fit)
-		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", EDGE, LIST_TOP - slot * ROW_HEIGHT)
-		row:SetPoint("TOPRIGHT", -EDGE - 12, LIST_TOP - slot * ROW_HEIGHT)
-		local isSelected = i == selected
-		row.selectedBg:SetShown(isSelected)
-		row.selectedEdge:SetShown(isSelected)
-		local c = isSelected and HIGHLIGHT_FONT_COLOR or NORMAL_FONT_COLOR
-		row.label:SetTextColor(c.r, c.g, c.b)
-	end
-	frame.newer:SetEnabled(selected > 1)
-	frame.older:SetEnabled(selected < #ns.CHANGELOG)
-	local entry = ns.CHANGELOG[selected]
-	frame.pageLabel:SetText(string.format("%s  " .. GREY .. L["%d of %d|r"], entry and entry.version or "", selected, #ns.CHANGELOG))
+	return entries
 end
 
-local function Select(index)
-	selected = math.max(1, math.min(#ns.CHANGELOG, index))
-	UpdateList()
+local function Refresh(fromTop)
+	frame.list:SetEntries(Entries(), fromTop)
 	RenderPage()
+end
+
+-- A version picked: its notes, or in a search, its part of what was found.
+local function Pick(index)
+	if query then
+		frame.ScrollTo(frame.sectionTops[index] or frame.content:GetHeight())
+		return
+	end
+	selected = index
+	Refresh()
+end
+
+-- A version whole, from its header in a search.
+function WhatsNew.Read(index)
+	selected, query = index, nil
+	frame.search:SetText("")
+	Refresh()
+	-- In view in the list, too.
+	for at, entry in ipairs(frame.list.entries) do
+		if entry.index == index and (at <= frame.list.offset or at > frame.list.offset + #frame.list.rows) then
+			frame.list:ScrollTo(at - 3)
+		end
+	end
+end
+
+local function CreateRow(list, i, y)
+	local row = ns.UI.Card(list, "Button")
+	row:SetHeight(ROW_HEIGHT)
+	row:SetPoint("TOPLEFT", EDGE, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y) -- clear of the scroll bar
+	-- Chosen: a gold wash with the window's bar down its left.
+	row.selectedBg = row:CreateTexture(nil, "BACKGROUND", nil, 2)
+	row.selectedBg:SetAllPoints()
+	row.selectedBg:SetColorTexture(1, 0.82, 0, 0.12)
+	row.selectedEdge = row:CreateTexture(nil, "BORDER")
+	row.selectedEdge:SetPoint("TOPLEFT")
+	row.selectedEdge:SetPoint("BOTTOMLEFT")
+	row.selectedEdge:SetWidth(3)
+	row.selectedEdge:SetColorTexture(1, 0.82, 0, 0.95)
+	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row.month = row:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+	row.month:SetPoint("BOTTOMLEFT", 10, 5)
+	row.month:SetTextColor(0.72, 0.66, 0.55)
+	row.label = row:CreateFontString(nil, "OVERLAY", "OneCastFontNormalSmall")
+	row.label:SetPoint("LEFT", 10, 0)
+	-- What it was about, and a dot if it's new since you last looked.
+	row.about = row:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+	row.about:SetPoint("LEFT", 54, 0)
+	row.about:SetPoint("RIGHT", -16, 0)
+	row.about:SetJustifyH("LEFT")
+	row.about:SetWordWrap(false)
+	row.dot = row:CreateTexture(nil, "OVERLAY")
+	row.dot:SetSize(6, 6)
+	row.dot:SetPoint("RIGHT", -5, 0)
+	row.dot:SetColorTexture(0.12, 1, 0, 0.9)
+	row:SetScript("OnClick", function(self)
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		Pick(self.entry.index)
+	end)
+	return row
+end
+
+local function PaintRow(row, entry)
+	row.entry = entry
+	local release = entry.release
+	row:SetIndex(entry.index)
+	row:EnableMouse(release ~= nil)
+	row:SetEnabled(release ~= nil)
+	row.month:SetText(entry.month or "")
+	row.label:SetText(release and release.version or "")
+	row.about:SetText(release and (entry.found and GREY .. ChangesText(entry.found) .. "|r" or Headline(release)) or "")
+	row.dot:SetShown(release ~= nil and unread > 1 and entry.index <= unread)
+	local chosen = release ~= nil and not query and entry.index == selected
+	row.selectedBg:SetShown(chosen)
+	row.selectedEdge:SetShown(chosen)
+	local c = chosen and HIGHLIGHT_FONT_COLOR or NORMAL_FONT_COLOR
+	row.label:SetTextColor(c.r, c.g, c.b)
 end
 
 -- Window --------------------------------------------------------------------------------
@@ -396,87 +521,36 @@ local function CreateWindow()
 		and string.format(L["%d new versions since you last looked, marked with a dot."], unread)
 		or string.format(L["%d versions and %d changes, newest first. Pick one to read it."], #ns.CHANGELOG, TotalChanges()))
 
-	-- Left: the version list, under its header.
+	-- Left: the search, and the versions under it.
 	local list = CreateFrame("Frame", nil, inset)
 	list:SetPoint("TOPLEFT")
 	list:SetPoint("BOTTOMLEFT")
 	list:SetWidth(LIST_WIDTH)
 	local listHeader = UI.SectionHeader(list, -GAP)
 	listHeader.text:SetText(L["Versions"])
-	list:EnableMouseWheel(true)
-	list:SetScript("OnMouseWheel", function(_, delta)
-		Select(selected - delta)
+	f.search = UI.TryCreate("EditBox", "OneCastWhatsNewSearchBox", list, "SearchBoxTemplate")
+		or CreateFrame("EditBox", "OneCastWhatsNewSearchBox", list, "InputBoxTemplate")
+	f.search:SetHeight(20)
+	f.search:SetFontObject("OneCastFontHighlightSmall") -- not the chat font text boxes come with
+	f.search:SetAutoFocus(false)
+	f.search:SetPoint("TOPLEFT", EDGE + 6, LIST_TOP - 1)
+	f.search:SetPoint("TOPRIGHT", -EDGE, LIST_TOP - 1)
+	f.search:HookScript("OnTextChanged", function(self)
+		local text = strtrim(self:GetText() or ""):lower()
+		text = #text >= MIN_LETTERS and text or nil
+		if text ~= query then
+			query = text
+			Refresh(true)
+		end
 	end)
-
-	f.rows = {}
-	for i, release in ipairs(ns.CHANGELOG) do
-		local row = CreateFrame("Button", nil, list)
-		row:SetHeight(ROW_HEIGHT - 2)
-		UI.RowBackground(row, i)
-		-- Chosen: a gold wash with the window's bar down its left.
-		row.selectedBg = row:CreateTexture(nil, "BACKGROUND", nil, 2)
-		row.selectedBg:SetAllPoints()
-		row.selectedBg:SetColorTexture(1, 0.82, 0, 0.12)
-		row.selectedEdge = row:CreateTexture(nil, "BORDER")
-		row.selectedEdge:SetPoint("TOPLEFT")
-		row.selectedEdge:SetPoint("BOTTOMLEFT")
-		row.selectedEdge:SetWidth(3)
-		row.selectedEdge:SetColorTexture(1, 0.82, 0, 0.95)
-		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		row.label = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		row.label:SetPoint("TOPLEFT", 12, -4)
-		row.label:SetText(release.version)
-		row.date = row:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
-		row.date:SetPoint("TOPRIGHT", -8, -5)
-		row.date:SetText((release.date:gsub("(%a%a%a)%a+", "%1"))) -- "20 Dec 2026"
-		-- The one you're running.
-		row.count = row:CreateFontString(nil, "OVERLAY", "OneCastFontGreenSmall")
-		row.count:SetPoint("LEFT", row.label, "RIGHT", 8, 0)
-		row.count:SetText(release.version == ns.VERSION and L["Installed"] or "")
-		-- What it was about, on one line, and a dot if it's new since you last looked.
-		row.about = row:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-		row.about:SetPoint("BOTTOMLEFT", 12, 4)
-		row.about:SetPoint("BOTTOMRIGHT", -22, 4)
-		row.about:SetJustifyH("LEFT")
-		row.about:SetWordWrap(false)
-		row.about:SetTextColor(0.78, 0.78, 0.78)
-		row.about:SetText(Headline(release))
-		row.dot = row:CreateTexture(nil, "OVERLAY")
-		row.dot:SetSize(6, 6)
-		row.dot:SetPoint("BOTTOMRIGHT", -9, 7)
-		row.dot:SetColorTexture(0.12, 1, 0, 0.9)
-		row.dot:SetShown(unread > 1 and i <= unread)
-		row:SetScript("OnClick", function()
-			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-			Select(i)
-		end)
-		f.rows[i] = row
-	end
-	-- Its scroll bar, for the versions that don't fit: drag it, or press the track.
-	f.scrollBar = UI.ScrollBar(list, function(offset)
-		firstShown = offset + 1
-		UpdateList(true)
-	end)
-	f.scrollBar:SetPoint("TOPRIGHT", list, "TOPRIGHT", -EDGE + 2, LIST_TOP)
-
-	-- Under the list: the page-turn arrows either side of which version this is.
-	local function Tip(self, text)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText(text)
+	f.search:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText(L["Search"])
+		GameTooltip:AddLine(L["Finds every change with your words in it, in any version. The notes are in English."], 1, 1, 1, true)
 		GameTooltip:Show()
-	end
-	f.newer = UI.PageButton(list, "Prev")
-	f.newer:SetPoint("BOTTOMLEFT", EDGE - 2, 4)
-	f.newer:SetScript("OnClick", function() Select(selected - 1) end)
-	f.newer:SetScript("OnEnter", function(self) Tip(self, L["Newer version"]) end)
-	f.newer:SetScript("OnLeave", GameTooltip_Hide)
-	f.pageLabel = list:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	f.pageLabel:SetPoint("LEFT", f.newer, "RIGHT", 6, 0)
-	f.older = UI.PageButton(list, "Next")
-	f.older:SetPoint("LEFT", f.pageLabel, "RIGHT", 6, 0)
-	f.older:SetScript("OnClick", function() Select(selected + 1) end)
-	f.older:SetScript("OnEnter", function(self) Tip(self, L["Older version"]) end)
-	f.older:SetScript("OnLeave", GameTooltip_Hide)
+	end)
+	f.search:HookScript("OnLeave", GameTooltip_Hide)
+	f.list = UI.ScrollList(list, -LIST_TOP + SEARCH, HEIGHT - 88 + LIST_TOP - SEARCH - EDGE, ROW_HEIGHT, CreateRow, PaintRow)
 
 	-- Right: the version's header, and its notes scrolling under it.
 	local page = CreateFrame("Frame", nil, inset)
@@ -521,6 +595,11 @@ local function CreateWindow()
 	scroll:SetScript("OnMouseWheel", function(self, delta)
 		ScrollTo((self:GetVerticalScroll() or 0) - delta * 40)
 	end)
+	f.nothing = Text(page, "OneCastFontHighlightSmall")
+	f.nothing:SetPoint("TOPLEFT", EDGE + 4, LIST_TOP - 6)
+	f.nothing:SetTextColor(0.66, 0.66, 0.66)
+	f.nothing:SetText(L["No version mentions that. Try another word."])
+	f.nothing:Hide()
 	f.scroll, f.content, f.notesBar, f.ScrollTo = scroll, content, bar, ScrollTo
 
 	-- With a controller: the notes as one stop (the game's navigation can't reach a scroll bar
@@ -574,7 +653,9 @@ function WhatsNew.Show()
 	NoteUnread() -- before this version counts as read, below
 	frame = frame or CreateWindow()
 	frame:Show()
-	Select(1)
+	selected, query = 1, nil
+	frame.search:SetText("")
+	Refresh(true)
 	if ns.db then
 		ns.db.seenVersion = ns.VERSION
 	end

@@ -31,21 +31,20 @@ local WINDOW_WIDTH, WINDOW_HEIGHT = 340, 646 -- every page of the window is this
 local INSET_WIDTH, INSET_HEIGHT = WINDOW_WIDTH - 10, WINDOW_HEIGHT - 60 - 28
 local EDGE, GAP, HEADER_GAP, PAD = 10, 8, 4, 6
 local HEADER_HEIGHT = 24
-local BAR_TOP, BAR_HEIGHT = -GAP, 29 -- the professions window's bar art is 29 tall
-local STRIP_TOP, STRIP_HEIGHT = BAR_TOP - BAR_HEIGHT - GAP, 36 -- two lines: the place in full, then how it's going
+local BAR_TOP, BAR_HEIGHT = -GAP, HEADER_HEIGHT -- framed as the section headers are
+local STRIP_TOP, STRIP_HEIGHT = BAR_TOP - BAR_HEIGHT - HEADER_GAP, 38 -- two lines under the bar, as tiles under a header
 local SUMMARY_TOP = STRIP_TOP - STRIP_HEIGHT - GAP
 local TILES_TOP, TILE_HEIGHT, TILE_GAP = SUMMARY_TOP - HEADER_HEIGHT - HEADER_GAP, 44, 5
 local STATS_TOP = TILES_TOP - TILE_HEIGHT - HEADER_GAP
-local STAT_ROWS, STAT_HEIGHT = 8, 21 -- room around each line: one fact a row, the rest on hover
+local STAT_ROWS, STAT_HEIGHT = 9, 21 -- room around each line: one fact a row, the rest on hover
 local MAX_ROWS, ITEM_HEIGHT = 28, 22 -- enough for the list with the summary folded away
-local LATEST_HEIGHT = 40 -- the latest catch's card, above the session's list
 local VIEWS = ns.Retranslate({
 	{ key = "session", label = L["Session"], tip = L["This session: what you've caught, gold and fish per hour, and your skill."] },
 	{ key = "farm", label = L["Spots"], tip = L["Whether this zone is worth fishing, its spots best first, and where each fish bites best."] },
 	{ key = "records", label = L["Records"], tip = L["All-time records: your personal bests, notable catches, lifetime totals and past sessions."] },
 })
 local TABS_LEFT, TAB_GAP = 62, 2 -- top tabs start right of the portrait, and share the rest evenly
-local NOTABLE_SIZE = 40
+local NOTABLE_SIZE = 100
 local BEST_MIN_TIME = 15 * 60 -- fishing in a session before its rates can be a personal best
 
 local charDB
@@ -131,6 +130,9 @@ local function RefreshIfShown()
 	end
 	if ns.CatchWindow then
 		ns.CatchWindow.Refresh()
+	end
+	if ns.Log then
+		ns.Log.Refresh()
 	end
 	if ns.Mini then
 		ns.Mini.Refresh()
@@ -473,6 +475,9 @@ local function SkillHover(bar)
 	bar:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		Stats.SkillTooltip(GameTooltip)
+		if self.sided then
+			Stats.SkillAhead(GameTooltip)
+		end
 		GameTooltip:Show()
 	end)
 	bar:SetScript("OnLeave", GameTooltip_Hide)
@@ -927,6 +932,9 @@ function Containers.Loot(containerID)
 	end
 	Add(Session())
 	Add(charDB.lifetime)
+	for _, l in ipairs(loot) do
+		Stats.BestCatch(l.id, l.quantity, CurrentZone())
+	end
 	local today = Stats.Today()
 	if today then
 		Add(today)
@@ -1023,7 +1031,7 @@ function Stats.PriceInfo(itemID)
 	return v.auction, source, age
 end
 
--- The diary: what each day's fishing came to, by character, for a fishing log to look back on.
+-- The diary: what each day's fishing came to, by character, for the fishing log (Log.lua) to look back on.
 -- OneCastDB.diary[GUID] = { today = totals as a session's, with its `day`, days = { { day = 20261220
 -- (your own clock's), casts, catches, time, vendor, auction (nil with no prices), skill (your Fishing
 -- by the end of it), zones = { [zone] = catches }, items = { [itemID] = how many },
@@ -1039,6 +1047,7 @@ local function FoldDay(t)
 	return { day = t.day, casts = t.casts, catches = t.catches, time = t.activeTime, vendor = t.vendor, auction = t.auction,
 		skill = t.skill, zones = next(t.zones) and t.zones or nil, items = Counts(t.items), got = Counts(t.contents) }
 end
+Stats.FoldDay = FoldDay -- for the fishing log (Log.lua)
 
 -- Today's totals; the day before's are put away first, small, at what they were worth then.
 function Stats.Today()
@@ -1120,8 +1129,16 @@ end
 local function AddNotable(zone, l, why)
 	table.insert(charDB.notable, 1, { time = GetServerTime(), zone = zone, id = l.id, name = l.name,
 		icon = l.icon, quality = l.quality, quantity = l.quantity, why = why })
-	for i = #charDB.notable, NOTABLE_SIZE + 1, -1 do
-		charDB.notable[i] = nil
+	-- Over the limit, the oldest goes; but a first catch only ever comes once, so those go last.
+	while #charDB.notable > NOTABLE_SIZE do
+		local drop = #charDB.notable
+		for i = #charDB.notable, 2, -1 do
+			if charDB.notable[i].why ~= "new" then
+				drop = i
+				break
+			end
+		end
+		table.remove(charDB.notable, drop)
 	end
 end
 
@@ -1136,11 +1153,44 @@ local function Best(key, value, zone)
 	end
 end
 
+-- The most valuable catch: what one bite, or one thing out of a trunk, came to.
+function Stats.BestCatch(id, quantity, zone, time)
+	local price = Stats.ItemPrice(id)
+	local worth = price and price * (quantity or 1) or 0
+	local best = charDB.bests.catch
+	if worth > 0 and (not best or worth > best.value) then
+		charDB.bests.catch = { value = worth, time = time or GetServerTime(), zone = zone, id = id, quantity = quantity }
+	end
+end
+
+-- The two bests that came later than the rest, from what was kept before them: the most valuable session
+-- from the past ones, and the most valuable catch from the catch log.
+function Stats.SeedBests()
+	local bests = charDB.bests
+	if not bests.worth then
+		for _, h in ipairs(charDB.history or {}) do
+			local worth = math.max(h.auction or 0, h.vendor or 0)
+			if worth > 0 and (not bests.worth or worth > bests.worth.value) then
+				bests.worth = { value = worth, time = h.start, zone = h.zone }
+			end
+		end
+	end
+	if not bests.catch then
+		for _, e in ipairs(charDB.log) do
+			if e.id then
+				Stats.BestCatch(e.id, e.quantity, e.zone, e.time)
+			end
+		end
+	end
+end
+
 local function UpdateBests(zone)
 	local s = Session()
+	local v = Value(Worth(s))
+	Stats.SeedBests() -- the best of the past sessions first, or this one would count as the best yet
+	Best("worth", v.priced and v.auction or v.vendor, zone)
 	if s.activeTime >= BEST_MIN_TIME then
 		Best("rate", PerHour(s), zone)
-		local v = Value(Worth(s))
 		Best("vendor", v.vendor / s.activeTime * 3600, zone)
 		Best("auction", v.priced and v.auction / s.activeTime * 3600, zone)
 	end
@@ -1540,6 +1590,7 @@ local function OnLootReady(autoLooted)
 		if why then
 			AddNotable(zone, l, why)
 		end
+		Stats.BestCatch(l.id, l.quantity, zone)
 	end
 	UpdateBests(zone)
 	if today then
@@ -1694,29 +1745,34 @@ local function OnFishEscaped()
 	RefreshIfShown()
 end
 
--- Fish per hour with and without a lure, each only after enough fishing to mean something.
-local LURE_RATE_MIN_TIME = 5 * 60
-
-function Stats.LureRates()
-	local rates = { }
-	for _, key in ipairs({ "with", "without" }) do
-		local r = charDB.lureRates[key]
-		if r.time >= LURE_RATE_MIN_TIME then
-			rates[key] = r.catches / r.time * 3600
-		end
-	end
-	return rates
-end
-
--- The session for the minimap tooltip: "12 of 15 caught · 40/hr", or nil before the first cast.
-function Stats.Summary()
+-- The session in short, for the mini bar and the minimap: how many fish and how fast, their gold and
+-- the gold an hour, how many got away, and `caught` in full. Nil before the first cast. The rates are
+-- nil for the first minute, and the gold's worked out again only on a catch, or every ten seconds.
+local miniGold = {}
+function Stats.MiniSession()
 	local s = Session()
 	if s.casts == 0 then
 		return nil
 	end
-	local rate = PerHour(s)
-	return string.format(L["%d of %d caught%s"], s.catches, s.casts,
-		rate and string.format(L["  ·  %.0f/hr"], rate) or "")
+	if miniGold.session ~= s or miniGold.catches ~= s.catches or GetTime() - miniGold.at >= 10 then
+		miniGold.session, miniGold.catches, miniGold.at = s, s.catches, GetTime()
+		miniGold.worth = Stats.WorthNow(s)
+	end
+	local rate, worth = PerHour(s), miniGold.worth
+	return {
+		fish = string.format(L["%d fish"], s.catches),
+		rate = rate and string.format(L["%.0f/hr"], rate),
+		gold = worth > 0 and Stats.ShortGold(worth) or "",
+		goldRate = rate and worth > 0 and Stats.ShortGold(worth / s.activeTime * 3600) or nil,
+		escapes = s.escapes or 0,
+		caught = Stats.CaughtText(s),
+	}
+end
+
+-- That as one line, for the minimap tooltip: "12 fish · 85/hr · 4.2g".
+function Stats.Summary()
+	local s = Stats.MiniSession()
+	return s and s.fish .. (s.rate and "  ·  " .. s.rate or "") .. (s.gold ~= "" and "  ·  " .. s.gold or "")
 end
 
 -- Most caught first, or by `sort`: "value" (what the stack is worth), "latest" (the last you
@@ -1882,32 +1938,6 @@ local function GoldTile(value, seconds, what)
 			or L[" Auctionator, TSM, Naowh Forever or Forever Profiteer add auction prices."]))
 end
 
--- Vendor and auction gold per hour of fishing, as two tiles.
-local function VendorTile(value, seconds, what)
-	local copper = value.vendor
-	return Tile(copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600), L["vendor/hr"],
-		string.format(L["What %s sells to a vendor for, per hour of fishing."], what))
-end
-
-
-local function AuctionTile(value, seconds, what)
-	local copper, priced = value.auction, value.priced
-	local tip = L["Needs Auctionator, TradeSkillMaster, Naowh Forever or Forever Profiteer, with prices from the auction house."]
-	if priced then
-		tip = string.format(L["What %s is worth at auction, per hour of fishing.\n\nPrices from: %s"], what, PriceSources(value.sources))
-			.. L[AUCTION_NOTE] .. (value.unpriced and L["\nScan at the auction house to price the rest."] or "") .. AgeNote()
-	elseif #Stats.PriceSources() > 0 then
-		local names = {}
-		for _, source in ipairs(Stats.PriceSources()) do
-			names[#names + 1] = source.name
-		end
-		tip = L["No auction prices yet for "] .. what .. L[". Price addon: "] .. table.concat(names, ", ")
-			.. L[". Scan at the auction house to fill them in."]
-	end
-	return Tile(priced and copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600),
-		L["auction/hr"], tip)
-end
-
 -- What items are worth, to a vendor and at auction: "1g 73s vendor  ·  9g 75s AH".
 local function WorthText(value, items)
 	local text = ShortGold(value.vendor) .. GREY .. (value.loading and L[" vendor (loading)|r"] or L[" vendor|r"])
@@ -1923,8 +1953,9 @@ local function WorthText(value, items)
 	return text
 end
 
--- The Worth row: short gold on the row, every coin on hover.
-local function WorthRow(value, items)
+-- The Worth row: short gold on the row, every coin on hover. `past`: a zone's or a lifetime's catch, long
+-- since sold or eaten, so nothing about cooking it.
+local function WorthRow(value, items, past)
 	return { L["Worth"], WorthText(value, items), {
 		tip = function(tooltip)
 			tooltip:SetText(L["What it's worth"])
@@ -1938,7 +1969,7 @@ local function WorthRow(value, items)
 			end
 			-- Catch to cook to sell: the fish worth more cooked, with recipes you know.
 			local gain, fish = 0, 0
-			if ns.Cooking then
+			if ns.Cooking and not past then
 				gain, fish = ns.Cooking.Gain(items)
 			end
 			if gain > 0 then
@@ -1948,6 +1979,84 @@ local function WorthRow(value, items)
 			end
 		end,
 	} }
+end
+
+-- What it all comes to so far, as a tile: at auction where it's priced, else to a vendor, with the Worth
+-- row's breakdown on hover.
+function Stats.WorthTile(value, items, past)
+	local copper = value.priced and value.auction or value.vendor
+	local old = value.priced and ns.Prices and select(2, ns.Prices.AgeText())
+	local tile = Tile(copper > 0 and ShortGold(copper) .. (old and " |cffff8040!|r" or ""), L["worth"])
+	local Tip = WorthRow(value, items, past)[3].tip
+	tile.tip = function(tooltip)
+		Tip(tooltip)
+		if not value.priced and not past and next(items) and ns.Prices and ns.Prices.CanScan() then
+			tooltip:AddLine(L["At the auction house, the scan button at the bottom prices your catch."], 0.6, 0.8, 1, true)
+		elseif value.priced and value.unpriced then
+			tooltip:AddLine(L["Some of it has no auction price yet, and counts at the vendor's. A scan at the auction house fills it in."],
+				0.8, 0.8, 0.8, true)
+		end
+	end
+	return tile
+end
+
+-- The lure on your pole, counting down; or with none on, the one that's ready, or what's stopping it.
+-- Luremaster's extra fish, once a lured catch has been counted, go with it. Nil if you don't use lures.
+function Stats.LureRow(s)
+	local Lure, lm = ns.Lure, s.luremaster
+	lm = lm and lm.lured > 0 and lm or nil
+	if not (Lure and (lm or Lure.StatusLine())) then
+		return nil
+	end
+	local function Value()
+		local left, extra = Lure.Left(), lm and string.format(L["%s+%d extra fish|r"], lm.extra > 0 and GREEN or "", lm.extra)
+		if left <= 0 then
+			local line, problem = Lure.StatusLine()
+			return line and (problem and RED or GREY) .. line .. "|r" or extra or GREY .. "-|r"
+		end
+		local text = (left < 60 and RED or "") .. string.format(L["%s left"], Lure.Clock(left)) .. (left < 60 and "|r" or "")
+		return extra and text .. SEP .. extra or text
+	end
+	return { L["Lure"], Value(), {
+		live = Value,
+		tip = function(tooltip)
+			tooltip:SetText(L["Lure"])
+			local line, problem = Lure.StatusLine()
+			if line then
+				tooltip:AddLine(line, 1, problem and 0.3 or 1, problem and 0.3 or 1, true)
+			end
+			if lm then
+				tooltip:AddLine(" ")
+				tooltip:AddLine(L["Luremaster"], 1, 0.82, 0)
+				tooltip:AddLine(L["Your Legacy tree talent: while a lure is on, a chance of an extra fish. "]
+					.. L["These are the extra fish it's given you this session, out of your catches with a lure on."], 1, 1, 1, true)
+				tooltip:AddDoubleLine(L["This session"], string.format(L["+%d from %d lured catches"], lm.extra, lm.lured),
+					1, 0.82, 0, 1, 1, 1)
+				local life = charDB.lifetime.luremaster
+				if life then
+					tooltip:AddDoubleLine(L["All time"], string.format(L["+%d from %d lured catches"], life.extra, life.lured),
+						1, 0.82, 0, 1, 1, 1)
+				end
+			end
+			tooltip:AddLine(" ")
+			tooltip:AddLine(L["Click: open the tackle box"], 0.6, 0.8, 1)
+		end,
+		click = function()
+			ns.TackleBox.ShowWindow()
+		end,
+	} }
+end
+
+-- Fishing food while it's on: what it adds and how long is left.
+function Stats.FoodRow()
+	local function Value()
+		local bonus, left = ns.Food.Active()
+		if not bonus then
+			return GREY .. "-|r"
+		end
+		return GREEN .. "+" .. bonus .. "|r" .. (left and SEP .. string.format(L["%s left"], ns.Lure.Clock(left)) or "")
+	end
+	return ns.Food and ns.Food.Active() and { L["Fishing food"], Value(), { live = Value } } or nil
 end
 
 -- The pools' row: what they've given and their gold an hour, with open water's beside it on hover. A
@@ -1994,13 +2103,57 @@ local function CatchesAndTime(catches)
 	return text
 end
 
--- What a stack is worth, short: at auction if a price addon has it, else the vendor's. "" if nothing.
+-- What goes at the right of the Fishing bar: the skill gained this session and how far the next point is; at
+-- a rank's cap, that you need training; at the highest there is, what it comes to with gear, lure and food.
+function Stats.SkillSide()
+	local rank, maxRank, modifier = FishingSkill()
+	if not rank then
+		return nil
+	end
+	local gained = SkillGained(Session())
+	local up = gained > 0 and GREEN .. "+" .. gained .. "|r" or nil
+	local ahead
+	if rank >= maxRank and maxRank >= Stats.TopSkill() then
+		-- With nothing added, the rank's own name: Artisan.
+		local ranks = ns.Journey and ns.Journey.RANKS
+		ahead = modifier > 0 and string.format(L["%d in all"], rank + modifier) or ranks and ranks[#ranks].name
+	elseif rank >= maxRank then
+		ahead = "|cffff8040" .. L["train to go higher"] .. "|r"
+	else
+		local togo = CatchesToGo(rank, 1)
+		ahead = string.format(togo == 1 and L["%d catch to %d"] or L["%d catches to %d"], togo, rank + 1)
+	end
+	return up and ahead and up .. SEP .. ahead or up or ahead
+end
+
+-- The same in full, under the breakdown in the bar's tooltip.
+function Stats.SkillAhead(tooltip)
+	local rank, maxRank = FishingSkill()
+	if not rank then
+		return
+	end
+	local s = Session()
+	local gained = SkillGained(s)
+	local hourly = gained > 0 and Rate(gained, s.activeTime)
+	local top = rank >= maxRank and maxRank >= Stats.TopSkill()
+	if top and gained <= 0 then
+		return
+	end
+	tooltip:AddLine(" ")
+	tooltip:AddDoubleLine(L["Gained this session"], (gained > 0 and GREEN .. "+" .. gained .. "|r" or "+0")
+		.. (hourly and SEP .. string.format(L["%.0f/hr"], hourly) or ""), 1, 0.82, 0, 1, 1, 1)
+	if rank < maxRank then
+		tooltip:AddDoubleLine(L["Next point"], CatchesAndTime(CatchesToGo(rank, 1)), 1, 0.82, 0, 1, 1, 1)
+		tooltip:AddDoubleLine(string.format(L["To %d"], maxRank), CatchesAndTime(CatchesToGo(rank, maxRank - rank)), 1, 0.82, 0, 1, 1, 1)
+	elseif not top then
+		tooltip:AddLine(L["At this rank's cap: a Fishing trainer teaches the next."], 1, 0.5, 0.25, true)
+	end
+end
+
+-- What a stack is worth, in copper: at auction if a price addon has it, else the vendor's. "" if nothing.
 local function StackWorth(itemID, count)
 	local price = AuctionPrice(itemID) or VendorPrice(itemID)
-	if not price or price <= 0 then
-		return ""
-	end
-	return "  " .. ShortGold(price * count)
+	return price and price > 0 and price * count or ""
 end
 
 Stats.ShortGold = ShortGold
@@ -2027,7 +2180,7 @@ function Stats.CatchWorth(totals, id, count)
 	return worth > 0 and worth or nil
 end
 
--- Items as rows with their count, share of the catch and worth: "x43  77%  1.2g". `totals`,
+-- Items as rows with their count, share of the catch and worth in columns (Stats.AlignRows). `totals`,
 -- when given, has what was inside the trunks: a trunk is worth what came out of it.
 local function ShareRows(items, sort, totals)
 	local list = SortedItems(items, sort, totals)
@@ -2040,15 +2193,18 @@ local function ShareRows(items, sort, totals)
 		else
 			worth = Stats.CatchWorth(totals, r.id, r.count)
 		end
-		r.right = string.format("x%d" .. GREY .. "  %d%%|r", r.count, math.floor(r.count / math.max(total, 1) * 100 + 0.5))
-			.. (worth and ("  " .. ShortGold(worth)) or "")
+		r.cells = { "x" .. r.count, string.format(GREY .. "%d%%|r", math.floor(r.count / math.max(total, 1) * 100 + 0.5)),
+			worth or "" }
 		r.opened = totals and totals.inside and totals.inside[r.id] and true or nil
 	end
 	return list
 end
 
 -- The catch's rows with what each container held under it, indented: { child = true }, the last
--- of each { last = true }, for the list to draw as a tree.
+-- of each { last = true }, for the list to draw as a tree, and { more = container } for the line that
+-- shows the rest.
+local INSIDE_SHOWN = 3 -- what a trunk's row shows of its contents until it's opened up
+Stats.openInside = {} -- the containers whose contents are all shown, until you log out
 local function WithContents(rows, totals)
 	local out = {}
 	for _, r in ipairs(rows) do
@@ -2056,11 +2212,27 @@ local function WithContents(rows, totals)
 		local held = totals.inside and totals.inside[r.id]
 		if held then
 			local children = SortedItems(held, charDB.catchSort)
+			-- The first few, by the list's own sort; the rest behind a line that opens them.
+			local shown = #children
+			if shown > INSIDE_SHOWN + 1 and not Stats.openInside[r.id] then
+				shown = INSIDE_SHOWN
+			end
+			local rest = 0
 			for i, c in ipairs(children) do
-				c.icon = c.icon or C_Item.GetItemIconByID(c.id)
-				c.child, c.last = true, i == #children
-				c.right = string.format("x%d", c.count) .. StackWorth(c.id, c.count)
-				out[#out + 1] = c
+				local worth = StackWorth(c.id, c.count)
+				if i <= shown then
+					c.icon = c.icon or C_Item.GetItemIconByID(c.id)
+					c.child, c.last = true, i == #children and #children <= INSIDE_SHOWN + 1
+					-- The count goes in the share's column: contents have no share, and long names need the room.
+					c.cells = { "", "x" .. c.count, worth }
+					out[#out + 1] = c
+				else
+					rest = rest + (worth ~= "" and worth or 0)
+				end
+			end
+			if #children > INSIDE_SHOWN + 1 then
+				out[#out + 1] = { more = r.id, child = true, last = true, quality = 1, cells = { "", "", rest > 0 and rest or "" },
+					name = shown < #children and string.format(L["and %d more"], #children - shown) or L["Show fewer"] }
 			end
 		end
 	end
@@ -2073,12 +2245,103 @@ local function ContentRows(totals)
 	local list = SortedItems(totals.contents or {})
 	for _, r in ipairs(list) do
 		r.icon = r.icon or C_Item.GetItemIconByID(r.id)
-		r.right = string.format("x%d" .. GREY .. L["  inside|r"], r.count) .. StackWorth(r.id, r.count)
+		r.cells = { "x" .. r.count, GREY .. L["  inside|r"]:gsub("^%s+", ""), StackWorth(r.id, r.count) }
 	end
 	return list
 end
 
--- Each spot in a zone, best fish per hour first: { name, icon, right, spot, zone }.
+-- A list row's columns for somewhere or some time you fished: how many, fish an hour, and what it was worth.
+function Stats.RateCells(count, rate, copper, seconds)
+	return { "x" .. count, rate and GREY .. Stats.Rough(string.format(L["%.0f/hr"], rate), seconds or BEST_MIN_TIME) .. "|r" or "",
+		copper and copper > 0 and copper or "" }
+end
+
+-- What a set of totals is worth at today's prices: at auction where it's priced, else to a vendor.
+function Stats.WorthNow(totals)
+	local value = Value(Worth(totals))
+	return value.priced and value.auction or value.vendor
+end
+
+-- Casts that caught something, and how many bites got away: the share lost says if it's too much for you.
+function Stats.CaughtText(totals)
+	local text = totals.casts >= totals.catches and string.format(L["%d of %d casts"], totals.catches, totals.casts)
+		or tostring(totals.catches)
+	local escapes = totals.escapes or 0
+	if escapes > 0 then
+		text = text .. SEP .. RED .. string.format(L["%d got away (%d%%)"], escapes,
+			math.floor(escapes / math.max(escapes + totals.catches, 1) * 100 + 0.5)) .. "|r"
+	end
+	return text
+end
+
+-- A number from too little fishing to go by: grey, with a "~", until there's 15 minutes behind it.
+function Stats.Rough(text, seconds)
+	if not text or (seconds or 0) >= BEST_MIN_TIME then
+		return text
+	end
+	return GREY .. "~" .. text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") .. "|r"
+end
+
+function Stats.RoughNote(seconds)
+	return (seconds or 0) > 0 and seconds < BEST_MIN_TIME
+		and "\n\n" .. string.format(L["Only %s of fishing so far: a rough guide until there's 15 minutes."], Stats.FormatDuration(seconds)) or ""
+end
+
+-- The zones you've fished, the best gold an hour first, then the most fish: { name, totals, rate, gold }.
+-- `all` has those without 5 minutes of fishing too, which have no rates yet, at the end.
+function Stats.ZoneList(all)
+	local list = {}
+	for name, z in pairs(charDB.zoneStats) do
+		local rate = Rate(z.catches, z.activeTime)
+		if rate or all and z.catches > 0 then
+			list[#list + 1] = { name = name, totals = z, rate = rate, gold = rate and Stats.WorthNow(z) / z.activeTime * 3600 }
+		end
+	end
+	table.sort(list, function(a, b)
+		if (a.gold or -1) ~= (b.gold or -1) then
+			return (a.gold or -1) > (b.gold or -1)
+		elseif (a.rate or -1) ~= (b.rate or -1) then
+			return (a.rate or -1) > (b.rate or -1)
+		end
+		return a.name < b.name
+	end)
+	return list
+end
+
+-- Where this zone comes among them, by gold an hour and by fish, with the best on hover. Nil until it has a
+-- rate, and another zone to set it against.
+function Stats.ZoneRankRow(zone)
+	local list, place, byFish = Stats.ZoneList(), nil, 1
+	for i, z in ipairs(list) do
+		if z.name == zone then
+			place = i
+		end
+	end
+	if not place or #list < 2 then
+		return nil
+	end
+	for _, z in ipairs(list) do
+		byFish = byFish + (z.rate > list[place].rate and 1 or 0)
+	end
+	local text, time = string.format(L["#%d of %d for gold"], place, #list), list[place].totals.activeTime
+	return { L["Among your zones"], time < BEST_MIN_TIME and Stats.Rough(text, time) .. SEP .. GREY .. string.format(L["#%d for fish"], byFish) .. "|r"
+		or (place == 1 and GREEN .. text .. "|r" or text) .. SEP .. GREY .. string.format(L["#%d for fish"], byFish) .. "|r", {
+		tip = function(tooltip)
+			tooltip:SetText(L["Your zones by gold an hour"])
+			for i, z in ipairs(list) do
+				if i <= 8 or i == place then
+					local mine, time = i == place, z.totals.activeTime
+					tooltip:AddDoubleLine(i .. ". " .. z.name, Stats.Rough(ShortGold(z.gold), time) .. SEP
+						.. Stats.Rough(string.format(L["%.0f/hr"], z.rate), time), mine and 0.12 or 1, mine and 1 or 0.82, 0, 1, 1, 1)
+				end
+			end
+			tooltip:AddLine(" ")
+			tooltip:AddLine(L["Zones you've fished for 5 minutes or more. A ~ marks those with under 15 minutes: a rough guide."], 0.7, 0.7, 0.7, true)
+		end,
+	} }
+end
+
+-- Each spot in a zone, best fish per hour first: { name, icon, cells, spot, zone }.
 local function SpotRows(z, zone)
 	local rows = {}
 	for name, t in pairs(z.spots or {}) do
@@ -2092,10 +2355,15 @@ local function SpotRows(z, zone)
 			local rate = PerHour(t)
 			rows[#rows + 1] = { name = name, spot = t, zone = zone, rate = rate,
 				icon = topID and C_Item.GetItemIconByID(topID) or "Interface\\Icons\\INV_Misc_Fish_68",
-				right = string.format(L["%d caught%s"], t.catches, rate and string.format(L["  %.0f/hr"], rate) or "") }
+				cells = Stats.RateCells(t.catches, rate, Stats.WorthNow(t), t.activeTime) }
 		end
 	end
 	table.sort(rows, function(a, b)
+		-- One lucky minute doesn't make a spot the best: those with 5 minutes of fishing come first.
+		local known, other = a.spot.activeTime >= MIN_RATE_TIME, b.spot.activeTime >= MIN_RATE_TIME
+		if known ~= other then
+			return known
+		end
 		if (a.rate or -1) ~= (b.rate or -1) then
 			return (a.rate or -1) > (b.rate or -1)
 		end
@@ -2139,16 +2407,22 @@ local function PlaceText(place)
 end
 
 local function SessionTitle(s)
-	return L["Session  "] .. Stats.FormatDuration(s.start and GetServerTime() - s.start or 0)
+	-- The time the rates go by, counting on while you're at it; and at the right, when that's another
+	-- matter, how long ago it began.
+	local now, time = GetServerTime(), s.activeTime
+	if s.lastCast and now - s.lastCast <= ACTIVE_GAP then
+		time = time + now - s.lastCast
+	end
+	local since = s.start and now - s.start or 0
+	return L["Session  "] .. string.format(L["%s fishing"], Stats.FormatDuration(time)),
+		since - time >= ACTIVE_GAP and string.format(L["started %s ago"], ShortDuration(since)) or ""
 end
 
 -- Now: this session, your skill's progress, and what's biting.
 local function NowView(zone)
 	local s = Session()
 	local rank, maxRank = FishingSkill()
-	local gained = SkillGained(s)
 	local rate = PerHour(s)
-	local skillRate = gained > 0 and Rate(gained, s.activeTime)
 	-- What's priced: the catch, with what was inside what you opened in place of the containers.
 	local worth, what = Worth(s), WhatCaught(s)
 	local value = Value(worth) -- priced once, for the tiles and the Worth row
@@ -2163,38 +2437,28 @@ local function NowView(zone)
 				or string.format(L["\nThis session: %.0f%% of it."], rate / best.value * 100))
 		end
 	end
+	local beaten = best and rate and s.activeTime >= BEST_MIN_TIME and rate >= best.value
 	local tiles = {
-		Tile(rate and string.format("%.0f", rate), L["fish/hr"], rateTip),
-		VendorTile(value, s.activeTime, what),
-		AuctionTile(value, s.activeTime, what),
+		Tile(rate and (beaten and GREEN or "") .. string.format("%.0f", rate) .. (beaten and "|r" or ""), L["fish/hr"], rateTip),
+		GoldTile(value, s.activeTime, what),
+		Stats.WorthTile(value, worth),
 	}
 
-	-- Caught, and how many got away: the share of bites lost says if the zone's too much for you.
-	local caught = string.format(L["%d of %d casts"], s.catches, s.casts)
-	local escapes = s.escapes or 0
-	if escapes > 0 then
-		caught = caught .. SEP .. RED .. string.format(L["%d got away (%d%%)"], escapes,
-			math.floor(escapes / math.max(escapes + s.catches, 1) * 100 + 0.5)) .. "|r"
+	-- What's changing soonest first: the catch, the contest, the lure and food, then the rest.
+	local stats = {}
+	if s.casts > 0 then
+		stats[1] = { L["Caught"], Stats.CaughtText(s) }
 	end
-	local stats = { { L["Caught"], caught } }
-	-- Luremaster's extra fish, once a lured catch has been counted.
-	local lm = s.luremaster
-	if lm and lm.lured > 0 then
-		stats[#stats + 1] = { L["Luremaster"], string.format(L["%s+%d extra fish|r"], lm.extra > 0 and GREEN or "", lm.extra), {
-			tip = function(tooltip)
-				tooltip:SetText(L["Luremaster"])
-				tooltip:AddLine(L["Your Legacy tree talent: while a lure is on, a chance of an extra fish. "]
-					.. L["These are the extra fish it's given you this session, out of your catches with a lure on."], 1, 1, 1, true)
-				tooltip:AddLine(" ")
-				tooltip:AddDoubleLine(L["This session"], string.format(L["+%d from %d lured catches"], lm.extra, lm.lured),
-					1, 0.82, 0, 1, 1, 1)
-				local life = charDB.lifetime.luremaster
-				if life then
-					tooltip:AddDoubleLine(L["All time"], string.format(L["+%d from %d lured catches"], life.extra, life.lured),
-						1, 0.82, 0, 1, 1, 1)
-				end
-			end,
-		} }
+	stats[#stats + 1] = s.catches > 0 and Stats.LatestRow() or nil
+	if ns.Extravaganza then
+		Append(stats, ns.Extravaganza.StatusRows(zone))
+	end
+	stats[#stats + 1] = Stats.LureRow(s)
+	stats[#stats + 1] = Stats.FoodRow()
+	-- At the highest Fishing there is and still short of these waters, only gear makes it up. (The skill
+	-- itself is on the bar, and what's left to catch here on the zone strip.)
+	if rank and maxRank and rank >= maxRank and maxRank >= Stats.TopSkill() then
+		stats[#stats + 1] = Stats.GearRow(zone)
 	end
 	-- What's new for the collection this session, each fish on hover.
 	local news = Stats.SessionNew(s)
@@ -2220,27 +2484,7 @@ local function NowView(zone)
 			end,
 		} }
 	end
-	local capped = rank and maxRank and rank >= maxRank and maxRank >= Stats.TopSkill()
-	if capped then
-		-- At the highest Fishing there is, skill-ups are over: what's left is whether your gear
-		-- is enough for these waters, and what's still to catch in them.
-		Append(stats, Stats.CappedRows(zone))
-	elseif rank then
-		stats[#stats + 1] = { L["Skill gained"], (gained > 0 and (GREEN .. "+" .. gained .. "|r") or "+0")
-			.. (skillRate and (SEP .. string.format(L["%.0f/hr"], skillRate)) or "") }
-		if rank >= maxRank then
-			stats[#stats + 1] = { L["Skill cap"], GREY .. string.format(L["at %d"], maxRank) .. L[": train to go higher|r"] }
-		else
-			stats[#stats + 1] = { L["Next point"], CatchesAndTime(CatchesToGo(rank, 1)) }
-			stats[#stats + 1] = { string.format(L["To %d"], maxRank), CatchesAndTime(CatchesToGo(rank, maxRank - rank)) }
-		end
-	end
-	-- What it's worth, vendor and auction in one row.
-	stats[#stats + 1] = WorthRow(value, worth)
 	stats[#stats + 1] = Stats.WaysRow(s)
-	if ns.Extravaganza then
-		Append(stats, ns.Extravaganza.StatusRows(zone))
-	end
 	local camp = ns.Camp and ns.Camp.StatusText()
 	if camp then
 		stats[#stats + 1] = { L["Camp"], GREEN .. camp .. "|r" }
@@ -2252,14 +2496,7 @@ local function NowView(zone)
 
 	local rows, listTitle
 	if s.catches > 0 then
-		rows, listTitle = ShareRows(s.items, charDB.catchSort, s), L["Caught this session"]
-		-- What was inside the trunks, crates and clams you opened: under each, as a tree.
-		if s.inside then
-			rows = WithContents(rows, s)
-		else
-			Append(rows, ContentRows(s))
-		end
-
+		rows, listTitle = Stats.SessionRows(), L["Caught this session"]
 	else
 		local z = charDB.zoneStats[zone]
 		rows, listTitle = z and ShareRows(z.items, charDB.catchSort) or {}, L["Caught here before"]
@@ -2267,9 +2504,9 @@ local function NowView(zone)
 	-- The Cooking row clicked: the list is "Cook your catch" (Cooking.lua) until Back.
 	if Stats.CookListShown() then
 		local cookRows, cookTitle, cookEmpty = ns.Cooking.ListRows()
-		return SessionTitle(s), tiles, stats, cookRows, cookTitle, cookEmpty
+		return (SessionTitle(s)), tiles, stats, cookRows, cookTitle, cookEmpty
 	end
-	return SessionTitle(s), tiles, stats, rows, listTitle, L["Nothing caught here yet. Cast to start."]
+	return (SessionTitle(s)), tiles, stats, rows, listTitle, L["Nothing caught here yet. Cast to start."]
 end
 
 -- The session list shows "Cook your catch" in place of the catch (the Cooking row's click).
@@ -2312,21 +2549,20 @@ local function FarmTargetView(itemID, zone)
 	local ah, source = AuctionPrice(itemID)
 	-- With more than one price addon, which one this price is from; with one, just "AH".
 	local ahLabel = #Stats.PriceSources() > 1 and source and (" " .. source .. "|r") or L[" AH|r"]
-	local stats = {
-		{ L["This session"], "x" .. sessionCount .. (sessionRate and (SEP .. string.format(L["%.0f/hr"], sessionRate)) or "") },
-		{ L["Best zone"], PlaceText(zones[1]) },
-		{ L["Best spot"], PlaceText(spots[1]) },
-		{ L["Caught"], tostring(life and life.count or 0)
-			.. (last and (SEP .. string.format(L["last %s"], Ago(last.time)) .. GREY .. ", " .. (last.zone or "?") .. "|r") or "") },
-		{ L["Price each"], (price and Coins(price) or "-") .. (ah and (SEP .. Coins(ah) .. GREY .. ahLabel) or "") },
-	}
+	local stats = { { L["Best zone"], PlaceText(zones[1]) } }
+	if sessionCount > 0 then
+		stats[2] = { L["This session"], "x" .. sessionCount .. (sessionRate and (SEP .. string.format(L["%.0f/hr"], sessionRate)) or "") }
+	end
+	stats[#stats + 1] = { L["Caught"], tostring(life and life.count or 0)
+		.. (last and (SEP .. string.format(L["last %s"], Ago(last.time)) .. GREY .. ", " .. (last.zone or "?") .. "|r") or "") }
+	stats[#stats + 1] = { L["Price each"], (price and Coins(price) or "-") .. (ah and (SEP .. Coins(ah) .. GREY .. ahLabel) or "") }
 
 	local icon = life and life.icon or C_Item.GetItemIconByID(itemID)
 	local rows = {}
 	for _, place in ipairs(spots) do
 		rows[#rows + 1] = { name = place.name, spot = place.spot, zone = place.zone, icon = icon,
 			label = place.name ~= place.zone and (place.name .. GREY .. "  " .. place.zone .. "|r") or place.name,
-			right = (place.rate and string.format(L["%.0f/hr  "], place.rate) or "") .. "x" .. place.count }
+			cells = Stats.RateCells(place.count, place.rate) }
 	end
 	local title = (color and color.hex or "|cffffffff") .. name .. "|r"
 	return title, tiles, stats, rows, L["Where it bites, best first"], L["Not caught at a spot yet."]
@@ -2343,36 +2579,55 @@ local function FarmView(zone)
 	local value = Value(zoneWorth)
 	local spots = SpotRows(z, zone)
 	local bestSpot = spots[1]
+	local gold = GoldTile(value, z.activeTime, L["your catch here"])
+	gold.value = Stats.Rough(gold.value, z.activeTime >= 60 and z.activeTime or BEST_MIN_TIME)
+	gold.tooltip = L["Worth"] .. ": " .. WorthText(value, zoneWorth) .. "\n\n" .. gold.tooltip .. Stats.RoughNote(z.activeTime)
 	local tiles = {
-		Tile(rate and string.format("%.0f", rate), L["fish/hr here"],
-			L["Catches per hour of all your fishing in "] .. zone .. "."),
-		GoldTile(value, z.activeTime, L["your catch here"]),
-		Tile(bestSpot and bestSpot.rate and string.format("%.0f", bestSpot.rate), L["best spot/hr"],
-			bestSpot and (L["Your best spot here: "] .. bestSpot.name .. ".") or L["Your best spot here, per hour."]),
+		Tile(Stats.Rough(rate and string.format("%.0f", rate), z.activeTime), L["fish/hr here"],
+			L["Catches per hour of all your fishing in "] .. zone .. "." .. Stats.RoughNote(z.activeTime)),
+		gold,
+		-- Named, so you know where to go.
+		Tile(bestSpot and bestSpot.rate and Stats.Rough(string.format(L["%.0f/hr"], bestSpot.rate), bestSpot.spot.activeTime),
+			bestSpot and bestSpot.rate and bestSpot.name or L["best spot/hr"],
+			bestSpot and (L["Your best spot here: "] .. bestSpot.name .. "." .. Stats.RoughNote(bestSpot.spot.activeTime))
+				or L["Your best spot here, per hour."]),
 	}
-	local caught = tostring(z.catches)
-	if (z.escapes or 0) > 0 then
-		caught = caught .. SEP .. RED .. z.escapes .. L[" got away|r"]
+	-- How you do here, and how that compares with your other zones.
+	local stats = {}
+	if z.casts > 0 then
+		stats[1] = { L["Caught"], Stats.CaughtText(z) }
 	end
-	local stats = {
-		{ L["Caught here"], caught },
-		{ L["Fishing time"], Stats.FormatDuration(z.activeTime) },
-		{ L["Best spot"], bestSpot and bestSpot.name or (GREY .. "-|r") },
-		WorthRow(value, zoneWorth),
-	}
+	stats[#stats + 1] = Stats.ZoneRankRow(zone)
 	stats[#stats + 1] = Stats.WaysRow(z)
+	local fished = z.activeTime >= 60 and string.format(L["%s fishing"], Stats.FormatDuration(z.activeTime)) or ""
 
 	if charDB.farmList == "fish" then
+		-- By what an hour of fishing brings in of it, in the zone where it bites best.
 		local rows = SortedItems(charDB.lifetime.items)
 		for _, r in ipairs(rows) do
 			local best = PlacesFor(r.id)[1]
+			local worth = Stats.CatchWorth(charDB.lifetime, r.id, r.count)
+			local each = worth and worth / math.max(r.count, 1) or 0
 			r.pick = true
-			r.right = best and (best.name .. GREY .. "  " .. (best.rate and string.format(L["%.0f/hr"], best.rate) or ("x" .. best.count)) .. "|r")
-				or ("x" .. r.count)
+			r.hourly = best and best.rate and best.rate * each or -1
+			r.cells = { "", GREY .. (best and best.name or "") .. "|r", r.hourly > 0 and r.hourly or "" }
+			if best and best.rate then
+				local time = charDB.zoneStats[best.name].activeTime
+				r.note = string.format(L["Best in %s: %.0f an hour, worth %s an hour."], best.name, best.rate, ShortGold(best.rate * each))
+					.. Stats.RoughNote(time)
+			end
 		end
-		return zone, tiles, stats, rows, L["Pick a fish to farm"], L["Nothing caught yet."]
+		table.sort(rows, function(a, b)
+			if a.hourly ~= b.hourly then
+				return a.hourly > b.hourly
+			elseif a.count ~= b.count then
+				return a.count > b.count
+			end
+			return (a.name or "") < (b.name or "")
+		end)
+		return zone, tiles, stats, rows, L["Pick a fish: gold an hour"], L["Nothing caught yet."], fished
 	end
-	return zone, tiles, stats, spots, L["Spots here, best first"], L["No spots here yet. Cast to start."]
+	return zone, tiles, stats, spots, L["Spots here, best first"], L["No spots here yet. Cast to start."], fished
 end
 
 -- Records: personal bests, the notable catches, and lifetime totals.
@@ -2383,52 +2638,185 @@ local function BestTip(text, best)
 	return text .. string.format(L[" Set %s%s."], date("%d %b %Y", best.time), best.zone and string.format(L[" in %s"], best.zone) or "")
 end
 
+-- A record's tile, with where and when it was set under it.
+function Stats.RecordTile(value, caption, tooltip, best)
+	local tile = Tile(value, caption, tooltip)
+	tile.where, tile.when = best and best.zone or "", best and best.time and date("%d %b", best.time) or ""
+	return tile
+end
+
+-- The notable catches, each item once: { id, count, last, why, first, list }. Firsts and rares at the top,
+-- then what you wanted, then the merely uncommon; the latest first in each.
+function Stats.NotableItems()
+	local list, byID = {}, {}
+	for _, e in ipairs(charDB.notable or {}) do
+		local n = byID[e.id or e.name]
+		if not n then
+			n = { id = e.id, name = e.name, icon = e.icon, quality = e.quality, count = 0, time = e.time, list = {} }
+			byID[e.id or e.name] = n
+			list[#list + 1] = n
+		end
+		n.count = n.count + (e.quantity or 1)
+		n.list[#n.list + 1] = e
+		if e.why == "new" then
+			n.why, n.time = "new", e.time -- the day of the first
+		elseif n.why ~= "new" then
+			n.why = (e.why == "wanted" or n.why == "wanted") and "wanted" or "rare"
+		end
+	end
+	for _, n in ipairs(list) do
+		n.tier = (n.why == "new" or (n.quality or 0) >= 3) and 1 or n.why == "wanted" and 2 or 3
+	end
+	table.sort(list, function(a, b)
+		if a.tier ~= b.tier then
+			return a.tier < b.tier
+		elseif a.time ~= b.time then
+			return a.time > b.time
+		end
+		return (a.name or "") < (b.name or "")
+	end)
+	return list
+end
+
+-- What the Records list shows: past sessions unless you pick another.
+Stats.RECORD_LISTS = ns.Retranslate({ { "sessions", L["Sessions"], L["Recent sessions"] }, { "notable", L["Notable"], L["Notable catches"] },
+	{ "zones", L["Zones"], L["Zones, best gold first"] } })
+function Stats.RecordsList(pick)
+	if pick then
+		charDB.recordsList = pick
+		Stats.Refresh()
+	end
+	for _, choice in ipairs(Stats.RECORD_LISTS) do
+		if choice[1] == charDB.recordsList then
+			return choice
+		end
+	end
+	return Stats.RECORD_LISTS[1]
+end
+
 local function RecordsView()
+	Stats.SeedBests()
 	local life = charDB.lifetime
-	local bests = charDB.bests or {}
+	local bests = charDB.bests
+	local skill = BestTip(L["Your most Fishing skill gained in one session."], bests.skill)
+	local rank, maxRank = FishingSkill()
+	local capped = rank and maxRank and rank >= maxRank and maxRank >= Stats.TopSkill()
 	local tiles = {
-		Tile(bests.rate and string.format("%.0f", bests.rate.value), L["best fish/hr"],
-			BestTip(L["Your most fish per hour in a session."], bests.rate)),
-		bests.auction and Tile(ShortGold(bests.auction.value), L["best gold/hr"],
+		Stats.RecordTile(bests.rate and string.format("%.0f", bests.rate.value), L["best fish/hr"],
+			BestTip(L["Your most fish per hour in a session."], bests.rate), bests.rate),
+		bests.auction and Stats.RecordTile(ShortGold(bests.auction.value), L["best gold/hr"],
 			BestTip(L["Your most gold per hour in a session, at auction prices that day."], bests.auction)
-			.. (bests.vendor and string.format(L["\n\nYour best at vendor prices: %s."], ShortGold(bests.vendor.value)) or ""))
-		or Tile(bests.vendor and ShortGold(bests.vendor.value), L["best gold/hr"],
-			BestTip(L["Your most vendor gold per hour in a session."], bests.vendor)),
-		Tile(bests.skill and (GREEN .. "+" .. bests.skill.value .. "|r"), L["best skill gain"],
-			BestTip(L["Your most Fishing skill gained in one session."], bests.skill)),
+			.. (bests.vendor and string.format(L["\n\nYour best at vendor prices: %s."], ShortGold(bests.vendor.value)) or ""), bests.auction)
+		or Stats.RecordTile(bests.vendor and ShortGold(bests.vendor.value), L["best gold/hr"],
+			BestTip(L["Your most vendor gold per hour in a session."], bests.vendor), bests.vendor),
+		-- At the highest Fishing there is, no more can be gained: the most valuable session in its place.
+		capped and Stats.RecordTile(bests.worth and ShortGold(bests.worth.value), L["best session"],
+			L["Your most valuable session, at that day's prices."] .. (bests.skill and "\n\n" .. L["best skill gain"] .. ": +" .. bests.skill.value or ""),
+			bests.worth)
+		or Stats.RecordTile(bests.skill and (GREEN .. "+" .. bests.skill.value .. "|r"), L["best skill gain"], skill, bests.skill),
 	}
 	local rate = PerHour(life)
+	local lifeWorth = Worth(life)
+	local fished = life.activeTime >= 60 and string.format(L["%s fishing"], Stats.FormatDuration(life.activeTime)) or ""
+	local function Where(best)
+		return GREY .. SEP .. (best.zone and best.zone .. ", " or "") .. date("%d %b", best.time) .. "|r"
+	end
+	-- A row that turns the list under it to what it's about.
+	local function Lists(title, key, text)
+		return {
+			tip = function(tooltip)
+				tooltip:SetText(title)
+				tooltip:AddLine(text, 0.6, 0.8, 1)
+			end,
+			click = function()
+				Stats.RecordsList(key)
+			end,
+		}
+	end
 	local stats = {
-		{ L["Fish caught"], tostring(life.catches) .. (rate and (SEP .. string.format(L["%.0f/hr"], rate)) or "") },
-		{ L["Fishing time"], Stats.FormatDuration(life.activeTime) },
-		{ L["Longest session"], bests.time and (Stats.FormatDuration(bests.time.value) .. GREY .. "  " .. date("%d %b", bests.time.time) .. "|r")
-			or (GREY .. "-|r") },
+		{ L["Caught"], Stats.CaughtText(life), {
+			tip = function(tooltip)
+				tooltip:SetText(L["Caught"])
+				tooltip:AddDoubleLine(L["Fish per hour"], rate and string.format("%.0f", rate) or "-", 1, 0.82, 0, 1, 1, 1)
+			end,
+		} },
+		WorthRow(Value(lifeWorth), lifeWorth, true),
+		{ L["Longest session"], bests.time and Stats.FormatDuration(bests.time.value) .. Where(bests.time) or GREY .. "-|r",
+			Lists(L["Longest session"], "sessions", L["Click: list your past sessions"]) },
 	}
+	local top = bests.catch
+	if top then
+		local color = Stats.QualityColor(C_Item.GetItemQualityByID(top.id))
+		stats[#stats + 1] = { L["Best catch"], ShortGold(top.value) .. SEP .. (color and color.hex or "|cffffffff") .. ns.ItemName(top.id) .. "|r", {
+			tip = function(tooltip)
+				tooltip:SetItemByID(top.id)
+				tooltip:AddLine(" ")
+				tooltip:AddLine(string.format(L["Caught in %s, %s."], top.zone or "?", ns.Clock(date("%d %b %H:%M", top.time))), 1, 1, 1, true)
+			end,
+		} }
+	end
 	if ns.Collection then
 		local caught, total = ns.Collection.Progress()
-		stats[#stats + 1] = { L["Collection"], string.format(L["%d of %d caught"], caught, total) }
+		stats[#stats + 1] = { L["Collection"], string.format(L["%d of %d caught"], caught, total), {
+			tip = function(tooltip)
+				tooltip:SetText(L["Collection"])
+				tooltip:AddLine(L["Click: open the collection"], 0.6, 0.8, 1)
+			end,
+			click = function()
+				if ns.Book then
+					ns.Book.Show()
+				end
+			end,
+		} }
 	end
-	stats[#stats + 1] = { L["Zones fished"], tostring(CountKeys(life.zones)) }
-	local rows = {}
-	if charDB.recordsList == "sessions" then
-		-- Recent sessions: when and where, catches and fish per hour; the rest in the tooltip.
+	local zones = Stats.ZoneList(true)
+	local leader -- the best with enough fishing behind it to say so
+	for _, z in ipairs(zones) do
+		if not leader and (z.gold or 0) > 0 and z.totals.activeTime >= BEST_MIN_TIME then
+			leader = z.name
+		end
+	end
+	stats[#stats + 1] = { L["Zones fished"], #zones .. (leader and SEP .. string.format(L["best: %s"], leader) or ""), Lists(L["Zones fished"], "zones", L["Click: list them, best gold first"]) }
+
+	local rows, choice = {}, Stats.RecordsList()
+	if choice[1] == "sessions" then
+		-- Past sessions: when and where, catches and fish per hour; the rest in the tooltip.
 		for i, h in ipairs(charDB.history or {}) do
 			local hourly = h.time and h.time >= 60 and h.catches / h.time * 3600
 			rows[i] = { icon = h.top and C_Item.GetItemIconByID(h.top) or 133888, session = h,
 				name = (h.start and date("%a %d %b", h.start) or "?") .. GREY .. "  " .. (h.zone or "?") .. "|r",
-				right = tostring(h.catches) .. (hourly and (SEP .. string.format(L["%.0f/hr"], hourly)) or "") }
+				cells = Stats.RateCells(h.catches, hourly, math.max(h.auction or 0, h.vendor or 0)) }
 		end
-		return L["All-time records"], tiles, stats, rows, L["Recent sessions"],
-			L["No finished sessions yet. A session ends when you reset it (the Reset session button, or /onecast reset)."]
+		return L["All-time records"], tiles, stats, rows, choice[3],
+			L["No finished sessions yet. A session ends when you reset it (the Reset session button, or /onecast reset)."], fished
+	elseif choice[1] == "zones" then
+		for i, z in ipairs(zones) do
+			local top, most = nil, 0
+			for id, item in pairs(z.totals.items) do
+				if item.count > most then
+					top, most = id, item.count
+				end
+			end
+			rows[i] = { name = z.name, spot = z.totals, zone = z.name, icon = top and C_Item.GetItemIconByID(top) or 133888,
+				cells = { "x" .. z.totals.catches, z.rate and GREY .. Stats.Rough(string.format(L["%.0f/hr"], z.rate), z.totals.activeTime) .. "|r" or "",
+					z.gold and z.gold > 0 and z.gold or "" } }
+		end
+		return L["All-time records"], tiles, stats, rows, choice[3], L["No spots here yet. Cast to start."], fished
 	end
-	for i, e in ipairs(charDB.notable or {}) do
-		rows[i] = { id = e.id, icon = e.icon, quality = e.quality, right = date("%d %b", e.time),
-			name = (e.name or "?") .. (e.quantity and e.quantity > 1 and (" x" .. e.quantity) or ""),
-			note = (e.why == "new" and L["New for your collection. "] or e.why == "wanted" and L["Wanted. "] or "")
-				.. string.format(L["Caught in %s, %s."], e.zone or "?", ns.Clock(date("%d %b %H:%M", e.time))) }
+	local WHY = { new = L["First"], wanted = L["Wanted"], rare = L["Rare"] }
+	for i, n in ipairs(Stats.NotableItems()) do
+		local note = {}
+		for k, e in ipairs(n.list) do
+			if k <= 5 then
+				note[k] = (e.why == "new" and L["New for your collection. "] or e.why == "wanted" and L["Wanted. "] or "")
+					.. string.format(L["Caught in %s, %s."], e.zone or "?", ns.Clock(date("%d %b %H:%M", e.time)))
+			end
+		end
+		rows[i] = { id = n.id, icon = n.icon, quality = n.quality, name = n.name or "?", note = table.concat(note, "\n"),
+			cells = { n.count > 1 and "x" .. n.count or "", (n.why == "new" and GREEN or GREY) .. WHY[n.why] .. "|r", GREY .. date("%d %b", n.time) .. "|r" } }
 	end
-	return L["All-time records"], tiles, stats, rows, L["Notable catches"],
-		L["Nothing yet. Rare catches, wanted fish and new fish for your collection show here."]
+	return L["All-time records"], tiles, stats, rows, choice[3],
+		L["Nothing yet. Rare catches, wanted fish and new fish for your collection show here."], fished
 end
 
 -- The tabs' names in /onecast commands.
@@ -2514,27 +2902,21 @@ function Stats.ZoneStatus(zone, spot)
 	return status
 end
 
--- At the highest Fishing there is, in place of skill gained and the cap: your Fishing with your
--- gear and lure against what these waters need, and what none of your characters has caught here.
-function Stats.CappedRows(zone)
-	local rows = {}
+-- At the highest skill: your Fishing with your gear and lure against what these waters need. Nil unless
+-- you're short of it.
+function Stats.GearRow(zone)
 	local rank, _, modifier = FishingSkill()
 	local effective = rank + (modifier or 0)
 	local status = Stats.ZoneStatus(zone, GetSubZoneText and GetSubZoneText() or nil)
-	local verdict
-	if status.needed and effective >= status.needed then
-		verdict = GREEN .. L["enough here|r"]
-	elseif status.needed then
-		verdict = RED .. (status.needed - effective) .. L[" short of "] .. status.needed .. "|r"
+	if not status.needed or effective >= status.needed then
+		return nil
 	end
-	rows[#rows + 1] = { L["With gear"], tostring(effective) .. (verdict and (SEP .. verdict) or ""), {
+	return { L["With gear"], effective .. SEP .. RED .. (status.needed - effective) .. L[" short of "] .. status.needed .. "|r", {
 		tip = function(tooltip)
 			-- The same breakdown as the Fishing bar's: each piece of gear, the lure and food.
 			Stats.SkillTooltip(tooltip)
-			if status.needed then
-				tooltip:AddLine(" ")
-				tooltip:AddLine(string.format(L["%s needs %d for no fish to get away."], status.place, status.needed), 1, 1, 1, true)
-			end
+			tooltip:AddLine(" ")
+			tooltip:AddLine(string.format(L["%s needs %d for no fish to get away."], status.place, status.needed), 1, 1, 1, true)
 			tooltip:AddLine(L["Past 300, only fishing gear, a lure and fishing food add more: the wardrobe's Gear guide has the best gear."], 0.7, 0.7, 0.7, true)
 		end,
 		click = function()
@@ -2543,45 +2925,6 @@ function Stats.CappedRows(zone)
 			end
 		end,
 	} }
-	-- What's left to catch in these waters, by every character.
-	local missing = {}
-	for _, fish in ipairs(ns.FISH or {}) do
-		if ns.Collection and not ns.Collection.HasCaught(fish.id) then
-			local here = false
-			for _, z in ipairs(fish.zones or {}) do
-				here = here or z == zone
-			end
-			for _, more in ipairs(fish.more or {}) do
-				here = here or more[1] == zone
-			end
-			if here then
-				missing[#missing + 1] = fish
-			end
-		end
-	end
-	if #missing == 0 then
-		rows[#rows + 1] = { L["Still to catch"], GREEN .. L["all caught here|r"] }
-	else
-		rows[#rows + 1] = { L["Still to catch"], #missing .. GREY .. L[" here|r"], {
-			tip = function(tooltip)
-				tooltip:SetText(L["Still to catch in "] .. zone)
-				for _, fish in ipairs(missing) do
-					local icon = C_Item.GetItemIconByID(fish.id)
-					tooltip:AddLine((icon and ("|T" .. icon .. ":14:14|t ") or "") .. (C_Item.GetItemNameByID(fish.id) or fish.name), 1, 1, 1)
-				end
-				tooltip:AddLine(" ")
-				tooltip:AddLine(L["Click: this zone in the collection"], 0.6, 0.8, 1)
-			end,
-			click = function()
-				if ns.Book and ns.Book.ShowZoneFish then
-					ns.Book.ShowZoneFish(zone, "missing") -- what's still to catch here, as the row says
-				elseif ns.Book then
-					ns.Book.Show()
-				end
-			end,
-		} }
-	end
-	return rows
 end
 
 -- The zone's status as a coloured sentence, for dark backgrounds.
@@ -2681,10 +3024,16 @@ Stats.CatchesToGo = CatchesToGo
 Stats.CurrentZone = CurrentZone
 
 -- Skill bar fraction and value text.
-local function SkillStatus()
+local function SkillStatus(zone)
 	local rank, maxRank, modifier = FishingSkill()
 	if not rank then
 		return 0, "?"
+	end
+	if rank >= maxRank and maxRank >= Stats.TopSkill() then
+		-- No more to gain: the bar goes by what these waters need, so it's full unless you're short.
+		local needed = Stats.ZoneStatus(zone, CurrentSpot(zone)).needed
+		return needed and math.min(1, (rank + modifier) / needed) or 1,
+			rank .. (modifier > 0 and GREEN .. "+" .. modifier .. "|r" or "")
 	end
 	local value = modifier > 0 and string.format(L["%d|cff20ff20+%d|r/%d"], rank, modifier, maxRank)
 		or string.format("%d/%d", rank, maxRank)
@@ -2806,12 +3155,34 @@ local RANK_BLUE = { 0.16, 0.36, 0.86 }
 -- Seconds: between shine sweeps, for the bar to slide to a new rank, and for the water to slide.
 local BAR_TIME = { shine = 4, grow = 0.6, water = 0.5 }
 
--- Forever's own profession rank bar, for Fishing: the professions window's frame and backing,
--- with Fishing's animated water fill (a 60-frame flipbook) and the bright flare at its edge,
--- revealed up to your skill by the bar's mask. Built from the game's atlases, after
--- Blizzard_ProfessionsRankBar.xml, since that template belongs to the professions UI.
+-- A rank bar in OneCast's own dress: the section headers' bronze frame, with Fishing's animated water from
+-- the professions window (a 60-frame flipbook) set into it and the bright flare at its edge, revealed up to
+-- your skill by the bar's mask. After Blizzard_ProfessionsRankBar.xml, which belongs to the professions UI.
 local WATER_FILL, WATER_FLARE = "Skillbar_Fill_Flipbook_Fishing", "Skillbar_Flare_Fishing"
+-- `dim` is how much of its own brightness the water keeps; `left` and `right`, how far it is in from the holder's
+-- ends. The water's art is clear for its last pixel, more so at
+-- the right, so it goes that far under the frame's line: a full bar has to look full.
+local WATER = { dim = 0.7, left = 3.5, right = 3 }
 local WATER_FRAME_HEIGHT = 34 -- each flipbook frame's height in the atlas
+
+-- Gives a rank bar a second text at its right end (SetSide), with the skill at its left.
+local SIDE_PAD = 7
+local function BarSide(holder, parent, text)
+	local side
+	function holder:SetSide(words)
+		self.sided = true
+		if not side then
+			side = parent:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+			side:SetPoint("RIGHT", -SIDE_PAD, 0)
+			side:SetJustifyH("RIGHT")
+			side:SetShadowColor(0, 0, 0, 1)
+			side:SetShadowOffset(1, -1)
+		end
+		side:SetText(words or "")
+		text:ClearAllPoints()
+		text:SetPoint("LEFT", SIDE_PAD, 0)
+	end
+end
 
 local function WaterBar(parent, name)
 	local holder = CreateFrame("Frame", nil, parent)
@@ -2819,19 +3190,19 @@ local function WaterBar(parent, name)
 	holder:SetPoint("TOPRIGHT", -EDGE, BAR_TOP)
 	holder:SetHeight(BAR_HEIGHT)
 
-	local back = holder:CreateTexture(nil, "ARTWORK", nil, 1)
-	back:SetAtlas("Professions-skillbar-bg")
-	back:SetPoint("TOPLEFT")
-	back:SetPoint("BOTTOMRIGHT")
+	-- The section headers' own bronze frame and dark ground, in the theme's tint, with the water set into it.
+	local back = holder:CreateTexture(nil, "BACKGROUND")
+	back:SetAllPoints()
+	back:SetAtlas("common-button-list-collapseExpand")
+	ns.Theme.Register(back, "header")
 
 	local fill = holder:CreateTexture(nil, "ARTWORK", nil, 2)
 	fill:SetAtlas(WATER_FILL)
-	fill:SetPoint("TOPLEFT", 5, -3)
-	fill:SetPoint("TOPRIGHT", -3, -3) -- the frame's right side is thinner: a full bar reaches it
-	fill:SetHeight(18)
+	fill:SetPoint("TOPLEFT", WATER.left, -4)
+	fill:SetPoint("BOTTOMRIGHT", -WATER.right, 4)
 
 	local flare = holder:CreateTexture(nil, "ARTWORK", nil, 2)
-	flare:SetSize(53, 16)
+	flare:SetSize(53, BAR_HEIGHT - 8)
 	flare:SetBlendMode("ADD")
 	if HasAtlas(WATER_FLARE) then
 		flare:SetAtlas(WATER_FLARE)
@@ -2850,16 +3221,23 @@ local function WaterBar(parent, name)
 	-- The mask shows the water up to your skill; it has its own soft right edge.
 	local mask = holder:CreateMaskTexture()
 	mask:SetAtlas("Professions-skillbar-mask", true, nil, nil, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-	mask:SetPoint("LEFT", fill, "LEFT", 1, 0)
+	mask:SetPoint("LEFT", fill, "LEFT", -2, 0) -- its own left edge kept off the water
 	fill:AddMaskTexture(mask)
 	flare:AddMaskTexture(mask)
 	surge:AddMaskTexture(mask)
 	flare:SetPoint("RIGHT", mask, "RIGHT", 0, 0)
 
-	local border = holder:CreateTexture(nil, "ARTWORK", nil, 3)
-	border:SetAtlas("Professions-skillbar-frame")
-	border:SetPoint("TOPLEFT")
-	border:SetPoint("BOTTOMRIGHT")
+	-- Deeper towards the foot and the right, where the water is brightest, so the words stand out.
+	for _, way in ipairs({ { "VERTICAL", 0.4, 0 }, { "HORIZONTAL", 0, 0.4 } }) do
+		local shade = holder:CreateTexture(nil, "ARTWORK", nil, 3)
+		shade:SetAllPoints(fill)
+		shade:SetTexture("Interface\\Buttons\\WHITE8x8")
+		if shade.SetGradient and CreateColor then
+			shade:SetGradient(way[1], CreateColor(0, 0, 0, way[2]), CreateColor(0, 0, 0, way[3]))
+		else
+			shade:SetVertexColor(0, 0, 0, 0.15)
+		end
+	end
 
 	local textHolder = CreateFrame("Frame", nil, holder)
 	textHolder:SetAllPoints(fill)
@@ -2894,12 +3272,13 @@ local function WaterBar(parent, name)
 		flipbook:SetFlipBookRows(rows)
 		flipbook:SetFlipBookFrames(rows * 2)
 		fill:SetDesaturated(tint ~= nil)
-		fill:SetVertexColor(tint and tint[1] or 1, tint and tint[2] or 1, tint and tint[3] or 1)
+		-- Darker than in the professions window, to sit with the dark panels round it.
+		fill:SetVertexColor((tint and tint[1] or 1) * WATER.dim, (tint and tint[2] or 1) * WATER.dim, (tint and tint[3] or 1) * WATER.dim)
 		local flareAtlas = HasAtlas(flareName) and flareName or WATER_FLARE
 		if HasAtlas(flareAtlas) then
 			flare:SetAtlas(flareAtlas)
 		end
-		flare:SetVertexColor(tint and tint[1] or 1, tint and tint[2] or 1, tint and tint[3] or 1)
+		flare:SetVertexColor((tint and tint[1] or 1) * WATER.dim, (tint and tint[2] or 1) * WATER.dim, (tint and tint[3] or 1) * WATER.dim)
 		surge:SetVertexColor(tint and tint[1] or 0.55, tint and tint[2] or 0.85, tint and tint[3] or 1)
 		if not ns.ReduceMotion() then
 			flow:Play()
@@ -2927,7 +3306,7 @@ local function WaterBar(parent, name)
 	local function Place(fraction)
 		-- As Blizzard's bar: the mask is the bar's width times your progress. Full, its soft right
 		-- edge is pushed past the water's end, so the last of it isn't faded.
-		mask:SetWidth(math.max(1, holder:GetWidth() * fraction + (fraction >= 1 and 40 or 0)))
+		mask:SetWidth(math.max(1, 2 + (holder:GetWidth() - WATER.left - WATER.right) * fraction + (fraction >= 1 and 40 or 0)))
 		flare:SetShown(fraction > 0.01 and fraction < 1 and HasAtlas(WATER_FLARE))
 	end
 	local function Slide(self)
@@ -2973,11 +3352,12 @@ local function WaterBar(parent, name)
 		end
 	end)
 	holder.water = true
+	BarSide(holder, textHolder, text)
 	return holder
 end
 
 local function RankBar(parent, name)
-	if HasAtlas(WATER_FILL) and HasAtlas("Professions-skillbar-frame") and HasAtlas("Professions-skillbar-mask") then
+	if HasAtlas(WATER_FILL) and HasAtlas("common-button-list-collapseExpand") and HasAtlas("Professions-skillbar-mask") then
 		return WaterBar(parent, name)
 	end
 	-- Without those atlases: a bar of our own in the same spirit.
@@ -2991,7 +3371,7 @@ local function RankBar(parent, name)
 	frameBorder:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8",
 		edgeSize = 1 })
 	frameBorder:SetBackdropColor(0.02, 0.02, 0.03, 0.9)
-	frameBorder:SetBackdropBorderColor(0.55, 0.55, 0.58, 1)
+	frameBorder:SetBackdropBorderColor(0.42, 0.32, 0.2, 1) -- bronze, as the headers'
 
 	local bar = CreateFrame("StatusBar", nil, frameBorder)
 	bar:SetPoint("TOPLEFT", 2, -2)
@@ -3090,6 +3470,7 @@ local function RankBar(parent, name)
 	local text = bar:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 	text:SetPoint("CENTER", 0, 0)
 	text:SetShadowOffset(1, -1)
+	BarSide(holder, bar, text)
 
 	-- Slide towards the target rank rather than jumping.
 	local current, target, from, started
@@ -3290,10 +3671,15 @@ local function StatTile(parent, index, top)
 	t.value:SetWordWrap(false)
 	t.caption = t:CreateFontString(nil, "OVERLAY", "OneCastFontNormalSmall")
 	t.caption:SetPoint("BOTTOM", 0, 6)
+	t.caption:SetTextColor(0.72, 0.66, 0.55) -- softer than the gold of the numbers over them
 	t.caption:SetWidth(width - 6)
 	t.caption:SetWordWrap(false)
 	t:SetScript("OnEnter", function(self)
-		if self.tooltip then
+		if self.tip then
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			self.tip(GameTooltip)
+			GameTooltip:Show()
+		elseif self.tooltip then
 			GameTooltip:SetOwner(self, "ANCHOR_TOP")
 			GameTooltip:SetText(self.caption:GetText())
 			GameTooltip:AddLine(self.tooltip, 1, 1, 1, true)
@@ -3304,13 +3690,32 @@ local function StatTile(parent, index, top)
 	return t
 end
 
--- The zone strip under the skill bar: a status icon, the place and what it needs, and how you
--- stand on the right, on a band tinted to match. Hover for the whole story.
+-- Two small lines under a tile's caption, where and when, for a record; without them, the tile as it was.
+Stats.TILE_FOOT = 26
+function Stats.TileFoot(tile, where, when)
+	if where and not tile.where then
+		for key, y in pairs({ where = 19, when = 6 }) do
+			tile[key] = tile:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
+			tile[key]:SetPoint("BOTTOM", 0, y)
+			tile[key]:SetWidth(tile:GetWidth() - 6)
+			tile[key]:SetWordWrap(false)
+		end
+	end
+	if tile.where then
+		tile.where:SetText(where or "")
+		tile.when:SetText(when or "")
+	end
+	tile:SetHeight(TILE_HEIGHT + (where and Stats.TILE_FOOT or 0))
+	tile.caption:SetPoint("BOTTOM", 0, 6 + (where and Stats.TILE_FOOT or 0))
+end
+
+-- The zone strip under the skill bar: how fishing goes where you are. Hover for the whole story, click for
+-- the zone's fish.
 local MOODS = {
-	good = { color = { 0.12, 1, 0 }, atlas = "UI-LFG-ReadyMark", file = "Interface\\RaidFrame\\ReadyCheck-Ready" },
-	bad = { color = { 1, 0.25, 0.25 }, atlas = "UI-LFG-DeclineMark", file = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
-	warn = { color = { 1, 0.82, 0 }, atlas = "UI-LFG-PendingMark", file = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
-	unknown = { color = { 0.6, 0.6, 0.6 }, atlas = "UI-LFG-PendingMark", file = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
+	good = { text = { 1, 1, 1 }, atlas = "UI-LFG-ReadyMark", file = "Interface\\RaidFrame\\ReadyCheck-Ready" },
+	bad = { text = { 1, 0.35, 0.3 }, atlas = "UI-LFG-DeclineMark", file = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
+	warn = { text = { 1, 0.82, 0 }, atlas = "UI-LFG-PendingMark", file = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
+	unknown = { text = { 0.75, 0.75, 0.75 }, atlas = "UI-LFG-PendingMark", file = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
 }
 
 local function ZoneStrip(parent)
@@ -3319,57 +3724,58 @@ local function ZoneStrip(parent)
 	strip:SetPoint("TOPRIGHT", -EDGE, STRIP_TOP)
 	strip:SetHeight(STRIP_HEIGHT)
 	strip:EnableMouse(true)
-	-- A card like the headline numbers' below it: their backing, a bar down the left in the
-	-- mood's colour with its glow fading out from it, the place on top in full and how it's
-	-- going under it, so nothing has to be cut short.
+	-- A card like the headline tiles': the zone and the water you're at over how it's going, and at the right
+	-- how many of its fish you've caught over what it needs. Only the mark has the mood's colour while all's
+	-- well; the words take it too when something's wrong.
 	strip.base = strip:CreateTexture(nil, "BACKGROUND", nil, 0)
 	strip.base:SetAllPoints()
 	strip.base.tile = true
 	Stats.shadedRows = Stats.shadedRows or {}
 	table.insert(Stats.shadedRows, strip.base)
 	ShadeRow(strip.base)
-	strip.band = strip:CreateTexture(nil, "BACKGROUND", nil, 1)
-	strip.band:SetPoint("TOPLEFT")
-	strip.band:SetPoint("BOTTOMLEFT")
-	strip.band:SetPoint("RIGHT", strip, "CENTER", 0, 0)
-	strip.band:SetTexture("Interface\\Buttons\\WHITE8x8")
-	strip.band:SetBlendMode("ADD")
-	strip.accent = strip:CreateTexture(nil, "BORDER")
-	strip.accent:SetPoint("TOPLEFT")
-	strip.accent:SetPoint("BOTTOMLEFT")
-	strip.accent:SetWidth(3)
-	strip.icon = strip:CreateTexture(nil, "ARTWORK")
-	strip.icon:SetSize(18, 18)
-	strip.icon:SetPoint("LEFT", PAD + 5, 0)
+	local hover = strip:CreateTexture(nil, "HIGHLIGHT")
+	hover:SetAllPoints()
+	hover:SetColorTexture(1, 1, 1, 0.05)
+	-- Each right-hand text is placed from the strip, and the left-hand one ends at it.
+	strip.fish = strip:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+	strip.fish:SetPoint("RIGHT", strip, "TOPRIGHT", -PAD, -12)
+	strip.fish:SetJustifyH("RIGHT")
+	strip.need = strip:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
+	strip.need:SetPoint("RIGHT", strip, "BOTTOMRIGHT", -PAD, 11)
+	strip.need:SetJustifyH("RIGHT")
 	strip.place = strip:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	strip.place:SetPoint("TOPLEFT", strip.icon, "TOPRIGHT", 8, 7)
-	strip.place:SetPoint("RIGHT", -PAD, 0)
+	strip.place:SetPoint("LEFT", strip, "TOPLEFT", PAD, -12)
+	strip.place:SetPoint("RIGHT", strip.fish, "LEFT", -8, 0)
 	strip.place:SetJustifyH("LEFT")
+	strip.place:SetWordWrap(false)
+	strip.icon = strip:CreateTexture(nil, "ARTWORK")
+	strip.icon:SetSize(12, 12)
+	strip.icon:SetPoint("LEFT", strip, "BOTTOMLEFT", PAD, 11)
 	strip.status = strip:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	strip.status:SetPoint("TOPLEFT", strip.place, "BOTTOMLEFT", 0, -3)
-	strip.status:SetPoint("RIGHT", -PAD, 0)
+	strip.status:SetPoint("LEFT", strip.icon, "RIGHT", 5, 0)
+	strip.status:SetPoint("RIGHT", strip.need, "LEFT", -8, 0)
 	strip.status:SetJustifyH("LEFT")
+	strip.status:SetWordWrap(false)
 
 	function strip:Update(zone, spot)
 		local badge = Stats.ZoneBadge(zone, spot)
 		local mood = MOODS[badge.mood]
-		local r, g, b = mood.color[1], mood.color[2], mood.color[3]
-		if self.band.SetGradient and CreateColor then
-			self.band:SetVertexColor(1, 1, 1, 1)
-			self.band:SetGradient("HORIZONTAL", CreateColor(r, g, b, 0.16), CreateColor(r, g, b, 0))
-		else
-			self.band:SetVertexColor(r, g, b, 0.08)
-		end
-		self.accent:SetColorTexture(r, g, b, 0.9)
 		if HasAtlas(mood.atlas) then
 			self.icon:SetAtlas(mood.atlas)
 		else
 			self.icon:SetTexture(mood.file)
 		end
-		self.place:SetText(badge.place)
-		-- "No fish get away  ·  needs 225": how it's going in the mood's colour, then the level.
-		local status = string.format(L["|cff%02x%02x%02x%s|r"], r * 255, g * 255, b * 255, badge.status)
-		self.status:SetText(badge.need and (status .. GREY .. "  ·  " .. badge.need .. "|r") or status)
+		-- The zone, and the water you're at in it; or just the place, where it has a level of its own.
+		local at = badge.place == zone and spot and spot ~= zone and spot or badge.place ~= zone and zone
+		self.place:SetText(badge.place .. (at and GREY .. "  " .. at .. "|r" or ""))
+		local count = ns.Book and ns.Book.ZoneFishCount and ns.Book.ZoneFishCount(zone)
+		self.count, self.zone = count and count.total > 0 and count or nil, zone
+		local all = self.count and count.caught >= count.total
+		self.fish:SetText(self.count and (all and GREEN or "") .. string.format(L["%d/%d fish caught"], count.caught, count.total)
+			.. (all and "|r" or "") or "")
+		self.status:SetText(badge.status)
+		self.status:SetTextColor(mood.text[1], mood.text[2], mood.text[3])
+		self.need:SetText(badge.need or "")
 		self.badge = badge
 		self.tip = Stats.ZoneVerdict(zone, spot)
 	end
@@ -3387,9 +3793,30 @@ local function ZoneStrip(parent)
 		end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(self.tip or "", 1, 1, 1, true)
+		local count = self.count
+		if count then
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(string.format(L["%d of %d fish caught"], count.caught, count.total), 1, 0.82, 0)
+			-- What's left, the first of them by name.
+			for i, fish in ipairs(count.missing) do
+				if i > 12 then
+					GameTooltip:AddLine(string.format(L["and %d more"], #count.missing - 12), 0.6, 0.6, 0.6)
+					break
+				end
+				local icon = C_Item.GetItemIconByID(fish.id)
+				GameTooltip:AddLine((icon and ("|T" .. icon .. ":14:14|t ") or "") .. (C_Item.GetItemNameByID(fish.id) or fish.name), 1, 1, 1)
+			end
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(L["Click: this zone in the collection"], 0.6, 0.8, 1)
+		end
 		GameTooltip:Show()
 	end)
 	strip:SetScript("OnLeave", GameTooltip_Hide)
+	strip:SetScript("OnMouseUp", function(self, button)
+		if button == "LeftButton" and self.count and ns.Book then
+			ns.Book.ShowZoneFish(self.zone, self.count.caught < self.count.total and "missing" or "all")
+		end
+	end)
 	return strip
 end
 
@@ -3410,7 +3837,9 @@ local function StatRow(parent, index, y)
 	row.label:SetPoint("LEFT", PAD, 0)
 	row.value = row:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
 	row.value:SetPoint("RIGHT", -PAD, 0)
+	row.value:SetPoint("LEFT", row.label, "RIGHT", 8, 0) -- a long one is cut short, not run over the label
 	row.value:SetJustifyH("RIGHT")
+	row.value:SetWordWrap(false)
 	-- A row with more to say (`extra`: tip and click) takes the mouse; the others don't.
 	row:SetScript("OnEnter", function(self)
 		local extra = self.extra
@@ -3578,11 +4007,12 @@ local function ItemMenuFrame()
 	return f
 end
 
--- Show the menu at the mouse with these entries: { label, function }.
+-- Show the menu at the mouse with these entries: { label, function }. A long one is in columns.
 local function ShowMenu(title, entries)
 	local f = ItemMenuFrame()
 	f.title:SetText(title)
-	local y = -MENU_PAD - 18
+	local top = -MENU_PAD - 18
+	local each = #entries > 24 and math.ceil(#entries / math.ceil(#entries / 18)) or math.max(1, #entries)
 	for i, entry in ipairs(entries) do
 		local b = f.buttons[i]
 		if not b then
@@ -3593,9 +4023,6 @@ local function ShowMenu(title, entries)
 			b.text:SetPoint("LEFT", 4, 0)
 			f.buttons[i] = b
 		end
-		b:ClearAllPoints()
-		b:SetPoint("TOPLEFT", MENU_PAD - 2, y)
-		b:SetPoint("TOPRIGHT", -MENU_PAD + 2, y)
 		b.text:SetText(entry[1])
 		b.label = entry[1]
 		b:SetScript("OnClick", function()
@@ -3604,7 +4031,6 @@ local function ShowMenu(title, entries)
 			entry[2]()
 		end)
 		b:Show()
-		y = y - MENU_ROW
 	end
 	for i = #entries + 1, #f.buttons do
 		f.buttons[i]:Hide()
@@ -3616,7 +4042,16 @@ local function ShowMenu(title, entries)
 	end
 	f.title:SetWordWrap(false)
 	width = math.max(width, f.title:GetStringWidth() + 2 * MENU_PAD + 4)
-	f:SetSize(math.min(width, 320), -y + MENU_PAD)
+	width = math.min(width, 320)
+	local columns = math.ceil(#entries / each)
+	for i = 1, #entries do
+		local column, row = math.floor((i - 1) / each), (i - 1) % each
+		local b = f.buttons[i]
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", column * width + MENU_PAD - 2, top - row * MENU_ROW)
+		b:SetWidth(width - 2 * MENU_PAD + 4)
+	end
+	f:SetSize(math.max(1, columns) * width, -top + math.min(#entries, each) * MENU_ROW + MENU_PAD)
 	local scale = UIParent:GetEffectiveScale()
 	local x, cy = GetCursorPosition()
 	f:ClearAllPoints()
@@ -3686,7 +4121,7 @@ function Stats.TreeRow(row, child, last)
 	end
 	row.icon:ClearAllPoints()
 	if child then
-		row.icon:SetSize(size - 4, size - 4)
+		row.icon:SetSize(size - 6, size - 6)
 		row.icon:SetPoint("LEFT", PAD + TREE_STEP, 0)
 		row.treeDown:ClearAllPoints()
 		row.treeDown:SetPoint("TOPLEFT", row, "TOPLEFT", lineX, 0)
@@ -3731,6 +4166,14 @@ local function ItemRow(parent, index, y)
 	row.name:SetWordWrap(false)
 
 	row:SetScript("OnClick", function(self, mouseButton)
+		if self.more then
+			Stats.openInside[self.more] = not Stats.openInside[self.more] or nil
+			Stats.RefreshIfShown()
+			if ns.CatchWindow then
+				ns.CatchWindow.Refresh()
+			end
+			return
+		end
 		if self.spot then
 			-- A spot: the world map there, with a waypoint where you fished from.
 			local t = self.spot
@@ -3815,7 +4258,11 @@ local function ItemRow(parent, index, y)
 			GameTooltip:AddDoubleLine(L["Fishing time"], Stats.FormatDuration(t.activeTime), 1, 0.82, 0, 1, 1, 1)
 			local rate = PerHour(t)
 			GameTooltip:AddDoubleLine(L["Fish per hour"], rate and string.format("%.0f", rate) or "-", 1, 0.82, 0, 1, 1, 1)
-			GameTooltip:AddDoubleLine(L["Vendor value"], Coins(TotalValue(t.items, VendorPrice)), 1, 0.82, 0, 1, 1, 1)
+			local value = Value(Worth(t))
+			GameTooltip:AddDoubleLine(L["Vendor value"], Coins(value.vendor), 1, 0.82, 0, 1, 1, 1)
+			if value.priced then
+				GameTooltip:AddDoubleLine(L["At auction"], Coins(value.auction), 1, 0.82, 0, 1, 1, 1)
+			end
 			local list = {}
 			for id, item in pairs(t.items) do
 				list[#list + 1] = { id = id, count = item.count }
@@ -3878,6 +4325,82 @@ local function ItemRow(parent, index, y)
 	end)
 	row:SetScript("OnLeave", GameTooltip_Hide)
 	return row
+end
+
+-- The list's worth column, in one unit and colour all the way down so it can be read at a glance: the
+-- unit the biggest needs. What's too small for it shows as under its smallest step ("<0.1g").
+function Stats.EvenWorth(rows)
+	local most = 0
+	for _, r in ipairs(rows) do
+		local worth = r.cells and r.cells[3]
+		most = type(worth) == "number" and math.max(most, worth) or most
+	end
+	local text, unit, step = L["|cffeda55f%dc|r"], 1, 1
+	if most >= 1000000 then
+		text, unit = L["|cffffd100%.0fg|r"], 10000
+	elseif most >= 10000 then
+		text, unit, step = L["|cffffd100%.1fg|r"], 10000, 0.1
+	elseif most >= 100 then
+		text, unit = L["|cffc7c7cf%ds|r"], 100
+	end
+	for _, r in ipairs(rows) do
+		local worth = r.cells and r.cells[3]
+		if type(worth) == "number" then
+			local steps = math.floor(worth / unit / step + 0.5)
+			r.cells[3] = steps > 0 and string.format(text, steps * step) or GREY .. "<|r" .. string.format(text, step)
+		end
+	end
+end
+
+-- An item row's right-hand side: one text, or `cells` in columns, { count, share, worth }.
+function Stats.SetRight(row, r)
+	if r.cells and not row.cells then
+		row.cells = {}
+		for i = 1, 3 do
+			row.cells[i] = row:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+			row.cells[i]:SetJustifyH("RIGHT")
+		end
+	end
+	row.columns = r.cells ~= nil
+	row.more = r.more
+	-- What was inside something is quieter than the catch itself.
+	local alpha = r.child and 0.7 or 1
+	row.name:SetAlpha(alpha)
+	row.icon:SetAlpha(alpha)
+	row.border:SetAlpha(r.more and 0 or alpha)
+	row.right:SetText(r.cells and "" or r.right or "")
+	for i, cell in ipairs(row.cells or {}) do
+		cell:SetText(r.cells and r.cells[i] or "")
+		cell:SetAlpha(alpha)
+	end
+end
+
+-- The columns lined up down the rows on show, each only as wide as it needs, so names keep the room.
+function Stats.AlignRows(rows)
+	local widths = { 0, 0, 0 }
+	for _, row in ipairs(rows) do
+		if row:IsShown() and row.columns then
+			for i, cell in ipairs(row.cells) do
+				widths[i] = math.max(widths[i], cell:GetStringWidth() or 0)
+			end
+		end
+	end
+	for _, row in ipairs(rows) do
+		if row:IsShown() and row.columns then
+			-- The name runs up to the first column this row has anything in.
+			local x, used = PAD, PAD
+			for i = 3, 1, -1 do
+				row.cells[i]:SetPoint("RIGHT", -x, 0)
+				x = x + (widths[i] > 0 and math.ceil(widths[i]) + 8 or 0)
+				if (row.cells[i]:GetText() or "") ~= "" then
+					used = x
+				end
+			end
+			row.name:SetPoint("RIGHT", row, "RIGHT", -used, 0)
+		else
+			row.name:SetPoint("RIGHT", row.right, "LEFT", -6, 0)
+		end
+	end
 end
 
 -- Square gold-framed icon button, the native UIPanelSquareButton (like the Character
@@ -4191,12 +4714,13 @@ ns.UI = {
 	end,
 	-- `n` shaded lines, each an icon, a label and a value, and a click if `onClick`. SetLine fills one. Its
 	-- tooltip is its item's, or its label, then its `tip`, its `warning` in red and its `hint` in blue.
-	Lines = function(parent, n, onClick)
+	-- `index`: the first one's place in a list made a line at a time, for its shading.
+	Lines = function(parent, n, onClick, index)
 		local UI, list = ns.UI, {}
 		for i = 1, n do
 			local row = CreateFrame(onClick and "Button" or "Frame", nil, parent)
 			row:SetHeight(UI.LINE_HEIGHT)
-			UI.RowBackground(row, i)
+			UI.RowBackground(row, i + (index or 1) - 1)
 			row.icon = UI.Icon(row, 16)
 			row.icon:SetPoint("LEFT", 4, 0)
 			row.value = UI.Text(row)
@@ -4262,6 +4786,50 @@ ns.UI = {
 	StatRow = StatRow,
 	IconButton = IconButton,
 	ShowWowhead = ShowWowhead,
+	-- A list `height` tall that shows as many rows as fit and scrolls by the row, so a long one needs no more
+	-- than a screenful. `create(list, i, y)` makes a row `y` down it, `paint(row, entry)` fills it, and
+	-- list.painted(rows), if set, runs after each paint. Then list:SetEntries(entries, fromTop).
+	ScrollList = function(parent, top, height, rowHeight, create, paint)
+		local list = CreateFrame("Frame", nil, parent)
+		list:SetPoint("TOPLEFT", 0, -top)
+		list:SetPoint("TOPRIGHT", 0, -top)
+		local fit = math.floor(height / rowHeight)
+		list:SetHeight(fit * rowHeight)
+		list.entries, list.offset, list.rows = {}, 0, {}
+		for i = 1, fit do
+			list.rows[i] = create(list, i, (i - 1) * rowHeight)
+		end
+		local bar
+		function list:ScrollTo(offset)
+			local most = math.max(0, #self.entries - fit)
+			self.offset = math.max(0, math.min(most, offset))
+			for i, row in ipairs(self.rows) do
+				local entry = self.entries[self.offset + i]
+				row:SetShown(entry ~= nil)
+				if entry then
+					paint(row, entry)
+				end
+			end
+			if self.painted then
+				self.painted(self.rows)
+			end
+			bar:Set(self.offset, most, fit, #self.entries)
+		end
+		function list:SetEntries(entries, fromTop)
+			self.entries = entries
+			self:ScrollTo(fromTop and 0 or self.offset)
+		end
+		bar = ScrollBar(list, function(offset)
+			list:ScrollTo(offset)
+		end)
+		bar:SetPoint("TOPRIGHT", 0, 0)
+		bar:SetPoint("BOTTOMRIGHT", 0, 0)
+		list:EnableMouseWheel(true)
+		list:SetScript("OnMouseWheel", function(self, delta)
+			self:ScrollTo(self.offset - delta * 3)
+		end)
+		return list
+	end,
 	ScrollBar = ScrollBar, -- (parent, onScroll(offset)), then bar:Set(offset, max, visible, total)
 	ShowMenu = ShowMenu,
 	StatTile = StatTile, -- a headline number: (parent, 1 to 3, top), with .value, .caption and .tooltip
@@ -4344,6 +4912,8 @@ local function CreateWindow()
 	f.zoneStrip = ZoneStrip(inset)
 
 	f.summaryHeader = SectionHeader(inset, SUMMARY_TOP)
+	f.summaryHeader.sub = f.summaryHeader:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
+	f.summaryHeader.sub:SetPoint("RIGHT", -10, 0)
 	f.tiles = {}
 	for i = 1, 3 do
 		f.tiles[i] = StatTile(inset, i)
@@ -4357,7 +4927,7 @@ local function CreateWindow()
 	f.listHeader = SectionHeader(inset, STATS_TOP)
 	-- With a controller, the right stick scrolls the list while the selection is in it.
 	f.padScrollOwns = function(button)
-		if button == f.latest or button == f.moreButton then
+		if button == f.moreButton then
 			return true
 		end
 		for _, row in ipairs(f.rows) do
@@ -4375,8 +4945,6 @@ local function CreateWindow()
 		if CurrentView() == "session" then
 			Stats.ShowCookList(false)
 			return
-		elseif CurrentView() == "records" then
-			charDB.recordsList = charDB.recordsList ~= "sessions" and "sessions" or nil
 		elseif charDB.farmTarget then
 			charDB.farmTarget, charDB.farmList = nil, "fish"
 		else
@@ -4388,9 +4956,6 @@ local function CreateWindow()
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		if CurrentView() == "session" then
 			GameTooltip:SetText(L["Back to this session's catch"])
-		elseif CurrentView() == "records" then
-			GameTooltip:SetText(charDB.recordsList == "sessions" and L["Show your notable catches"]
-				or L["Show your recent sessions"])
 		elseif charDB.farmTarget then
 			GameTooltip:SetText(L["Back to all your fish"])
 		elseif charDB.farmList == "fish" then
@@ -4440,6 +5005,15 @@ local function CreateWindow()
 				end
 			end }
 		end
+		-- What came out of the trunks can take most of the list: a trunk's worth has it either way.
+		local s = Session()
+		if s.inside or s.contents then
+			entries[#entries + 1] = { (charDB.hideInside and "      " or "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t ")
+				.. L["Show what was inside"], function()
+				charDB.hideInside = not charDB.hideInside or nil
+				Stats.RefreshIfShown()
+			end }
+		end
 		ShowMenu(L["Sort by"], entries)
 	end)
 	f.listSort:SetScript("OnEnter", function(self)
@@ -4453,6 +5027,25 @@ local function CreateWindow()
 		GameTooltip:Show()
 	end)
 	f.listSort:SetScript("OnLeave", GameTooltip_Hide)
+	-- Records tab: which list is under the numbers, picked from a menu as the sort is.
+	f.listShow = ns.UI.HeaderButton(f.listHeader, true)
+	f.listShow:SetPoint("RIGHT", -2, 0)
+	f.listShow:SetScript("OnClick", function()
+		local entries, current = {}, Stats.RecordsList()
+		for _, choice in ipairs(Stats.RECORD_LISTS) do
+			entries[#entries + 1] = { (choice == current and "|TInterface\\Buttons\\UI-CheckBox-Check:14:14|t " or "      ") .. choice[3], function()
+				Stats.RecordsList(choice[1])
+			end }
+		end
+		ShowMenu(L["Show in the list"], entries)
+	end)
+	f.listShow:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(L["Show in the list"])
+		GameTooltip:AddLine(L["Your past sessions, your notable catches, or the zones you've fished."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.listShow:SetScript("OnLeave", GameTooltip_Hide)
 	-- The header folds the summary away, as the quest log's headers do: a plus to show more of
 	-- the list, a minus to bring the summary back. Its title is the button.
 	local expand = CreateFrame("Button", nil, f.listHeader)
@@ -4505,19 +5098,6 @@ local function CreateWindow()
 	end)
 	f.listPopout:SetScript("OnLeave", GameTooltip_Hide)
 	f.rows = {}
-	f.latest = ItemRow(inset, 1, 0)
-	f.latest:SetHeight(LATEST_HEIGHT)
-	f.latest.icon:SetSize(LATEST_HEIGHT - 6, LATEST_HEIGHT - 6)
-	f.latest.name:SetFontObject("GameFontHighlight")
-	f.latest.name:ClearAllPoints()
-	f.latest.name:SetPoint("TOPLEFT", f.latest.icon, "TOPRIGHT", 8, -3)
-	f.latest.name:SetPoint("RIGHT", -8, 0)
-	f.latest.sub = f.latest:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.latest.sub:SetTextColor(0.78, 0.78, 0.78)
-	f.latest.sub:SetPoint("BOTTOMLEFT", f.latest.icon, "BOTTOMRIGHT", 8, 3)
-	f.latest.sub:SetPoint("RIGHT", -8, 0)
-	f.latest.sub:SetJustifyH("LEFT")
-	f.latest:Hide()
 	for i = 1, MAX_ROWS do
 		f.rows[i] = ItemRow(inset, i, 0)
 	end
@@ -4582,7 +5162,7 @@ local function CreateWindow()
 
 	-- Keep the session's elapsed time ticking. The other tabs change only on events.
 	local elapsed = 0
-	-- The session clock ticks every second. Only its title changes that often: the rest, which
+	-- The session clock ticks every second. Only its title and what counts down change that often: the rest, which
 	-- prices every item, redraws on events and now and then for the Extravaganza countdown.
 	local sinceFull = 0
 	-- Fading while fishing: towards see-through while the mouse is elsewhere and a cast was recent.
@@ -4618,7 +5198,14 @@ local function CreateWindow()
 					sinceFull = 0
 					Stats.Refresh()
 				else
-					f.summaryHeader.text:SetText(SessionTitle(Session()))
+					local title, sub = SessionTitle(Session())
+					f.summaryHeader.text:SetText(title)
+					f.summaryHeader.sub:SetText(sub)
+					for _, row in ipairs(f.stats) do -- the lure and food, counting down
+						if row:IsShown() and row.extra and row.extra.live then
+							row.value:SetText(row.extra.live())
+						end
+					end
 				end
 			end
 		end
@@ -4646,14 +5233,47 @@ local function LayoutBottomButtons(view)
 	end
 end
 
--- This session's catch as the list shows it, for the catch window (CatchWindow.lua).
+-- This session's catch, for the list and the catch window (CatchWindow.lua).
+-- The latest catch as a detail row: when, what, and how many. Its item on hover, its page on a click.
+function Stats.LatestRow()
+	local last = Stats.LatestCatch()
+	if not last then
+		return nil
+	end
+	local color = Stats.QualityColor(last.quality)
+	local name = last.name or (L["item "] .. last.id)
+	local function Value()
+		return GREY .. Stats.Since(last.time) .. "|r" .. SEP .. (last.icon and "|T" .. last.icon .. ":14:14:0:0:64:64:5:59:5:59|t " or "")
+			.. (color and color.hex or "|cffffffff") .. name .. "|r" .. ((last.quantity or 1) > 1 and " x" .. last.quantity or "")
+	end
+	return { L["Latest catch"], Value(), {
+		live = Value,
+		tip = function(tooltip)
+			tooltip:SetItemByID(last.id)
+			tooltip:AddLine(" ")
+			tooltip:AddLine(InCollection(last.id) and L["Click: open it in the collection"] or L["Click: Wowhead link"], 0.6, 0.8, 1)
+		end,
+		click = function()
+			if InCollection(last.id) then
+				ns.Book.Show()
+				ns.Book.ShowFish(last.id)
+			else
+				ShowWowhead("item", last.id, name)
+			end
+		end,
+	} }
+end
+
 function Stats.SessionRows()
 	local s = Session()
 	if not (s and s.catches > 0) then
 		return {}
 	end
 	local rows = ShareRows(s.items, charDB.catchSort, s)
-	if s.inside then
+	if charDB.hideInside then
+		return rows
+	elseif s.inside then
+		-- What was inside the trunks, crates and clams you opened: under each, as a tree.
 		rows = WithContents(rows, s)
 	else
 		Append(rows, ContentRows(s))
@@ -4663,7 +5283,7 @@ end
 
 function Stats.Refresh()
 	local view = CurrentView()
-	local title, tiles, stats, rows, listTitle, emptyText = BuildView(view)
+	local title, tiles, stats, rows, listTitle, emptyText, sub = BuildView(view)
 
 	for i, tab in ipairs(frame.Tabs) do
 		if tab.view == view then
@@ -4678,25 +5298,29 @@ function Stats.Refresh()
 	end
 	FitTabs(frame)
 
-	local fraction, value = SkillStatus()
-	frame.skillBar:SetRank(fraction, value)
 	local zone = CurrentZone()
+	local fraction, value = SkillStatus(zone)
+	frame.skillBar:SetRank(fraction, value)
+	frame.skillBar:SetSide(Stats.SkillSide())
 	frame.zoneStrip:Update(zone, CurrentSpot(zone))
 
 	frame.summaryHeader.text:SetText(title)
+	frame.summaryHeader.sub:SetText(view == "session" and select(2, SessionTitle(Session())) or sub or "")
 	for i, tile in ipairs(frame.tiles) do
 		local t = tiles[i]
 		tile.value:SetText(t.value)
 		tile.caption:SetText(t.caption)
-		tile.tooltip = t.tooltip
+		tile.tooltip, tile.tip = t.tooltip, t.tip
+		Stats.TileFoot(tile, t.where, t.when)
 	end
+	local statsTop = STATS_TOP - (tiles[1].where and Stats.TILE_FOOT or 0)
 	local shownStats = 0
 	local statHeight = STAT_HEIGHT
 	for i, row in ipairs(frame.stats) do
 		local pair = stats[i]
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 10, STATS_TOP - (i - 1) * statHeight)
-		row:SetPoint("TOPRIGHT", -10, STATS_TOP - (i - 1) * statHeight)
+		row:SetPoint("TOPLEFT", 10, statsTop - (i - 1) * statHeight)
+		row:SetPoint("TOPRIGHT", -10, statsTop - (i - 1) * statHeight)
 		row:SetHeight(statHeight)
 		if pair then
 			row.label:SetText(pair[1] .. ":")
@@ -4724,30 +5348,8 @@ function Stats.Refresh()
 			row:Hide()
 		end
 	end
-	local listTop = expanded and SUMMARY_TOP or (STATS_TOP - shownStats * statHeight - GAP)
+	local listTop = expanded and SUMMARY_TOP or (statsTop - shownStats * statHeight - GAP)
 	local rowsTop = listTop - HEADER_HEIGHT - HEADER_GAP
-	-- This session's latest catch, as a card above the list.
-	local last = view == "session" and Session().catches > 0 and Stats.LatestCatch()
-	local card = frame.latest
-	if last then
-		card:ClearAllPoints()
-		card:SetPoint("TOPLEFT", EDGE, rowsTop)
-		card:SetPoint("TOPRIGHT", -EDGE, rowsTop)
-		card.itemID, card.itemName = last.id, last.name
-		card.spot, card.zone, card.pick, card.missing, card.note, card.session = nil, nil, nil, nil, nil, nil
-		card.icon:SetTexture(last.icon)
-		local color = Stats.QualityColor(last.quality)
-		card.name:SetText(last.name or (L["item "] .. last.id))
-		card.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
-		card.border:SetVertexColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
-		card.sub:SetText(L["Latest catch  ·  "] .. Stats.Since(last.time) .. ((last.quantity or 1) > 1 and ("  ·  x" .. last.quantity) or ""))
-		card.right:SetText("")
-		card:Show()
-		rowsTop = rowsTop - LATEST_HEIGHT - 4
-	else
-		card.itemID = nil
-		card:Hide()
-	end
 	frame.listHeader:ClearAllPoints()
 	frame.listHeader:SetPoint("TOPLEFT", EDGE, listTop)
 	frame.listHeader:SetPoint("TOPRIGHT", -EDGE, listTop)
@@ -4764,7 +5366,9 @@ function Stats.Refresh()
 	frame.listCapacity, frame.listMax = capacity, maxOffset
 	local offset = frame.listOffset
 	local cooking = view == "session" and Stats.CookListShown()
-	frame.listToggle:SetShown(view == "farm" or view == "records" or cooking)
+	frame.listToggle:SetShown(view == "farm" or cooking)
+	frame.listShow:SetShown(view == "records")
+	frame.listShow:SetLabel(L["Show:"], Stats.RecordsList()[2])
 	frame.listSort:SetShown(view == "session" and not cooking and #rows > 1)
 	frame.listCook:SetShown(cooking and ns.Cooking.NextCook() ~= nil)
 	frame.listExpand:Paint(expanded)
@@ -4784,12 +5388,11 @@ function Stats.Refresh()
 	if cooking then
 		frame.listToggle:SetLabel(nil, L["Back"])
 		frame.listCook:SetLabel(nil, L["Cook next"])
-	elseif view == "records" then
-		frame.listToggle:SetLabel(L["Show:"], charDB.recordsList == "sessions" and L["Notable"] or L["Sessions"])
 	else
 		frame.listToggle:SetLabel(not charDB.farmTarget and L["Show:"] or nil,
 			charDB.farmTarget and L["Back"] or charDB.farmList == "fish" and L["Spots"] or L["Fish"])
 	end
+	Stats.EvenWorth(rows)
 	for i, row in ipairs(frame.rows) do
 		local r = i <= capacity and rows[offset + i]
 		row:ClearAllPoints()
@@ -4814,13 +5417,14 @@ function Stats.Refresh()
 				row.name:SetTextColor(1, 1, 1)
 				row.border:SetVertexColor(1, 1, 1)
 			end
-			row.right:SetText(r.right)
+			Stats.SetRight(row, r)
 			row:Show()
 		else
 			row.itemID, row.spot, row.zone, row.pick, row.missing, row.note, row.session = nil, nil, nil, nil, nil, nil, nil
 			row:Hide()
 		end
 	end
+	Stats.AlignRows(frame.rows)
 
 	frame.more:ClearAllPoints()
 	if #rows == 0 then

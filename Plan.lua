@@ -14,6 +14,7 @@ ns.Plan = Plan
 
 local TYPICAL_RATE = 120   -- catches an hour, until you've fished enough to have a pace
 local ENOUGH_TIME = 600    -- seconds of fishing before a pace is yours
+local OWN_TIME = 900       -- seconds in a zone before what you've made there an hour is worth saying
 local ENOUGH_CATCHES = 30  -- of your own in a zone, before its shares are taken from them
 local SPOT_TIME = 300      -- seconds at a spot before its pace counts
 local GUESS_SHARE = 0.001  -- a catch listed in a zone with no odds known
@@ -68,11 +69,8 @@ local function Tackle()
 		end
 	end
 	if not ns.Lure.MainHandPole() then
-		local best = 0
-		for _, pole in ipairs(ns.Gear.Poles()) do
-			best = math.max(best, pole.bonus or 0)
-		end
-		t.skill = t.skill + best
+		local pole = ns.Gear.BestPole()
+		t.skill = t.skill + (pole and pole.bonus or 0)
 	end
 	if not ns.Lure.IsActive() then
 		for _, lure in ipairs(ns.Lure.LIST) do
@@ -101,6 +99,24 @@ local function Tackle()
 	table.sort(t.lures, Smallest)
 	table.sort(t.foods, Smallest)
 	return t
+end
+
+-- The Fishing a zone needs for no fish to get away: its listed level, or more if fish got away from you at
+-- that. Nil if it isn't known.
+function Plan.Needed(zone)
+	local status = zone and ns.Stats.ZoneStatus(zone)
+	local needed = status and status.needed
+	if status and status.escapeSkill then
+		needed = math.max(needed or 0, status.escapeSkill + 1)
+	end
+	return needed
+end
+
+-- Your Fishing as it would be with no lure on, for the tackle box; nil before you've learned it.
+function Plan.SkillWithoutLure()
+	local t = Tackle()
+	local lure = t and ns.Lure.IsActive() and ns.Lure.Shown()
+	return t and t.skill - (lure and lure.bonus or 0)
 end
 
 -- The least that closes a gap of `short`: a food, a lure, or both. Nil if nothing in the bags does.
@@ -265,6 +281,7 @@ local function Pace(zone)
 	end
 	return TYPICAL_RATE, "typical"
 end
+Plan.Pace = Pace
 
 -- Your best spot in a zone by pace that the map can show, or nil.
 local function BestSpot(zone)
@@ -526,7 +543,8 @@ end
 
 -- The plans for a goal, best first: { goal, plans, why (in words, with no plans), loading (prices
 -- still on their way), priced (an auction price was used), tackle, Price (one item's worth) }. A plan: { zone, rate, pace,
--- needed, bring, short (some will get away), mix, rows, value, gold, spot, here, unfriendly }.
+-- needed, bring, short (some will get away), mix, rows, value, gold, spot, here, unfriendly, group }.
+local READY, LACKING, ENEMY = 1, 2, 3
 function Plan.Build(goal)
 	goal = goal or Plan.Goal()
 	local out = { goal = goal, plans = {} }
@@ -557,13 +575,12 @@ function Plan.Build(goal)
 			local p = { zone = z.zone, unfriendly = z.unfriendly, here = z.zone == here, rate = rate, pace = pace,
 				needed = reach.needed, bring = reach.bring, short = reach.short }
 			if FILL[goal](p, work) and p.value > 0 then
-				-- The other side's levelling zones count for half, and so does a zone that needs a lure
-				-- or food you haven't an hour's worth of.
-				p.score = p.value * (p.unfriendly and 0.5 or 1)
+				-- The list is in groups, each best first: the zones ready to fish, then those that need a
+				-- lure or food you haven't an hour's worth of, then the other side's levelling zones.
+				p.group = p.unfriendly and ENEMY or READY
 				for _, item in ipairs(p.bring) do
-					if item.count < item.needed then
-						p.score = p.score * 0.5
-						break
+					if item.count < item.needed and p.group == READY then
+						p.group = LACKING
 					end
 				end
 				p.spot = BestSpot(z.zone)
@@ -572,11 +589,14 @@ function Plan.Build(goal)
 		end
 	end
 	table.sort(out.plans, function(a, b)
+		if a.group ~= b.group then
+			return a.group < b.group
+		end
 		-- The better trunk first, however few places: the trunks' item numbers go up with what's in them.
 		if a.trunks and b.trunks and a.trunks.trunk ~= b.trunks.trunk then
 			return a.trunks.trunk > b.trunks.trunk
-		elseif a.score ~= b.score then
-			return a.score > b.score
+		elseif a.value ~= b.value then
+			return a.value > b.value
 		elseif (a.gold or 0) ~= (b.gold or 0) then
 			return (a.gold or 0) > (b.gold or 0)
 		end
@@ -585,7 +605,7 @@ function Plan.Build(goal)
 	-- No travelling for a little more: where you are goes first if it's nearly as good.
 	for i = 2, #out.plans do
 		local p = out.plans[i]
-		if p.here and p.score >= out.plans[1].score * STAY
+		if p.here and p.group == out.plans[1].group and p.value >= out.plans[1].value * STAY
 			and (not p.trunks or p.trunks.trunk == out.plans[1].trunks.trunk) then
 			table.insert(out.plans, 1, table.remove(out.plans, i))
 			break
@@ -601,16 +621,37 @@ function Plan.Build(goal)
 	return out
 end
 
--- What an hour brings, in words; `short` for a list's right side.
+-- Whether a zone's gold is what you've really made there, not worked out from others' numbers: enough
+-- of your own catches and your own pace, over the quarter of an hour the stats ask for too.
+local function OwnTotals(zone)
+	local mine = CharDB().zoneStats and CharDB().zoneStats[zone]
+	return mine and (mine.activeTime or 0) >= OWN_TIME and mine or nil
+end
+
+local function OpenSure(p)
+	return p.mix == "you" and p.pace == "here" and OwnTotals(p.zone) ~= nil
+end
+
+-- An amount, with a "~" before it if it's an estimate.
+local function About(copper, sure)
+	return (sure and "" or "|cff9d9d9d~|r") .. Money(copper)
+end
+
+-- What an hour of open water in a zone is worth, as text, for the Biting page: `mix` as Plan.Mix names it.
+function Plan.OpenText(copper, zone, mix)
+	return About(copper, OpenSure({ zone = zone, mix = mix, pace = select(2, Pace(zone)) }))
+end
+
+-- What an hour brings, in words; `short` for a list's right side. For money, only the amount.
 function Plan.ValueText(goal, p, short)
 	if goal == "gold" then
-		return short and Money(p.value) or string.format(p.byPools and L["About %s an hour from pools"] or L["About %s an hour"], Money(p.value))
+		return About(p.value, not p.byPools and OpenSure(p))
 	elseif goal == "cooking" then
 		return string.format(short and "+%.0f" or L["About +%.0f Cooking from an hour's catch"], p.value)
 	elseif goal == "skill" then
 		return string.format(short and "+%.0f" or L["About +%.0f Fishing an hour"], p.value)
 	elseif goal == "trunks" then
-		return short and Money(p.trunks.wreck) or string.format(L["About %s a wreck"], Money(p.trunks.wreck))
+		return short and About(p.trunks.wreck) or string.format(L["About %s a wreck"], Money(p.trunks.wreck))
 	elseif p.value >= 1 then
 		return string.format(short and "%.1f" or L["About %.1f new catches an hour"], p.value)
 	end
@@ -620,22 +661,28 @@ end
 
 -- The page -------------------------------------------------------------------------------------------
 -- The goals across the top, then three columns: the zones for the goal, best first; the one chosen, with
--- its buttons, facts and pools; and what you'd catch there.
+-- its headline numbers, buttons, facts and pools; and what you'd catch there.
 
 local PAGE_WIDTH, EDGE, GAP = ns.UI.PAGE_WIDTH, 10, 8
 local HEADER, ROW = 24, ns.UI.LINE_HEIGHT
 local GOAL_HEIGHT = 36
-local ZONES_WIDTH, PLAN_WIDTH = 240, 310 -- the first two columns: the third takes the rest
+local ZONES_WIDTH, PLAN_WIDTH = 236, 302 -- the first two columns: the third takes the rest
 local TOP = GAP + GOAL_HEIGHT            -- where the columns start
+local COLUMN = ns.UI.PAGE_HEIGHT - 92 - TOP -- how tall they are, inside the window's frame
+local LIST_TOP = GAP + HEADER + 4        -- what's under a column's header
+local NOTES = 64                         -- kept under the catch for its notes
+local TILE_GAP, TILE_HEIGHT = 6, 44
 local RARELY = 0.67 -- fewer an hour than this is one every two hours or more
-local CATCH_ROWS, ZONE_ROWS, FACT_ROWS, POOL_ROWS = 18, 22, 9, 8
+local LITTLE = 0.02 -- a catch bringing less of the hour's worth than this goes in with the others like it
+local LUCK_SHARE, LUCK_COUNT = 0.5, 10 -- one item this much of the worth, and fewer than this an hour, is luck
+local FACT_ROWS, POOL_ROWS = 8, 10
 -- What a zone's money comes from: its pools, or open water.
 local POOLS_ICON, OPEN_ICON = "Interface\\AddOns\\OneCast\\Media\\Pool", "Interface\\Icons\\Trade_Fishing"
 local GREY, GOOD, GOLD, RED = "|cff9d9d9d", "|cff20ff20", "|cffffd100", "|cffff4040"
 local page
 local built      -- the plans on show
 local picked     -- the zone clicked in the list, if not the best
-local zonePage = 1 -- the page of the zone list on show
+local openLittle -- the catches worth little are listed one by one
 
 local Text = ns.UI.Text
 
@@ -690,54 +737,122 @@ local function Shown()
 	return built and built.plans[1]
 end
 
--- Why a zone's name is red: whose it is, and why it's lower in the list than its value says.
+-- Whose land the last group of zones is, and what that means.
+local function Theirs()
+	return UnitFactionGroup("player") == "Alliance" and (FACTION_HORDE or "Horde") or FACTION_ALLIANCE or "Alliance"
+end
+
 local function TheirLand()
-	local theirs = UnitFactionGroup("player") == "Alliance" and (FACTION_HORDE or "Horde") or FACTION_ALLIANCE or "Alliance"
-	return string.format(L["%s territory: their guards will attack you, so it's lower in the list."], theirs)
+	return string.format(L["%s territory: their guards will attack you, so it's lower in the list."], Theirs())
 end
 
 local function UpText(t)
 	return string.format(L["about %.0f, in %d places"], math.max(1, t.up), t.places)
 end
 
--- The plan's facts, as lines.
-local function Facts(p)
-	local lines = {}
-	local function Add(label, value, tip, icon, item)
-		lines[#lines + 1] = { label = label, value = value, tip = tip, icon = icon, item = item }
-	end
-	if p.trunks then
-		local t = p.trunks
-		Add(L["The trunk"], ns.Routes.TrunkName(t.trunk), L["Six in ten catches from this wreckage, and a wreck is two to four catches. That's Classic's odds."],
-			C_Item.GetItemIconByID(t.trunk), t.trunk)
-		Add(L["Up at a time"], UpText(t),
-			L["By Classic's data. Once one is fished out, another soon appears somewhere else in the zone."])
-		if t.yards then
-			Add(L["Once round"], string.format(L["%d yards"], math.floor(t.yards / 100 + 0.5) * 100))
-		end
-	else
-		if p.byPools then
-			Add(L["Pools an hour"], string.format("%.0f", p.byPools.pools), string.format(L["About %.0f catches, with the way between them."], p.byPools.catches))
-		else
-			Add(L["Catches an hour"], string.format("%.0f", p.rate), PACE_TEXT[p.pace])
-		end
-		if p.poolGold then
-			-- The two ways to fish it, side by side: the better one ticked.
-			local function Way(gold, best)
-				return gold and string.format(L["%s an hour"], Money(gold)) .. (best and " |TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t" or "")
-					or GREY .. "-|r"
-			end
-			Add(L["Round the pools"], Way(p.poolGold, p.byPools), L["The ticked pools below, following the route, by Classic's data. Other anglers on it mean fewer for you."], POOLS_ICON)
-			Add(L["Open water"], Way(p.gold, not p.byPools), L["Staying in one place and casting anywhere."], OPEN_ICON)
-		end
-	end
+-- Your Fishing in a zone, with what the plan says to bring.
+local function SkillThere(p)
 	local skill = built.tackle.skill
 	for _, item in ipairs(p.bring) do
 		skill = skill + item.bonus
 	end
-	Add(L["Your Fishing there"], (p.short and RED or GOOD) .. skill .. "|r" .. (p.needed and GREY .. "  " .. string.format(L["needs %d"], p.needed) .. "|r" or ""),
+	return skill
+end
+
+-- The three headline numbers: { value, caption, tooltip } each.
+local function Tiles(goal, p)
+	local t = p.trunks
+	local first, second
+	if t then
+		first = { About(t.wreck), L["worth a wreck"], L["Six in ten catches from this wreckage, and a wreck is two to four catches. That's Classic's odds."] }
+		second = { string.format("%.0f", math.max(1, t.up)), L["up at a time"], string.format(L["In %d places."], t.places) .. " "
+			.. L["By Classic's data. Once one is fished out, another soon appears somewhere else in the zone."] }
+	else
+		if goal == "gold" then
+			first = { Plan.ValueText(goal, p), L["worth an hour"], (p.byPools and L["The ticked pools below, following the route, by Classic's data. Other anglers on it mean fewer for you."]
+				or L["Staying in one place and casting anywhere."]) }
+		elseif goal == "cooking" then
+			first = { Plan.ValueText(goal, p, true), L["Cooking an hour"], Plan.ValueText(goal, p) }
+		elseif goal == "skill" then
+			first = { Plan.ValueText(goal, p, true), L["Fishing an hour"], Plan.ValueText(goal, p) }
+		else
+			first = { Plan.ValueText(goal, p, true), p.value >= 1 and L["new an hour"] or L["chance of new"], Plan.ValueText(goal, p) }
+		end
+		if p.byPools then
+			second = { string.format("%.0f", p.byPools.pools), L["pools an hour"],
+				string.format(L["About %.0f catches, with the way between them."], p.byPools.catches) }
+		else
+			second = { string.format("%.0f", p.rate), L["fish/hr"], PACE_TEXT[p.pace] }
+		end
+	end
+	return first, second, { (p.short and RED or GOOD) .. SkillThere(p) .. "|r" .. (p.needed and GREY .. " / " .. p.needed .. "|r" or ""),
+		p.needed and L["Fishing / need"] or L["your Fishing"],
 		p.short and L["Some fish will get away at first. Your Fishing rises quickly here, so it won't last."]
-			or L["With the pole and fishing gear OneCast puts on for you, and what's listed to bring. No fish should get away."])
+			or L["With the pole and fishing gear OneCast puts on for you, and what's listed to bring. No fish should get away."] }
+end
+
+-- Whose numbers those are, and a word of warning when most of the money is luck.
+local function Source(goal, p)
+	if p.trunks then
+		return not p.trunks.mine and L["What's inside is by Classic's odds, and your own trunks as you open them."] or nil
+	end
+	local text = p.byPools and L["An estimate, from Classic's odds for these pools."] or MIX_TEXT[p.mix]
+	local top = goal == "gold" and p.rows[1]
+	if top and p.rows[2] and p.value > 0 and top.count < LUCK_COUNT and top.worth / p.value >= LUCK_SHARE then
+		local name = ns.ItemName(top.id, ns.FISH_BY_ID[top.id] and ns.FISH_BY_ID[top.id].name)
+		text = (text and text .. "\n" or "") .. "|cffffffff" .. string.format(L["%s is %d%% of it, at about %.0f an hour. Without any: %s"],
+			name, math.floor(top.worth / p.value * 100 + 0.5), math.max(1, top.count), "|r" .. About(p.value - top.worth))
+	end
+	return text
+end
+
+-- What an hour there brings against one where you are now, or nil where there's nothing to compare.
+local function AgainstHere(goal, p)
+	local here
+	for _, other in ipairs(built.plans) do
+		here = other.here and other or here
+	end
+	if p.here or not here or goal ~= "gold" and goal ~= "cooking" then
+		return nil
+	end
+	local more = p.value - here.value
+	local text
+	if math.abs(more) < here.value * 0.05 then
+		text = L["about the same"]
+	else
+		text = (more > 0 and GOOD .. "+|r" or GREY .. "-|r")
+			.. (goal == "gold" and Money(math.abs(more)) or string.format("%.0f", math.abs(more)))
+	end
+	return string.format(L["Against %s"], here.zone), text
+end
+
+-- The plan's facts, as lines: only what the tiles don't say already.
+local function Facts(goal, p)
+	local lines = {}
+	local function Add(label, value, tip, icon, item)
+		lines[#lines + 1] = { label = label, value = value, tip = tip, icon = icon, item = item }
+	end
+	local against, difference = AgainstHere(goal, p)
+	if against then
+		Add(against, difference, L["What an hour there brings, against an hour where you are now."])
+	end
+	if p.trunks then
+		local t = p.trunks
+		if t.yards then
+			Add(L["Once round"], string.format(L["%d yards"], math.floor(t.yards / 100 + 0.5) * 100))
+		end
+	elseif p.poolGold and p.gold then
+		if p.byPools then
+			Add(L["Open water instead"], About(p.gold, OpenSure(p)), L["Staying in one place and casting anywhere."], OPEN_ICON)
+		else
+			Add(L["Pools instead"], About(p.poolGold), L["The ticked pools below, following the route, by Classic's data. Other anglers on it mean fewer for you."], POOLS_ICON)
+		end
+	end
+	local own = OwnTotals(p.zone)
+	if goal == "gold" and own and (p.byPools or not OpenSure(p)) then
+		Add(L["What you've made there"], Money(ns.Stats.WorthNow(own) / own.activeTime * 3600),
+			string.format(L["An hour, over %s of fishing there, pools and open water together, at today's prices."], ns.Stats.FormatDuration(own.activeTime)))
+	end
 	if p.spot and not p.trunks then
 		Add(L["Best spot"], p.spot.name, string.format(L["Your best there: %.0f an hour."], p.spot.rate))
 	end
@@ -747,14 +862,16 @@ local function Facts(p)
 			string.format(L["It adds +%d Fishing, which you need here. An hour takes %d."], item.bonus, item.needed),
 			C_Item.GetItemIconByID(item.id), item.id)
 	end
-	if #p.bring == 0 and not p.short then
-		local chance = ns.Lure.Luremaster()
-		Add(L["Lure"], chance and L["worth using"] or GREY .. L["not needed|r"],
-			chance and string.format(L["You don't need one to land the fish, but Luremaster gives a %d%% chance of an extra fish while one is on."], chance)
-				or L["Your Fishing is enough here without one."])
-	end
-	if p.unfriendly then
-		Add(L["Whose land"], RED .. L["the other faction's|r"], TheirLand())
+	-- Not needed to land the fish, but Luremaster makes one pay: the best you have, by name.
+	local chance = #p.bring == 0 and not p.short and not ns.Lure.IsActive() and ns.Lure.Luremaster()
+	if chance then
+		local lure = built.tackle.lures[#built.tackle.lures]
+		local tip = string.format(L["You don't need one to land the fish, but Luremaster gives a %d%% chance of an extra fish while one is on."], chance)
+		if lure then
+			Add(string.format(L["Bring %s"], lure.name), "x" .. lure.count, tip, C_Item.GetItemIconByID(lure.id), lure.id)
+		else
+			Add(L["Lure"], GREY .. L["none in your bags"] .. "|r", tip)
+		end
 	end
 	return lines
 end
@@ -789,7 +906,7 @@ local function StaleDays(p)
 	return oldest >= STALE and oldest or nil
 end
 
--- What the plan rests on, in words.
+-- What else to know about the catch and its prices, in words.
 local function Basis(goal, p, pools)
 	local parts = {}
 	if (goal == "gold" or goal == "trunks") and built.loading then
@@ -804,14 +921,8 @@ local function Basis(goal, p, pools)
 	if days then
 		parts[#parts + 1] = "|cffff8040" .. string.format(L["Some prices are %d days old: a full scan in Auctionator, at the auction house, updates them."], days) .. "|r"
 	end
-	if p.mix and not p.byPools then
-		parts[#parts + 1] = MIX_TEXT[p.mix]
-	end
 	if p.mix and pools > 0 and not p.poolGold then
 		parts[#parts + 1] = L["Open water only: pools come on top."]
-	end
-	if goal == "trunks" and not p.trunks.mine then
-		parts[#parts + 1] = L["What's inside is by Classic's odds, and your own trunks as you open them."]
 	end
 	return #parts > 0 and table.concat(parts, "\n") or nil
 end
@@ -846,12 +957,26 @@ local function PaintPools(f, p, mapID, y, width)
 		icon = "Interface\\Icons\\INV_Misc_Map_01",
 		hint = chosen and L["Click: a route round the whole zone."] or string.format(L["Click: a short route, just %s and around it."], area),
 	} } or {}, f.middle, y)
+	-- The best paying first; and as many as there's room for.
+	local worths = {}
+	for i, kind in ipairs(kinds) do
+		worths[i] = { kind = kind, worth = ns.Routes.PoolWorth(kind.name, built.Price, mapID) }
+		worths[i].cells = { "", "", (worths[i].worth or 0) > 0 and worths[i].worth or "" }
+	end
+	table.sort(worths, function(a, b)
+		if (a.worth or 0) ~= (b.worth or 0) then
+			return (a.worth or 0) > (b.worth or 0)
+		end
+		return a.kind.name < b.kind.name
+	end)
+	ns.Stats.EvenWorth(worths)
+	f.poolHeader.sub:SetText(worths[1] and worths[1].worth and L["worth a catch"] or "")
 	local lines = {}
-	for i = 1, math.min(POOL_ROWS, #kinds) do
-		local kind = kinds[i]
+	local room = math.max(1, math.min(POOL_ROWS, math.floor((COLUMN - y - 4) / ROW)))
+	for i = 1, math.min(room, #kinds) do
+		local kind, worth = worths[i].kind, worths[i].worth
 		local pool, trunk = ns.Routes.Split(kind.name)
 		local on = trunks or ns.Routes.Wanted(kind.name)
-		local worth = ns.Routes.PoolWorth(kind.name, built.Price, mapID)
 		local tip = string.format(L["Can appear in %d places here."], kind.count)
 		if trunk then
 			tip = ns.PoolName(pool) .. ". " .. tip
@@ -867,10 +992,13 @@ local function PaintPools(f, p, mapID, y, width)
 		end
 		f.pools[i].pool = not trunks and kind.name or nil
 		local name = trunk and ns.Routes.TrunkName(trunk) or ns.PoolName(kind.name)
-		lines[i] = { label = (on and name or GREY .. name .. "|r") .. "  " .. GREY .. kind.count .. "|r",
-			value = worth and worth > 0 and string.format(L["%s a catch"], Money(worth)) or "",
+		lines[i] = { label = on and name or GREY .. name .. "|r", value = worths[i].cells[3],
 			icon = on and "Interface\\RaidFrame\\ReadyCheck-Ready" or "Interface\\RaidFrame\\ReadyCheck-NotReady",
 			tip = tip, hint = not trunks and (on and L["Click: leave it out of routes."] or L["Click: put it in routes."]) or nil }
+	end
+	if #kinds > room then
+		f.pools[room].pool = nil
+		lines[room] = { label = GREY .. string.format(L["+%d more"], #kinds - room + 1) .. "|r" }
 	end
 	y = PaintRows(f.pools, lines, f.middle, y)
 	Note(f.poolNote, #kinds == 0 and L["None known here. Fish a pool and OneCast remembers where it was."] or nil, f.middle, y, width)
@@ -928,109 +1056,178 @@ function Plan.GoldText(zone)
 	end
 end
 
-local function PaintZones(f, goal, p)
-	local y = PlaceHeader(f.zoneHeader, GAP)
-	local lines = {}
-	local zones = #built.plans
-	local pages = math.max(1, math.ceil(zones / ZONE_ROWS))
-	zonePage = math.max(1, math.min(zonePage, pages))
-	local past = (zonePage - 1) * ZONE_ROWS
-	f.zoneHeader.text:SetText(L["Zones, best first"] .. "  " .. GREY .. zones .. "|r")
-	f.pager:SetShown(pages > 1)
-	f.pager.text:SetText(string.format(L["Page %d of %d"], zonePage, pages))
-	f.pager.prev:SetEnabled(zonePage > 1)
-	f.pager.next:SetEnabled(zonePage < pages)
-	for i = 1, math.min(ZONE_ROWS, zones - past) do
-		local z = built.plans[past + i]
-		f.zones[i].zone = z.zone
-		f.zones[i].chosen:SetShown(z == p)
-		local tip = goal == "gold" and Ways(z) or Plan.ValueText(goal, z)
-		local icon
-		if goal == "gold" then
-			icon = z.byPools and POOLS_ICON or OPEN_ICON
-		elseif z.trunks then
-			icon = C_Item.GetItemIconByID(z.trunks.trunk)
-			tip = ns.Routes.TrunkName(z.trunks.trunk) .. "\n" .. tip .. "\n" .. L["Up at a time"] .. ": " .. UpText(z.trunks)
-		end
-		local label = z == p and GOLD .. z.zone .. "|r" or z.zone
-		-- What it needs from your bags to fish it: its icon after the name, and in words if you've too few.
-		local needs = ""
-		for _, item in ipairs(z.bring) do
-			needs = needs .. " |T" .. (C_Item.GetItemIconByID(item.id) or 134400) .. ":14:14|t"
-			tip = tip .. "\n" .. string.format(item.count < item.needed and L["Needs %s: you haven't an hour's worth, so it's lower in the list."]
-				or L["Needs %s, which you have."], item.name)
-		end
-		if z.unfriendly then
-			-- It counts for half, so it can sit below zones worth less: the tooltip says why.
-			label = RED .. z.zone .. "|r"
-		end
-		lines[i] = { label = label .. needs, value = Plan.ValueText(goal, z, true), tip = tip,
-			warning = z.unfriendly and TheirLand() or nil, hint = L["Click: plan for this zone."],
-			icon = icon }
+-- A zone in the list, or the name of a group of them.
+local function PaintZone(row, entry)
+	local z, goal, p = entry.plan, built.goal, Shown()
+	row:SetEnabled(z ~= nil)
+	row.zone = z and z.zone
+	row.chosen:SetShown(z ~= nil and z == p)
+	row.edge:SetShown(z ~= nil and z == p)
+	row.warning, row.hint = nil, nil
+	if not z then
+		ns.UI.SetLine(row, "|cffb8a88c" .. entry.group .. "|r")
+		return
 	end
-	PaintRows(f.zones, lines, f.left, y)
+	local tip = goal == "gold" and Ways(z) or Plan.ValueText(goal, z)
+	local icon
+	if goal == "gold" then
+		icon = z.byPools and POOLS_ICON or OPEN_ICON
+	elseif z.trunks then
+		icon = C_Item.GetItemIconByID(z.trunks.trunk)
+		tip = ns.Routes.TrunkName(z.trunks.trunk) .. "\n" .. tip .. "\n" .. L["Up at a time"] .. ": " .. UpText(z.trunks)
+	end
+	-- What it needs from your bags to fish it: its icon after the name, and in words if you've too few.
+	local needs = ""
+	for _, item in ipairs(z.bring) do
+		needs = needs .. " |T" .. (C_Item.GetItemIconByID(item.id) or 134400) .. ":14:14|t"
+		tip = tip .. "\n" .. string.format(item.count < item.needed and L["Needs %s: you haven't an hour's worth, so it's lower in the list."]
+			or L["Needs %s, which you have."], item.name)
+	end
+	if z.here then
+		needs = needs .. " |TInterface\\COMMON\\Indicator-Green:14:14|t"
+		tip = GOOD .. L["you're here|r"] .. "\n" .. tip
+	end
+	ns.UI.SetLine(row, (z == p and GOLD .. z.zone .. "|r" or z.zone) .. needs, Plan.ValueText(goal, z, true), icon, tip)
+	row.warning = z.unfriendly and TheirLand() or nil
+	row.hint = L["Click: plan for this zone."]
+end
+
+local function PaintZones(f, fresh)
+	local entries, group = {}, READY
+	for _, z in ipairs(built.plans) do
+		if z.group ~= group then
+			group = z.group
+			entries[#entries + 1] = { group = group == ENEMY and string.format(L["%s territory"], Theirs()) or L["Need more lures or food"] }
+		end
+		entries[#entries + 1] = { plan = z }
+	end
+	f.zoneHeader.text:SetText(L["Zones, best first"] .. "  " .. GREY .. #built.plans .. "|r")
+	f.zones:SetEntries(entries, fresh)
 end
 
 local function PaintPlan(f, goal, p)
 	local M = f.middle
 	local mapID = ns.Book.ZoneMapID(p.zone)
-	local y = PlaceHeader(f.planHeader, GAP)
-	f.card.title:SetText(p.zone .. (p.here and "  " .. GOOD .. L["you're here|r"] or ""))
-	f.card.sub:SetText(Plan.ValueText(goal, p))
-	f.card.icon:SetTexture(p.trunks and C_Item.GetItemIconByID(p.trunks.trunk) or GOAL_ICON[goal])
-	ns.UI.Place(f.card, M, y, 46)
-	y = y + 50
-	local half = (PLAN_WIDTH - 2 * EDGE - 4) / 2
-	f.map:ClearAllPoints()
-	f.map:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE, -y)
-	f.map:SetSize(half, 24)
-	f.map:SetEnabled(mapID ~= nil)
+	f.planHeader.text:SetText(p.zone)
+	f.planHeader.sub:SetText(p.unfriendly and RED .. string.format(L["%s territory"], Theirs()) .. "|r" or p.here and GOOD .. L["you're here|r"] or "")
+	for i, tile in ipairs({ Tiles(goal, p) }) do
+		f.tiles[i].value:SetText(tile[1])
+		f.tiles[i].caption:SetText(tile[2])
+		f.tiles[i].tooltip = tile[3]
+	end
+	local y = LIST_TOP + TILE_HEIGHT + 4
+	y = Note(f.source, Source(goal, p), M, y, PLAN_WIDTH - 2 * EDGE) + 2
+	-- The route is what the page is for; the map is only a look.
+	local width = PLAN_WIDTH - 2 * EDGE - 6
+	local wide = math.floor(width * 0.6)
 	f.route:ClearAllPoints()
-	f.route:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE + half + 4, -y)
-	f.route:SetSize(half, 24)
+	f.route:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE, -y)
+	f.route:SetSize(wide, 24)
+	f.map:ClearAllPoints()
+	f.map:SetPoint("TOPLEFT", M, "TOPLEFT", EDGE + wide + 6, -y - 1)
+	f.map:SetSize(width - wide, 22)
+	f.map:SetEnabled(mapID ~= nil)
 	local following = Following(mapID)
 	f.route:SetText(following and L["Stop route"] or L["Follow a route"])
 	f.route:SetEnabled(following or #ns.Routes.For(mapID, Trunks()) > 0)
 	y = y + 30
-	y = PaintRows(f.facts, Facts(p), M, y)
+	y = PaintRows(f.facts, Facts(goal, p), M, y)
 	PaintPools(f, p, mapID, y + GAP, PLAN_WIDTH - 2 * EDGE)
 end
 
-local function PaintCatch(f, goal, p)
-	local R = f.right
-	local width = PAGE_WIDTH - 10 - ZONES_WIDTH - PLAN_WIDTH - 2 * EDGE
-	local y = PlaceHeader(f.catchHeader, GAP)
-	f.catchHeader.text:SetText(goal == "trunks" and (p.trunks.mine and string.format(L["In the %d you've opened"], p.trunks.opened) or L["What a trunk can hold"]) or goal == "new" and L["What you could find"]
-		or goal == "cooking" and L["Fish to cook"] or p.byPools and L["An hour round the pools"] or L["An hour's catch"])
-	local lines = {}
-	for i = 1, math.min(p.trunks and CATCH_ROWS - 1 or CATCH_ROWS, #p.rows) do
-		local r = p.rows[i]
+local function ShareText(share)
+	return share < 0.01 and "<1%" or string.format("%.0f%%", share * 100)
+end
+
+local function CountText(count)
+	return count >= RARELY and string.format("x%.0f", count) or "<1"
+end
+
+-- The catch as a list's entries: { id, name, note, cells = { count, a trunk's chance, worth }, group, child }. What
+-- brings next to nothing goes in one row that opens.
+local function CatchEntries(goal, p)
+	local entries, little = {}, {}
+	local count, worth = 0, 0
+	for _, r in ipairs(p.rows) do
+		count, worth = count + (r.count or 0), worth + (r.worth or 0)
+	end
+	for _, r in ipairs(p.rows) do
 		local fish = ns.FISH_BY_ID[r.id]
-		local name, tip = ns.ItemName(r.id, r.name or fish and fish.name), r.note
+		local entry = { id = r.id, name = ns.ItemName(r.id, r.name or fish and fish.name), note = r.note, worth = r.worth, count = r.count }
+		if p.trunks then
+			local price = built.Price(r.id)
+			entry.cells = { r.found and "x" .. r.found or "", r.chance and GREY .. r.chance .. "%|r" or "", price > 0 and price or "" }
+		elseif r.worth then
+			entry.cells = { CountText(r.count), "", r.worth > 0 and r.worth or "" } -- its share is in the tooltip: names need the room
+		else
+			entry.cells = { r.count and CountText(r.count) or "", "", r.right }
+		end
 		if r.worth then
 			local each = PriceText(r.id)
-			tip = tip and each and tip .. "\n" .. each or tip or each
+			entry.note = entry.note and each and entry.note .. "\n" .. each or entry.note or each
 		end
-		if r.chance or r.found then
-			name = name .. "  " .. GREY .. (r.found or r.chance .. "%") .. "|r"
-		elseif r.count and r.count >= RARELY then
-			name = string.format("%.0f x ", r.count) .. name
-		elseif r.count and r.count > 0 then
-			-- Less than one an hour: how long one takes, as "0.0 x" says nothing.
+		if r.worth and not p.trunks and count > 0 then
+			local share = string.format(L["%s of the catch."], ShareText(r.count / count))
+			entry.note = entry.note and share .. "\n" .. entry.note or share
+		end
+		if r.count and r.count > 0 and r.count < RARELY then
 			local every = string.format(L["About one every %d hours."], math.floor(1 / r.count + 0.5))
-			name, tip = GREY .. name .. "|r", tip and tip .. " " .. every or every
+			entry.note = entry.note and entry.note .. " " .. every or every
 		end
-		lines[i] = { label = name, value = r.right, icon = C_Item.GetItemIconByID(r.id), tip = tip, item = r.id }
+		local small = not p.trunks and r.worth and worth > 0 and r.worth < worth * LITTLE
+		table.insert(small and little or entries, entry)
+	end
+	if #little < 3 then
+		for _, entry in ipairs(little) do
+			entries[#entries + 1] = entry
+		end
+	else
+		local total = { group = true, name = string.format(L["%d more, worth little"], #little), count = 0, worth = 0 }
+		for _, entry in ipairs(little) do
+			total.count, total.worth = total.count + entry.count, total.worth + entry.worth
+		end
+		total.cells = { CountText(total.count), "", total.worth > 0 and total.worth or "" }
+		entries[#entries + 1] = total
+		for _, entry in ipairs(openLittle and little or {}) do
+			entry.child = true
+			entries[#entries + 1] = entry
+		end
 	end
 	if p.trunks then
-		lines[#lines + 1] = { label = GOLD .. L["An average trunk"] .. "|r", value = Money(built.Price(p.trunks.trunk)),
-			icon = C_Item.GetItemIconByID(p.trunks.trunk),
-			tip = p.trunks.mine and L["What yours held, shared out between them."]
+		local trunk = p.trunks.trunk
+		entries[#entries + 1] = { id = trunk, name = L["An average trunk"], cells = { "", "", built.Price(trunk) },
+			note = p.trunks.mine and L["What yours held, shared out between them."]
 				or L["Everything above by how likely it is, and your own trunks as you open them."] }
 	end
-	y = PaintRows(f.catches, lines, R, y)
-	y = Note(f.catchNote, #lines == 0 and L["Nothing to list yet."] or nil, R, y, width)
-	Note(f.note, Basis(goal, p, #ns.Routes.Kinds(ns.Book.ZoneMapID(p.zone))), R, y + 4, width)
+	ns.Stats.EvenWorth(entries)
+	return entries
+end
+
+local function PaintCatchRow(row, entry)
+	ns.Stats.SetRight(row, entry)
+	row.group, row.itemID, row.itemName, row.note = entry.group, entry.id, entry.name, entry.note
+	local color = entry.id and ns.Stats.QualityColor(C_Item.GetItemQualityByID(entry.id))
+	local r, g, b = color and color.r or 1, color and color.g or 1, color and color.b or 1
+	if entry.group then
+		r, g, b = 0.72, 0.66, 0.55
+		row.border:SetAlpha(0)
+	end
+	row.icon:SetTexture(entry.id and C_Item.GetItemIconByID(entry.id) or "Interface\\Icons\\INV_Misc_Bag_08")
+	row.border:SetVertexColor(r, g, b)
+	row.name:SetText(entry.name)
+	row.name:SetTextColor(r, g, b)
+end
+
+local function PaintCatch(f, goal, p, fresh)
+	local R = f.right
+	local width = PAGE_WIDTH - 20 - ZONES_WIDTH - PLAN_WIDTH - 2 * EDGE
+	f.catchHeader.text:SetText(goal == "trunks" and (p.trunks.mine and string.format(L["In the %d you've opened"], p.trunks.opened) or L["What a trunk can hold"]) or goal == "new" and L["What you could find"]
+		or goal == "cooking" and L["Fish to cook"] or p.byPools and L["An hour round the pools"] or L["An hour's catch"])
+	local entries = CatchEntries(goal, p)
+	f.catches:SetEntries(entries, fresh)
+	local y = LIST_TOP + math.min(#entries, #f.catches.rows) * ns.UI.ITEM_HEIGHT + 4
+	y = Note(f.catchNote, #entries == 0 and L["Nothing to list yet."] or nil, R, y, width)
+	Note(f.note, Basis(goal, p, #ns.Routes.Kinds(ns.Book.ZoneMapID(p.zone))), R, y, width)
 end
 
 -- When the auction prices were last scanned, top right: orange once they're old.
@@ -1066,9 +1263,16 @@ local function Paint()
 		f.empty.text:SetText(built.why or L["No zones to compare."])
 		return
 	end
-	PaintZones(f, goal, p)
+	-- Another goal's zones, or another zone's catch, start from the top of the list.
+	local newGoal = f.paintedGoal ~= goal
+	local newZone = newGoal or f.paintedZone ~= p.zone
+	f.paintedGoal, f.paintedZone = goal, p.zone
+	if newZone then
+		openLittle = nil
+	end
+	PaintZones(f, newGoal)
 	PaintPlan(f, goal, p)
-	PaintCatch(f, goal, p)
+	PaintCatch(f, goal, p, newZone)
 end
 
 -- Bags, skills, zones and item names change in bursts: one repaint for the lot.
@@ -1154,7 +1358,7 @@ local function GoalButton(parent, goal, width)
 	b:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 		CharDB().planGoal = goal.key
-		picked, zonePage = nil, 1
+		picked = nil
 		Paint()
 	end)
 	b:SetScript("OnEnter", function(self)
@@ -1167,13 +1371,61 @@ local function GoalButton(parent, goal, width)
 	return b
 end
 
-local function ActionButton(parent, text, onClick, onEnter)
-	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+-- Red for what the page is for, plain for the rest.
+local function ActionButton(parent, text, onClick, onEnter, plain)
+	local b = plain and ns.UI.GoldButton(parent) or CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	b:SetText(text)
 	b:SetScript("OnClick", onClick)
 	b:SetScript("OnEnter", onEnter)
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	return b
+end
+
+local function CreateZoneRow(list, i, y)
+	local row = ns.UI.Lines(list, 1, function(self)
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		picked = self.zone
+		Paint()
+	end, i)[1]
+	row:SetPoint("TOPLEFT", EDGE, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y)
+	row.value:SetPoint("RIGHT", -6, 0) -- room for the longest zone names
+	row.chosen = row:CreateTexture(nil, "BORDER")
+	row.chosen:SetAllPoints()
+	row.chosen:SetColorTexture(1, 0.82, 0, 0.12)
+	row.edge = row:CreateTexture(nil, "BORDER", nil, 1)
+	row.edge:SetPoint("TOPLEFT")
+	row.edge:SetPoint("BOTTOMLEFT")
+	row.edge:SetWidth(3)
+	row.edge:SetColorTexture(1, 0.82, 0, 0.95)
+	return row
+end
+
+-- The stats window's own row, with its clicks and tooltip; the one for what's worth little opens.
+local function CreateCatchRow(list, i, y)
+	local row = ns.UI.ItemRow(list, i, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y)
+	local click = row:GetScript("OnClick")
+	row:SetScript("OnClick", function(self, button)
+		if self.group then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			openLittle = not openLittle
+			GameTooltip:Hide()
+			Paint()
+		else
+			click(self, button)
+		end
+	end)
+	row:HookScript("OnEnter", function(self)
+		if self.group then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetText(self.itemName, 1, 0.82, 0)
+			GameTooltip:AddLine(L["Each brings less than a fiftieth of the hour's worth."], 1, 1, 1, true)
+			GameTooltip:AddLine(openLittle and L["Click: hide them"] or L["Click: list them"], 0.6, 0.8, 1, true)
+			GameTooltip:Show()
+		end
+	end)
+	return row
 end
 
 local function CreatePage()
@@ -1229,55 +1481,29 @@ local function CreatePage()
 
 	f.zoneHeader = UI.SectionHeader(Left, -GAP)
 	f.zoneHeader.text:SetText(L["Zones, best first"])
-	f.zones = UI.Lines(Left, ZONE_ROWS, function(self)
-		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		picked = self.zone
-		Paint()
-	end)
-	-- The rest of the zones: a page at a time, with the arrows under the list or the wheel over it.
-	local function Turn(by)
-		local to = math.max(1, math.min(zonePage + by, math.ceil(#built.plans / ZONE_ROWS)))
-		if to ~= zonePage then
-			zonePage = to
-			PlaySound(SOUNDKIT.IG_ABILITY_PAGE_TURN)
-			GameTooltip:Hide() -- it was about the zone that was here
-			Paint()
-		end
-	end
-	local function Wheel(_, delta)
-		Turn(delta > 0 and -1 or 1)
-	end
-	Left:EnableMouseWheel(true)
-	Left:SetScript("OnMouseWheel", Wheel)
-	for _, row in ipairs(f.zones) do
-		row.chosen = row:CreateTexture(nil, "BORDER")
-		row.chosen:SetAllPoints()
-		row.chosen:SetColorTexture(1, 0.82, 0, 0.16)
-	end
-	f.pager = CreateFrame("Frame", nil, Left)
-	f.pager:SetSize(ZONES_WIDTH - 2 * EDGE, 28)
-	f.pager:SetPoint("TOPLEFT", EDGE, -(GAP + HEADER + 4 + ZONE_ROWS * ROW + 4)) -- the same place on every page
-	f.pager.text = Text(f.pager, "GameFontHighlightSmall")
-	f.pager.text:SetPoint("CENTER")
-	f.pager.prev = UI.PageButton(f.pager, "Prev")
-	f.pager.prev:SetPoint("LEFT", 26, 0)
-	f.pager.prev:SetScript("OnClick", function() Turn(-1) end)
-	f.pager.next = UI.PageButton(f.pager, "Next")
-	f.pager.next:SetPoint("RIGHT", -26, 0)
-	f.pager.next:SetScript("OnClick", function() Turn(1) end)
+	f.zones = UI.ScrollList(Left, LIST_TOP, COLUMN - LIST_TOP - EDGE, ROW, CreateZoneRow, PaintZone)
 
-	f.planHeader = UI.SectionHeader(M, -GAP)
-	f.planHeader.text:SetText(L["The plan"])
-	f.card = UI.Card(M)
-	f.card.icon = UI.Icon(f.card, 34)
-	f.card.icon:SetPoint("LEFT", 6, 0)
-	f.card.title = Text(f.card, "GameFontNormalLarge")
-	f.card.title:SetPoint("TOPLEFT", f.card.icon, "TOPRIGHT", 10, -1)
-	f.card.title:SetPoint("RIGHT", -4, 0)
-	f.card.title:SetWordWrap(false)
-	f.card.sub = Text(f.card, "GameFontHighlightSmall")
-	f.card.sub:SetPoint("TOPLEFT", f.card.title, "BOTTOMLEFT", 0, -4)
-	f.card.sub:SetPoint("RIGHT", -4, 0)
+	-- A small caption at the right of a header.
+	local function Sub(header)
+		header.sub = Text(header, "OneCastFontDisableSmall")
+		header.sub:SetPoint("RIGHT", -10, 0)
+		return header
+	end
+	f.planHeader = Sub(UI.SectionHeader(M, -GAP))
+	f.tiles = {}
+	local tileWidth = math.floor((PLAN_WIDTH - 2 * EDGE - 2 * TILE_GAP) / 3)
+	for i = 1, 3 do
+		local tile = UI.StatTile(M, i, -LIST_TOP)
+		tile:ClearAllPoints()
+		tile:SetPoint("TOPLEFT", EDGE + (i - 1) * (tileWidth + TILE_GAP), -LIST_TOP)
+		tile:SetWidth(tileWidth)
+		tile.value:SetWidth(tileWidth - 2)
+		tile.caption:SetWidth(tileWidth - 2)
+		f.tiles[i] = tile
+	end
+	f.source = Text(M)
+	f.source:SetTextColor(0.72, 0.66, 0.55)
+	f.source:SetWordWrap(true)
 	f.map = ActionButton(M, L["Show on map"], ShowMap, function(self)
 		local p = Shown()
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1286,7 +1512,7 @@ local function CreatePage()
 			or L["Opens the zone's map."], 1, 1, 1, true)
 		GameTooltip:AddLine(L["The places the ticked pools can appear are marked on it."], 1, 1, 1, true)
 		GameTooltip:Show()
-	end)
+	end, true)
 	f.route = ActionButton(M, L["Follow a route"], ToggleRoute, function(self)
 		local p = Shown()
 		local mapID = p and ns.Book.ZoneMapID(p.zone)
@@ -1299,7 +1525,7 @@ local function CreatePage()
 		GameTooltip:Show()
 	end)
 	f.facts = UI.Lines(M, FACT_ROWS)
-	f.poolHeader = UI.SectionHeader(M, -GAP)
+	f.poolHeader = Sub(UI.SectionHeader(M, -GAP))
 	f.poolHeader.text:SetText(L["Pools here"])
 	f.loop = UI.Lines(M, 1, function(self)
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -1318,7 +1544,8 @@ local function CreatePage()
 	f.poolNote:SetWordWrap(true)
 
 	f.catchHeader = UI.SectionHeader(R, -GAP)
-	f.catches = UI.Lines(R, CATCH_ROWS)
+	f.catches = UI.ScrollList(R, LIST_TOP, COLUMN - LIST_TOP - NOTES, UI.ITEM_HEIGHT, CreateCatchRow, PaintCatchRow)
+	f.catches.painted = ns.Stats.AlignRows
 	f.catchNote = Text(R)
 	f.catchNote:SetTextColor(0.66, 0.66, 0.66)
 	f.note = Text(R)
@@ -1342,8 +1569,33 @@ local function CreatePage()
 	return f
 end
 
--- The page, from the window's tab, the minimap button's menu or /onecast plan.
-function Plan.ShowPage()
+-- The page on a goal: one of Plan.GOALS, by key.
+function Plan.ShowGoal(goal)
+	CharDB().planGoal, picked = goal, nil
+	Plan.ShowPage()
+	Paint()
+end
+
+-- The page, from the window's tab, the minimap button's menu or /onecast plan; or at a zone, from the
+-- Biting page. For money if the goal it was left on doesn't have that zone.
+function Plan.ShowPage(zone)
 	page = page or CreatePage()
 	page:Show()
+	if not zone then
+		return
+	end
+	picked = zone
+	Paint()
+	if (Shown() or {}).zone ~= zone and Plan.Goal() ~= "gold" then
+		CharDB().planGoal = "gold"
+		Paint()
+	end
+	for i, entry in ipairs(page.zones.entries) do
+		if entry.plan and entry.plan.zone == zone then
+			page.zones:ScrollTo(math.max(page.zones.offset, i - #page.zones.rows))
+			if i <= page.zones.offset then
+				page.zones:ScrollTo(i - 1)
+			end
+		end
+	end
 end

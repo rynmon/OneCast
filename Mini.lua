@@ -1,5 +1,5 @@
 -- OneCast mini mode: a slim bar in place of the stats window while you fish. Your skill and
--- how the zone suits it, the session's catches and rate, your lure, and your wanted list.
+-- how the zone suits it, the session's fish and gold, your lure and buffs, and your wanted list.
 -- Opens when you cast if "Mini bar instead of the stats window" is on, and closes when your
 -- weapons go back on, as the window does. Click it for the full stats; right-click or its X closes it until the pole comes off.
 
@@ -12,7 +12,10 @@ ns.Mini = Mini
 local WIDTH = 300
 local LATEST_HEIGHT = 28 -- the latest catch's card
 local PAD = 8
-local MOOD = { good = "|cff20ff20", warn = "|cffffd100", bad = "|cffff2020", unknown = "|cff9d9d9d" }
+local LINE, LINE_GAP = 12, 4 -- a line's height, and what's between two
+local NEARLY_OUT = 60        -- seconds: a lure or a buff this close to its end turns red
+local GOLD, RED, SOFT, GREY = "|cffffd100", "|cffff2020", "|cffb8a88c", "|cff9d9d9d"
+local SEP = "  ·  "
 
 local frame
 local autoOpened = false
@@ -22,6 +25,32 @@ local function Line(parent, font)
 	fs:SetJustifyH("LEFT")
 	fs:SetWordWrap(false)
 	return fs
+end
+
+-- The frame of the game's own popups, and a dark panel: the bar's, the catch cards' and the Move
+-- screen's. Plain textures where the template is missing. Returns the border.
+local function Dress(f)
+	local UI = ns.UI
+	local border = UI and UI.TryCreate and UI.TryCreate("Frame", nil, f, "DialogBorderTemplate")
+	if border then
+		border:SetAllPoints()
+		border:SetFrameLevel(f:GetFrameLevel() + 3)
+		-- Only the edge: what's on the panel is the body.
+		if border.Bg then
+			border.Bg:Hide()
+		end
+	elseif f.SetBackdrop then
+		f:SetBackdrop({ edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16,
+			insets = { left = 9, right = 9, top = 9, bottom = 9 } })
+	end
+	-- A dark backing for the whole frame, under the border.
+	local backing = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+	backing:SetPoint("TOPLEFT", 4, -4)
+	backing:SetPoint("BOTTOMRIGHT", -4, 4)
+	backing:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background-Dark", "REPEAT", "REPEAT")
+	backing:SetHorizTile(true)
+	backing:SetVertTile(true)
+	return border
 end
 
 -- A compact frame of its own: the game's window art is built for full-size windows, and its
@@ -35,28 +64,8 @@ local BOTTOM = BORDER
 local function Create()
 	local UI = ns.UI
 	local f = CreateFrame("Frame", "OneCastMiniFrame", UIParent, "BackdropTemplate")
-	-- The border the game's own popups use; the old dialog border where that template is missing.
-	local border = UI and UI.TryCreate and UI.TryCreate("Frame", nil, f, "DialogBorderTemplate")
-	if border then
-		border:SetAllPoints()
-		border:SetFrameLevel(f:GetFrameLevel() + 3)
-		-- Only the edge: the panel and band below are the body.
-		if border.Bg then
-			border.Bg:Hide()
-		end
-	elseif f.SetBackdrop then
-		f:SetBackdrop({ edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 16,
-			insets = { left = BORDER, right = BORDER, top = BORDER, bottom = BORDER } })
-	end
+	local border = Dress(f)
 	f.border = border
-	-- A dark backing for the whole frame, under the border: around the band and behind the X
-	-- would otherwise show the world through.
-	local backing = f:CreateTexture(nil, "BACKGROUND", nil, -8)
-	backing:SetPoint("TOPLEFT", 4, -4)
-	backing:SetPoint("BOTTOMRIGHT", -4, 4)
-	backing:SetTexture("Interface\\DialogFrame\\UI-DialogBox-Background-Dark", "REPEAT", "REPEAT")
-	backing:SetHorizTile(true)
-	backing:SetVertTile(true)
 	-- The close button inside the top right; the band runs up to it, so both its ends show.
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
 	close:SetSize(22, 22)
@@ -141,24 +150,18 @@ local function Create()
 	body:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["OneCast mini bar"])
-		GameTooltip:AddLine(L["Click for the full stats. Right-click to close. Drag to move."], 1, 1, 1, true)
+		Mini.Explain(GameTooltip)
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(L["Click for the full stats. Right-click to close. Drag to move."], 0.6, 0.8, 1, true)
 		GameTooltip:AddLine(L["Turn it off under Stats and sessions in OneCast's options."], 0.6, 0.6, 0.6, true)
 		GameTooltip:Show()
 	end)
 	body:SetScript("OnLeave", GameTooltip_Hide)
 
-	-- The zone in words: what it needs, and what that means for you here.
-	f.zone = Line(inset)
-	f.zone:SetPoint("TOPLEFT", PAD, -PAD + 2)
-	f.zone:SetPoint("RIGHT", -PAD, 0)
-	f.session = Line(inset)
-	f.session:SetPoint("TOPLEFT", f.zone, "BOTTOMLEFT", 0, -3)
-	f.session:SetPoint("RIGHT", -PAD, 0)
+	f.lines = {} -- made as they're needed (AddLine)
 	-- The latest catch, as a small card under the session.
 	f.latest = CreateFrame("Frame", nil, inset)
 	f.latest:SetHeight(LATEST_HEIGHT)
-	f.latest:SetPoint("TOPLEFT", f.session, "BOTTOMLEFT", 0, -4)
-	f.latest:SetPoint("RIGHT", -PAD, 0)
 	f.latest.icon = f.latest:CreateTexture(nil, "ARTWORK")
 	f.latest.icon:SetSize(LATEST_HEIGHT - 2, LATEST_HEIGHT - 2)
 	f.latest.icon:SetPoint("LEFT", 0, 0)
@@ -169,18 +172,10 @@ local function Create()
 	f.latest.name:SetPoint("TOPLEFT", f.latest.icon, "TOPRIGHT", 6, -1)
 	f.latest.name:SetPoint("RIGHT", 0, 0)
 	f.latest.sub = Line(f.latest, "OneCastFontHighlightSmall")
-	f.latest.sub:SetTextColor(0.78, 0.78, 0.78)
+	f.latest.sub:SetTextColor(0.72, 0.66, 0.55)
 	f.latest.sub:SetPoint("BOTTOMLEFT", f.latest.icon, "BOTTOMRIGHT", 6, 1)
 	f.latest.sub:SetPoint("RIGHT", 0, 0)
 	f.latest:Hide()
-	f.lure = Line(inset)
-	f.lure:SetPoint("RIGHT", -PAD, 0)
-	-- The Fishing Extravaganza: while it runs, or in the hours before.
-	f.contest = Line(inset)
-	f.contest:SetPoint("RIGHT", -PAD, 0)
-	f.pace = Line(inset)
-	f.pace:SetPoint("RIGHT", -PAD, 0)
-	f.goals = {}
 
 	-- Lure time and rates tick over: redraw once a second while shown.
 	local since = 0
@@ -195,37 +190,55 @@ local function Create()
 	return f
 end
 
-local function GoalLine(i)
-	local fs = frame.goals[i]
-	if not fs then
-		fs = Line(frame.inset)
-		fs:SetPoint("RIGHT", -PAD, 0)
-		frame.goals[i] = fs
+-- The zone in a few words, coloured only where fish are lost, and at the right how many you've lost this
+-- session: "Riverglades  ·  no fish get away", "Riverglades  ·  44 short" and "3 got away". The skill it
+-- needs is in the tooltip.
+local function ZoneLine(zone, spot, escapes)
+	local status = ns.Stats.ZoneStatus(zone, spot)
+	local said, color, losing = L["level unknown"], SOFT, false
+	if status.kind == "ok" then
+		said = L["no fish get away"]
+	elseif status.kind == "short" then
+		said, color, losing = string.format(L["%d short"], status.short), RED, true
+	elseif status.kind == "getaways" then
+		said, losing = nil, true
+	elseif status.kind == "clear" then
+		said = L["none got away yet"]
+	elseif status.kind == "note" then
+		said = L["no minimum skill"]
+	elseif status.kind == "outgrown" then
+		said = L["past the last getaway"]
 	end
-	return fs
+	local lost = escapes > 0 and string.format(L["%d got away"], escapes) or losing and L["fish get away"]
+	return (status.place or zone) .. (said and SEP .. color .. said .. "|r" or ""), lost and RED .. lost .. "|r"
 end
 
--- "Tanaris needs 300: no fish get away", "Riverglades needs 225: 44 short, fish get away".
-local function ZoneLine(zone, spot, badge)
-	local status = ns.Stats.ZoneStatus(zone, spot)
-	local place = badge.place or zone
-	local said
-	if status.kind == "ok" then
-		said = string.format(L["%s needs %d: no fish get away"], place, status.needed)
-	elseif status.kind == "short" then
-		said = string.format(L["%s needs %d: %d short, fish get away"], place, status.needed, status.short)
-	elseif status.kind == "getaways" then
-		said = place .. L[": fish got away here, skill too low"]
-	elseif status.kind == "clear" then
-		said = place .. L[": level unknown, none got away yet"]
-	elseif status.kind == "note" then
-		said = place .. L[": no minimum skill"]
-	elseif status.kind == "outgrown" then
-		said = place .. L[": level unknown, you're past the last getaway"]
-	else
-		said = place .. L[": fishing level unknown"]
+-- What the bar leaves out, for its tooltip: the skill the zone needs against yours, and the
+-- session in full.
+function Mini.Explain(tooltip)
+	local Stats = ns.Stats
+	local zone = Stats and Stats.CurrentZone()
+	if zone then
+		local status = Stats.ZoneStatus(zone, GetSubZoneText and GetSubZoneText() or nil)
+		local rank, _, modifier = Stats.FishingSkill()
+		tooltip:AddDoubleLine(status.place or zone, status.needed and string.format(L["needs %d"], status.needed) or L["level unknown"],
+			1, 0.82, 0, 1, 1, 1)
+		if rank then
+			tooltip:AddDoubleLine(L["Your Fishing"], tostring(rank + (modifier or 0)), 1, 0.82, 0, 1, 1, 1)
+		end
 	end
-	return (MOOD[badge.mood] or "") .. said .. "|r"
+	local s = Stats and Stats.MiniSession()
+	if s then
+		tooltip:AddDoubleLine(L["Caught"], s.caught, 1, 0.82, 0, 1, 1, 1)
+		if s.goldRate then
+			tooltip:AddDoubleLine(L["Worth"], s.gold .. SEP .. string.format(L["%s an hour"], s.goldRate), 1, 0.82, 0, 1, 1, 1)
+		end
+	end
+end
+
+-- A time left, red when it's nearly up.
+local function TimeLeft(seconds)
+	return seconds and (seconds < NEARLY_OUT and RED or "") .. ns.Lure.Clock(seconds) .. (seconds < NEARLY_OUT and "|r" or "") or ""
 end
 
 function Mini.Refresh()
@@ -236,16 +249,50 @@ function Mini.Refresh()
 	local rank, maxRank, modifier = Stats.FishingSkill()
 	frame.titleText:SetText(rank and string.format("%s %d/%d%s", ns.GetFishingName and ns.GetFishingName() or L["Fishing"],
 		rank, maxRank, (modifier or 0) > 0 and string.format(L[" |cff20ff20+%d|r"], modifier) or "") or L["Fishing"])
+
+	-- Down the bar a line at a time: what it is at the left, its number or time at the right.
+	local used, y = 0, PAD - 2
+	local function AddLine(left, right)
+		used = used + 1
+		local line = frame.lines[used]
+		if not line then
+			line = { left = Line(frame.inset), right = Line(frame.inset) }
+			line.right:SetJustifyH("RIGHT")
+			line.left:SetPoint("TOPRIGHT", line.right, "TOPLEFT", -8, 0)
+			frame.lines[used] = line
+		end
+		line.left:SetPoint("TOPLEFT", PAD, -y)
+		line.right:SetPoint("TOPRIGHT", -PAD, -y)
+		line.left:SetText(left)
+		line.right:SetText(right or "")
+		line.left:Show()
+		line.right:Show()
+		y = y + LINE + LINE_GAP
+	end
+	local function Label(label, text)
+		return GOLD .. label .. "|r  " .. text
+	end
+
 	local zone = Stats.CurrentZone()
 	local spot = GetSubZoneText and GetSubZoneText() or nil -- a lake or town with a level of its own
-	local badge = zone and Stats.ZoneBadge(zone, spot)
-	frame.zone:SetText(badge and ZoneLine(zone, spot, badge) or "")
-	frame.session:SetText(Stats.Summary() or L["|cff9d9d9dNo casts yet this session.|r"])
+	local s = Stats.MiniSession()
+	if zone then
+		AddLine(ZoneLine(zone, spot, s and s.escapes or 0))
+	end
+	if s then
+		AddLine(s.fish .. (s.rate and SEP .. s.rate or ""), s.gold .. (s.goldRate and SEP .. string.format(L["%s/hr"], s.goldRate) or ""))
+	else
+		AddLine(GREY .. L["No casts yet this session."] .. "|r")
+	end
+
 	-- The latest catch: its icon, its name, and when.
 	local last = Stats.LatestCatch and Stats.LatestCatch()
 	local card = frame.latest
 	card:SetShown(last and true or false)
 	if last then
+		card:SetPoint("TOPLEFT", PAD, -y)
+		card:SetPoint("TOPRIGHT", -PAD, -y)
+		y = y + LATEST_HEIGHT + LINE_GAP + 1
 		card.icon:SetTexture(last.icon)
 		local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[last.quality or 1]
 		card.name:SetText(last.name or "?")
@@ -253,11 +300,43 @@ function Mini.Refresh()
 		card.border:SetVertexColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
 		card.sub:SetText(L["Latest catch  ·  "] .. Stats.Since(last.time) .. ((last.quantity or 1) > 1 and ("  ·  x" .. last.quantity) or ""))
 	end
-	local lure, problem
-	if ns.Lure then
-		lure, problem = ns.Lure.StatusLine()
+
+	-- What's on you and running down: the lure, then fishing food and the camp's buff while they're on.
+	local Lure = ns.Lure
+	if Lure then
+		local left = Lure.Left()
+		if left > 0 then
+			local shown = Lure.Shown()
+			AddLine(Label(L["Lure"], shown and Lure.Name(shown) or L["On"]), TimeLeft(left))
+		else
+			local text, problem = Lure.StatusLine()
+			if text then
+				AddLine(Label(L["Lure"], (problem and RED or SOFT) .. text .. "|r"))
+			end
+		end
 	end
-	frame.lure:SetText(lure and ((problem and "|cffff2020" or "|cffd0d0d0") .. L["Lure: "] .. lure .. "|r") or "")
+	if ns.Food then
+		local bonus, left = ns.Food.Active()
+		if bonus then
+			AddLine(Label(L["Fishing food"], "+" .. bonus), TimeLeft(left))
+		end
+	end
+	if ns.Camp and ns.Camp.BuffLeft then
+		local name, left = ns.Camp.BuffLeft()
+		if name then
+			AddLine(Label(L["Camp"], name), TimeLeft(left))
+		end
+	end
+
+	-- The Extravaganza, when there's something to say about it, and while it runs, whether 40 comes in time.
+	local contest = ns.Extravaganza and ns.Extravaganza.StatusLine and ns.Extravaganza.StatusLine(zone)
+	if contest then
+		AddLine(Label(L["Extravaganza"], contest))
+		local pace = ns.Extravaganza.PaceLine and ns.Extravaganza.PaceLine()
+		if pace then
+			AddLine(Label(L["Race"], pace))
+		end
+	end
 
 	-- The wanted list: what's still wanted first.
 	local list = {}
@@ -271,60 +350,23 @@ function Mini.Refresh()
 		end
 		return (a.g.name or "") < (b.g.name or "")
 	end)
-	local below = last and frame.latest or frame.session
-	frame.lure:ClearAllPoints()
-	frame.lure:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, last and -4 or -3)
-	frame.lure:SetPoint("RIGHT", -PAD, 0)
-	local previous = lure and frame.lure or below
-	local lines = (lure and 3 or 2)
-	-- The Extravaganza, when there's something to say about it.
-	local contest = ns.Extravaganza and ns.Extravaganza.StatusLine and ns.Extravaganza.StatusLine(zone)
-	frame.contest:ClearAllPoints()
-	frame.contest:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -3)
-	frame.contest:SetPoint("RIGHT", -PAD, 0)
-	frame.contest:SetText(contest and ("|cffffd100" .. L["Extravaganza"] .. ":|r " .. contest) or "")
-	frame.contest:SetShown(contest ~= nil)
-	if contest then
-		previous = frame.contest
-		lines = lines + 1
-	end
-	-- While it runs: whether 40 comes in time.
-	local pace = contest and ns.Extravaganza.PaceLine and ns.Extravaganza.PaceLine()
-	frame.pace:ClearAllPoints()
-	frame.pace:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -3)
-	frame.pace:SetPoint("RIGHT", -PAD, 0)
-	frame.pace:SetText(pace and ("|cffffd100" .. L["Race"] .. ":|r " .. pace) or "")
-	frame.pace:SetShown(pace ~= nil)
-	if pace then
-		previous = frame.pace
-		lines = lines + 1
-	end
-	for i, entry in ipairs(list) do
-		local fs = GoalLine(i)
+	for _, entry in ipairs(list) do
 		local g = entry.g
 		local icon = C_Item.GetItemIconByID(entry.id)
 		local done = g.target and g.got >= g.target
-		fs:ClearAllPoints()
-		fs:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -3)
-		fs:SetPoint("RIGHT", -PAD, 0)
-		local count = g.target and string.format("%s%d/%d|r", done and "|cff20ff20" or "|cff71d5ff", math.min(g.got, g.target), g.target)
+		local count = g.target and string.format("%s%d/%d|r", done and "|cff20ff20" or "|cffffffff", math.min(g.got, g.target), g.target)
 			or ((g.got or 0) > 0 and string.format(L["|cffffd100x%d|r"], g.got) or L["|cffffd100wanted|r"])
-		fs:SetText(string.format("%s%s  %s", icon and ("|T" .. icon .. ":12:12:0:0:64:64:5:59:5:59|t ") or "",
-			g.name or ns.ItemName(entry.id), count))
-		fs:Show()
-		previous = fs
-		lines = lines + 1
+		AddLine((icon and ("|T" .. icon .. ":12:12:0:0:64:64:5:59:5:59|t ") or "") .. (g.name or ns.ItemName(entry.id)), count)
 	end
-	for i = #list + 1, #frame.goals do
-		frame.goals[i]:Hide()
+	for i = used + 1, #frame.lines do
+		frame.lines[i].left:Hide()
+		frame.lines[i].right:Hide()
 	end
 	-- With a controller: what the buttons do, in a legend under the bar, as under the windows.
 	if ns.Controller and ns.Controller.UpdateMiniLegend then
 		ns.Controller.UpdateMiniLegend(frame)
 	end
-	frame.lure:SetShown(lure ~= nil)
-	-- The title, the lines (12 high, 3 apart) with a little room above and below, the border.
-	frame:SetHeight(TITLE_HEIGHT + BOTTOM + 6 + lines * 12 + (lines - 1) * 3 + 7 + (last and (LATEST_HEIGHT + 4) or 0))
+	frame:SetHeight(TITLE_HEIGHT + BOTTOM + y - LINE_GAP + PAD - 1)
 end
 
 -- "Larger text": the bar bigger with it, as the windows are.
@@ -524,7 +566,7 @@ end
 -- before: its icon and name, how rare it is, and how far the collection has come. It stays a
 -- few seconds (longer while the mouse is on it), and a click opens its page in the collection.
 -- Several at once stack. "Show new catches as" (newCatchStyle) on Card.
-local CARD_WIDTH, CARD_HEIGHT, CARD_GAP = 340, 66, 6
+local CARD_WIDTH, CARD_HEIGHT, CARD_GAP = 340, 72, 4
 local CARD_STAY = 7 -- seconds on screen before it fades
 local cards = {}
 
@@ -532,19 +574,18 @@ local function CreateCard(name)
 	local c = CreateFrame("Button", name, UIParent, "BackdropTemplate")
 	c:SetSize(CARD_WIDTH, CARD_HEIGHT)
 	c:SetFrameStrata("HIGH")
-	c:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
-		insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-	c:SetBackdropColor(0.05, 0.04, 0.02, 0.94)
-	c:SetBackdropBorderColor(1, 0.82, 0)
+	c.border = Dress(c)
+	if c.border then
+		ns.Theme.Register(c.border, "frame")
+	end
 	c.glow = c:CreateTexture(nil, "BORDER")
-	c.glow:SetPoint("TOPLEFT", 4, -4)
-	c.glow:SetPoint("BOTTOMRIGHT", -4, 4)
+	c.glow:SetPoint("TOPLEFT", 8, -8)
+	c.glow:SetPoint("BOTTOMRIGHT", -8, 8)
 	c.glow:SetColorTexture(1, 1, 1, 1)
-	c.glow:SetGradient("HORIZONTAL", CreateColor(1, 0.82, 0, 0.18), CreateColor(1, 0.82, 0, 0))
+	c.glow:SetGradient("HORIZONTAL", CreateColor(1, 0.82, 0, 0.12), CreateColor(1, 0.82, 0, 0))
 	c.iconBorder = c:CreateTexture(nil, "ARTWORK", nil, 1)
 	c.iconBorder:SetSize(46, 46)
-	c.iconBorder:SetPoint("LEFT", 12, 0)
+	c.iconBorder:SetPoint("LEFT", 14, 0)
 	c.icon = c:CreateTexture(nil, "ARTWORK", nil, 2)
 	c.icon:SetSize(42, 42)
 	c.icon:SetPoint("CENTER", c.iconBorder)
@@ -552,16 +593,20 @@ local function CreateCard(name)
 	c.header = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	c.header:SetPoint("TOPLEFT", c.iconBorder, "TOPRIGHT", 10, 0)
 	c.progress = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	c.progress:SetPoint("TOPRIGHT", -12, -10)
-	c.progress:SetTextColor(0.7, 0.7, 0.7)
+	c.progress:SetPoint("TOPRIGHT", -16, -14)
+	c.progress:SetTextColor(0.72, 0.66, 0.55)
 	c.name = c:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	c.name:SetPoint("TOPLEFT", c.header, "BOTTOMLEFT", 0, -3)
-	c.name:SetPoint("RIGHT", -12, 0)
+	c.name:SetPoint("RIGHT", -16, 0)
 	c.name:SetJustifyH("LEFT")
 	c.name:SetWordWrap(false)
+	-- What it's worth, across from the last line.
+	c.worth = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	c.worth:SetPoint("TOPRIGHT", c.name, "BOTTOMRIGHT", 0, -3)
+	c.worth:SetJustifyH("RIGHT")
 	c.sub = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	c.sub:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -3)
-	c.sub:SetPoint("RIGHT", -12, 0)
+	c.sub:SetPoint("TOPRIGHT", c.worth, "TOPLEFT", -6, 0)
 	c.sub:SetJustifyH("LEFT")
 	c.sub:SetWordWrap(false)
 
@@ -704,8 +749,8 @@ local function SkillCard()
 		c.iconBorder:SetColorTexture(1, 0.82, 0, 0.9)
 		-- The rank as a bar along the foot of the card, as the Fishing bar is.
 		c.barBg = c:CreateTexture(nil, "ARTWORK")
-		c.barBg:SetPoint("BOTTOMLEFT", 70, 9)
-		c.barBg:SetPoint("BOTTOMRIGHT", -12, 9)
+		c.barBg:SetPoint("BOTTOMLEFT", 70, 12)
+		c.barBg:SetPoint("BOTTOMRIGHT", -16, 12)
 		c.barBg:SetHeight(4)
 		c.barBg:SetColorTexture(1, 1, 1, 0.12)
 		c.bar = c:CreateTexture(nil, "ARTWORK", nil, 1)
@@ -714,7 +759,7 @@ local function SkillCard()
 		c.bar:SetColorTexture(0.16, 0.36, 0.86, 1)
 		c.sub:ClearAllPoints()
 		c.sub:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -2)
-		c.sub:SetPoint("RIGHT", -12, 0)
+		c.sub:SetPoint("RIGHT", -16, 0)
 		c:SetScript("OnClick", function(self, mouse)
 			self:Hide()
 			if mouse == "LeftButton" and ns.Journey and ns.Journey.ShowView then
@@ -743,7 +788,7 @@ local function FillSkillCard(gained, rank, maxRank)
 	c.progress:SetText(maxRank and string.format("%d / %d", rank, maxRank) or tostring(rank))
 	local width = c.barBg:GetWidth()
 	if not width or width <= 0 then
-		width = CARD_WIDTH - 82
+		width = CARD_WIDTH - 86
 	end
 	c.bar:SetWidth(math.max(1, width * math.min(1, rank / math.max(1, maxRank or rank))))
 	if maxRank and rank >= maxRank then
@@ -839,9 +884,37 @@ local function PutUp(c, i, opts)
 	return c
 end
 
+-- "1 in 250 catches", or for what's most of them, "85% of catches".
+local function Often(pct)
+	return pct > 66 and string.format(L["%d%% of catches"], pct) or string.format(L["%s catches"], ns.OneIn(pct))
+end
+
+-- How often it's caught: here, where the odds know these waters, else where it's likeliest.
+local function OddsText(id, rarity)
+	local pct, where = rarity.pct, rarity.where
+	local here = not rarity.pool and ns.Stats and ns.Stats.CurrentZone()
+	local odds = here and ns.ODDS[id] and ns.ODDS[id].water
+	if odds and odds[here] then
+		pct, where = odds[here], here
+	end
+	return Often(pct) .. SEP .. where
+end
+
+-- What the catch is worth, all of it: "4.2g", "~" where it's what a trunk usually holds. Nil if nothing.
+local function CatchWorth(l)
+	local Stats, count = ns.Stats, l.quantity or 1
+	local each = ns.Plan and ns.Plan.Price(l.id) or 0
+	if each <= 0 then
+		return nil
+	end
+	local known = Stats.ItemPrice(l.id) or 0
+	return (math.abs(each - known) > 0.5 and SOFT .. "~|r" or "") .. Stats.ShortGold(each * count)
+end
+
 -- One card: `l` the catch, { id, name, link, icon, quality }; `header` the gold line over its name.
 -- opts.preview: over the windows (asked for from the setup or the options); opts.quiet: no
--- sound; opts.progress: the collection's progress in the corner, or { caught, total } for it.
+-- sound; opts.progress: the collection's progress in the corner, or { caught, total } for it, and
+-- its worth goes to the last line; opts.rare: the header says it's rare already.
 local function ShowCard(l, header, opts)
 	local c, i = FreeCard()
 	c.itemID, c.link, c.notice = l.id, l.link, nil
@@ -860,19 +933,23 @@ local function ShowCard(l, header, opts)
 	c.header:SetText(header)
 	local name = l.name or (C_Item.GetItemNameByID and C_Item.GetItemNameByID(l.id)) or "?"
 	c.name:SetText((color and color.hex or "|cffffffff") .. name .. "|r")
+	-- The rarity in its colour, unless the header has said it, then the odds.
 	if rarity then
-		c.sub:SetText(string.format(L["%s%s|r  ·  %s catches at best"], ns.RARITY_COLOR[rarity.key], L[rarity.label],
-			ns.OneIn(rarity.pct)))
+		local label = not opts.rare and ns.RARITY_COLOR[rarity.key] .. L[rarity.label] .. "|r" .. SEP or ""
+		-- With the worth beside them there's no room for the place too.
+		c.sub:SetText(label .. (opts.progress and Often(rarity.pct) or OddsText(l.id, rarity)))
 	else
 		c.sub:SetText("")
 	end
+	local worth = CatchWorth(l)
+	c.worth:SetText(opts.progress and worth or "")
 	local caught, total = 0, 0
 	if type(opts.progress) == "table" then
 		caught, total = opts.progress[1], opts.progress[2]
 	elseif opts.progress and ns.Collection and ns.Collection.Progress then
 		caught, total = ns.Collection.Progress()
 	end
-	c.progress:SetText(total > 0 and string.format(L["%d of %d"], caught, total) or "")
+	c.progress:SetText(total > 0 and string.format(L["%d of %d"], caught, total) or not opts.progress and worth or "")
 	return PutUp(c, i, opts)
 end
 
@@ -887,6 +964,7 @@ function Mini.NoticeCard(n)
 	c.name:SetText("|cffffffff" .. n.title .. "|r")
 	c.sub:SetText(n.text)
 	c.progress:SetText(n.corner or "")
+	c.worth:SetText("")
 	return PutUp(c, i, {})
 end
 
@@ -917,7 +995,7 @@ function Mini.AlertCard(l, header, preview)
 	if ns.Controller and not preview then
 		ns.Controller.Rumble()
 	end
-	return ShowCard(l, header, { preview = preview })
+	return ShowCard(l, header, { preview = preview, rare = header == L["Rare catch!"] })
 end
 
 -- A catch to show off in a preview: one you haven't got yet (or any, if you have them all).
@@ -1163,22 +1241,20 @@ local function CreateMover()
 
 	-- The words and Done, on a panel of their own so the grid doesn't run through them.
 	local panel = CreateFrame("Frame", nil, m, "BackdropTemplate")
-	panel:SetSize(560, 112)
+	panel:SetSize(560, 122)
 	panel:SetPoint("CENTER", 0, -60)
-	panel:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-		edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
-		insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-	panel:SetBackdropColor(0.05, 0.04, 0.02, 0.94)
-	panel:SetBackdropBorderColor(1, 0.82, 0)
+	local border = Dress(panel)
+	if border then
+		ns.Theme.Register(border, "frame")
+	end
 	local help = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	help:SetPoint("TOP", 0, -14)
+	help:SetPoint("TOP", 0, -18)
 	help:SetWidth(520)
 	help:SetSpacing(4)
 	help:SetText(L["Drag the card and the skill-up pop-up to where they should appear. Right-click one to put it back."]
 		.. "\n|cff9d9d9d" .. L["It snaps to the grid and the middle of the screen; hold Shift to place it freely."] .. "|r")
-	local done = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-	done:SetSize(140, 24)
-	done:SetPoint("BOTTOM", 0, 12)
+	local done = ns.UI.GoldButton(panel, 140, 24)
+	done:SetPoint("BOTTOM", 0, 16)
 	done:SetText(L["Done"])
 	done:SetScript("OnClick", function()
 		m:Hide()

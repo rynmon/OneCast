@@ -57,6 +57,7 @@ Bobber.lua
 Wardrobe.lua
 Journey.lua
 Achievements.lua
+Log.lua
 Plan.lua
 Biting.lua
 Search.lua

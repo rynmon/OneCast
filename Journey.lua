@@ -1,6 +1,7 @@
 -- OneCast's Fisherman's Journey. Ranks: the four Fishing ranks, where you stand,
 -- and what's next: each rank's cap, whether you have it, how and where to learn it (with a
--- waypoint), what it needs, and where to fish while you're at it. Gear: every fishing pole and
+-- waypoint), what it needs, and where to fish while you're at it. The same for Cooking, on its own tab,
+-- with the fish recipes that still give points. Gear: every fishing pole and
 -- piece of fishing gear, its bonus and where it comes from.
 --
 -- From Forever's game data (wago.tools, 13 November 2026): the ranks are Classic's
@@ -19,11 +20,12 @@ local L = ns.L -- translations (Locale.lua)
 local Journey = {}
 ns.Journey = Journey
 
-local EDGE, GAP = 10, 8
-local CARD_HEIGHT = 98 -- before its first paint: then as tall as it needs
-local RANKS_TOP = -GAP - 28 - 29 - 8 -- the Ranks header, under the Fishing bar
-local GOOD, GREY, GOLD = "|cff20ff20", "|cff9d9d9d", "|cffffd100"
-local GearCard, PaintGearCard, GearBest, PaintGearBest -- the Gear view's cards, below
+local EDGE, GAP, HEADER = 10, 8, 28 -- HEADER: a section header and the room under it
+local LINE = 22                     -- a row
+local TILE = 44
+local RIGHT = 330                   -- the narrow column, as wide as a stats page
+local TAN = { 0.72, 0.66, 0.55 }
+local GOOD, BAD, GREY, GOLD, SOFT = "|cff20ff20", "|cffff5048", "|cff9d9d9d", "|cffffd100", "|cffb8a88c"
 
 -- Nat Pagle's four fish, for Artisan.
 local NAT_FISH = { 16970, 16968, 16967, 16969 }
@@ -31,17 +33,17 @@ local NAT_FISH = { 16970, 16968, 16967, 16969 }
 Journey.RANKS = ns.Retranslate({
 	{ key = "apprentice", name = L["Apprentice"], cap = 75, from = 1, icon = "Interface\\Icons\\Trade_Fishing",
 		how = L["Any Fishing trainer teaches it, for 1 silver: in every capital city and many towns. They teach Bait and Tackle too."],
-		needs = { level = 5 }, fishFrom = 1, fishTo = 74 },
+		needs = { level = 5, cost = 100 }, who = L["any Fishing trainer"], fishFrom = 1, fishTo = 74 },
 	{ key = "journeyman", name = L["Journeyman"], cap = 150, from = 75, icon = "Interface\\Icons\\Trade_Fishing",
 		how = L["Any Fishing trainer teaches it, for 5 silver, once you've reached Fishing 50."],
-		needs = { skill = 50 }, fishFrom = 75, fishTo = 149 },
+		needs = { skill = 50, cost = 500 }, who = L["any Fishing trainer"], fishFrom = 75, fishTo = 149 },
 	{ key = "expert", name = L["Expert"], cap = 225, from = 150, item = 16083, icon = "Interface\\Icons\\INV_Misc_Book_09",
 		how = L["Read Expert Fishing - The Bass and You: 1 gold from Old Man Heming <Fisherman> in Booty Bay, Stranglethorn Vale."],
-		needs = { level = 20, skill = 125 }, fishFrom = 150, fishTo = 224,
+		needs = { level = 20, skill = 125, cost = 10000 }, fishFrom = 150, fishTo = 224,
 		where = { zone = "Stranglethorn Vale", x = 0.276, y = 0.774, label = L["Old Man Heming, Booty Bay"] } },
 	{ key = "artisan", name = L["Artisan"], cap = 300, from = 225, icon = "Interface\\Icons\\INV_Misc_Fish_14",
 		how = L["Nat Pagle's quest, Nat Pagle, Angler Extreme, on his island off Dustwallow Marsh. He only gives it from level 35, with Fishing 225: bring him one of each fish below."],
-		needs = { level = 35, skill = 225 }, fishFrom = 225, fishTo = 425, natFish = true,
+		needs = { level = 35, skill = 225 }, quest = L["Nat Pagle, Angler Extreme"], fishFrom = 225, fishTo = 425, natFish = true,
 		where = { zone = "Dustwallow Marsh", x = 0.586, y = 0.602, label = L["Nat Pagle, Dustwallow Marsh"] } },
 })
 
@@ -53,36 +55,17 @@ Journey.RANKS = ns.Retranslate({
 Journey.COOKING_RANKS = ns.Retranslate({
 	{ key = "apprentice", name = L["Apprentice"], cap = 75, icon = "Interface\\Icons\\INV_Misc_Food_15", cooking = true,
 		how = L["Any Cooking trainer teaches it: in every capital city and many towns."],
-		needs = {}, cookFrom = 1, cookTo = 74 },
+		needs = {}, who = L["any Cooking trainer"], cookFrom = 1, cookTo = 74 },
 	{ key = "journeyman", name = L["Journeyman"], cap = 150, icon = "Interface\\Icons\\INV_Misc_Food_15", cooking = true,
 		how = L["Any Cooking trainer teaches it, once you've reached Cooking 50."],
-		needs = { skill = 50 }, cookFrom = 75, cookTo = 149 },
+		needs = { skill = 50 }, who = L["any Cooking trainer"], cookFrom = 75, cookTo = 149 },
 	{ key = "expert", name = L["Expert"], cap = 225, item = 16072, icon = "Interface\\Icons\\INV_Misc_Book_11", cooking = true,
 		how = L["Read the Expert Cookbook: 1 gold from a vendor in Ashenvale or Desolace."],
-		needs = { skill = 125 }, cookFrom = 150, cookTo = 224 },
+		needs = { skill = 125, cost = 10000 }, who = L["a vendor in Ashenvale or Desolace"], cookFrom = 150, cookTo = 224 },
 	{ key = "artisan", name = L["Artisan"], cap = 300, icon = "Interface\\Icons\\INV_Misc_Food_64", cooking = true,
 		how = L["Dirge Quikcleave's quest, Clamlette Surprise, in Tanaris: bring him what's below."],
-		needs = { skill = 225 }, cookFrom = 225, cookTo = 425, bring = { { 12207, 12, "Giant Egg" }, { 7974, 10, "Zesty Clam Meat" }, { 8932, 20, "Alterac Swiss" } } },
+		needs = { skill = 225 }, who = L["Dirge Quikcleave, Tanaris"], quest = L["Clamlette Surprise"], cookFrom = 225, cookTo = 425, bring = { { 12207, 12, "Giant Egg" }, { 7974, 10, "Zesty Clam Meat" }, { 8932, 20, "Alterac Swiss" } } },
 })
-
--- The fish recipes that give Cooking points through a rank: their yellow within its range,
--- easiest first, as { spell, product, yellow, grey }.
-local function CookRecipesFor(r)
-	local list = {}
-	local C = ns.Cooking
-	for spell, t in pairs(C and C.SKILLUP or {}) do
-		if t[1] >= r.cookFrom and t[1] <= r.cookTo and C.RECIPES[spell] then
-			list[#list + 1] = { spell = spell, product = C.RECIPES[spell][1], yellow = t[1], grey = t[2] }
-		end
-	end
-	table.sort(list, function(a, b)
-		if a.yellow ~= b.yellow then
-			return a.yellow < b.yellow
-		end
-		return a.spell < b.spell
-	end)
-	return list
-end
 
 -- A zone's name in the client's language.
 local function LocalZone(english)
@@ -126,254 +109,6 @@ local function ZonesFor(r)
 	return list
 end
 
-local function ZoneText(r, most)
-	local list = ZonesFor(r)
-	local names = {}
-	for i, z in ipairs(list) do
-		if i > most then
-			names[#names + 1] = string.format(L["and %d more"], #list - most)
-			break
-		end
-		names[#names + 1] = z.zone .. " " .. GREY .. z.needed .. "|r"
-	end
-	return #names > 0 and table.concat(names, ", ") or (GREY .. L["none listed|r"])
-end
-
-local COOK_COLORS = { orange = "|cffff8040", yellow = "|cffffff00", green = "|cff40bf40", grey = "|cff808080" }
-
--- The recipes to cook through a rank, each in its colour at your Cooking now.
-local function CookText(r, rank, most)
-	local names, list = {}, CookRecipesFor(r)
-	for i, c in ipairs(list) do
-		if i > most then
-			names[#names + 1] = string.format(L["and %d more"], #list - most)
-			break
-		end
-		local color = rank and ns.Cooking.Difficulty(c.spell, rank)
-		names[#names + 1] = (COOK_COLORS[color] or "|cffffffff") .. ns.Cooking.ItemName(c.product) .. "|r"
-	end
-	return #names > 0 and table.concat(names, ", ") or (GREY .. L["none listed|r"])
-end
-
--- The zones or recipes on one line: as many as fit it (six at most), then "and N more". Long
--- names (Stranglethorn Vale, Dustwallow Marsh) would otherwise take a second line.
-local MOST_NAMES = 6
-
-local function SetZones(fs, r, rank)
-	for most = MOST_NAMES, 1, -1 do
-		fs:SetText(r.cooking and (GOLD .. L["Cook:|r "] .. CookText(r, rank, most))
-			or (GOLD .. L["Fish in:|r "] .. ZoneText(r, most)))
-		local room = fs:GetWidth() or 0
-		local wide = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or 0
-		if room <= 0 or wide <= room then
-			return
-		end
-	end
-end
-
--- What a rank needs that you don't have yet, as text, or nil when you're ready.
-local function Missing(r, rank)
-	local parts = {}
-	local level = UnitLevel("player") or 0
-	if r.needs.level and level < r.needs.level then
-		parts[#parts + 1] = string.format(L["level %d (you're %d)"], r.needs.level, level)
-	end
-	if r.needs.skill and (rank or 0) < r.needs.skill then
-		parts[#parts + 1] = string.format(r.cooking and L["Cooking %d (you have %d)"] or L["Fishing %d (you have %d)"], r.needs.skill, rank or 0)
-	end
-	return #parts > 0 and table.concat(parts, L[" and "]) or nil
-end
-
-local function NeedsText(r)
-	local parts = {}
-	if r.needs.level then
-		parts[#parts + 1] = string.format(L["level %d"], r.needs.level)
-	end
-	if r.needs.skill then
-		parts[#parts + 1] = string.format(r.cooking and L["Cooking %d"] or L["Fishing %d"], r.needs.skill)
-	end
-	return #parts > 0 and table.concat(parts, ", ") or L["nothing"]
-end
-
--- What every card on the Ranks view has: an icon with its tick, a title, how it stands and how to get
--- it, whose words stop `howRight` short of the card's right side.
-local function BaseCard(parent, icon, howRight)
-	local c = ns.UI.Card(parent)
-	c.icon = c:CreateTexture(nil, "ARTWORK")
-	c.icon:SetSize(40, 40)
-	c.icon:SetPoint("TOPLEFT", 12, -8)
-	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	c.icon:SetTexture(icon)
-	c.check = c:CreateTexture(nil, "OVERLAY")
-	c.check:SetSize(18, 18)
-	c.check:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 4, -4)
-	if ns.UI.HasAtlas("UI-LFG-ReadyMark") then
-		c.check:SetAtlas("UI-LFG-ReadyMark")
-	else
-		c.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
-	end
-	c.title = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	c.title:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 12, 0)
-	c.status = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	c.status:SetPoint("TOPRIGHT", -12, -10)
-	c.status:SetJustifyH("RIGHT")
-	c.how = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	c.how:SetPoint("TOPLEFT", c.title, "BOTTOMLEFT", 0, -6)
-	c.how:SetPoint("RIGHT", -howRight, 0)
-	c.how:SetJustifyH("LEFT")
-	c.how:SetWordWrap(true)
-	c:EnableMouse(true)
-	c:SetScript("OnLeave", GameTooltip_Hide)
-	return c
-end
-
-local function Card(parent, r, y)
-	local c = BaseCard(parent, r.item and C_Item.GetItemIconByID(r.item) or r.icon, 130)
-	c:SetPoint("TOPLEFT", EDGE, y)
-	c:SetPoint("TOPRIGHT", -EDGE, y)
-	c:SetHeight(CARD_HEIGHT - 6)
-	c.zones = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	c.zones:SetPoint("TOPLEFT", c.how, "BOTTOMLEFT", 0, -4)
-	c.zones:SetPoint("RIGHT", -12, 0)
-	c.zones:SetJustifyH("LEFT")
-	c.zones:SetWordWrap(true) -- never cut short: the card grows instead
-	c.extra = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	c.extra:SetPoint("TOPLEFT", c.zones, "BOTTOMLEFT", 0, -4)
-	c.extra:SetPoint("RIGHT", -12, 0)
-	c.extra:SetJustifyH("LEFT")
-	c.extra:SetWordWrap(true)
-	if r.where then
-		c.map = ns.UI.GoldButton(c, 112, 22)
-		c.map:SetPoint("TOPRIGHT", c.status, "BOTTOMRIGHT", 2, -6)
-		c.map:SetText(L["Show on map"])
-		c.map:SetScript("OnClick", function()
-			local zone = LocalZone(r.where.zone)
-			local mapID = ns.Book and ns.Book.ZoneMapID and ns.Book.ZoneMapID(zone)
-			ns.UI.ShowOnMap(mapID, r.where.x, r.where.y, r.where.label)
-		end)
-		c.map:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			GameTooltip:SetText(r.where.label)
-			GameTooltip:AddLine(L["Opens the map there with a waypoint. Classic's spot: Forever may differ a little."], 1, 1, 1, true)
-			GameTooltip:Show()
-		end)
-		c.map:SetScript("OnLeave", GameTooltip_Hide)
-	end
-	-- Expert's book, and Nat's fish: hover for the item.
-	c:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if r.item then
-			GameTooltip:SetItemByID(r.item)
-			GameTooltip:AddLine(" ")
-		else
-			GameTooltip:SetText(L[r.name] .. (r.cooking and L[" Cooking"] or L[" Fishing"]))
-		end
-		if r.cooking then
-			-- Every fish recipe through this rank, with where it turns yellow and grey, in its
-			-- colour at your Cooking now, as on the card.
-			local rank = ns.Cooking.Skill()
-			GameTooltip:AddLine(L["Fish to cook"], 1, 0.82, 0)
-			for _, dish in ipairs(CookRecipesFor(r)) do
-				local color = rank and ns.Cooking.Difficulty(dish.spell, rank)
-				GameTooltip:AddDoubleLine((COOK_COLORS[color] or "|cffffffff") .. ns.Cooking.ItemName(dish.product) .. "|r", string.format(L["yellow %d, grey %d"], dish.yellow, dish.grey),
-					1, 1, 1, 0.7, 0.7, 0.7)
-			end
-			GameTooltip:Show()
-			return
-		end
-		-- Every zone to fish at this rank, with the Fishing each needs.
-		GameTooltip:AddLine(L["Fish in"], 1, 0.82, 0)
-		for _, z in ipairs(ZonesFor(r)) do
-			GameTooltip:AddDoubleLine(z.zone, tostring(z.needed), 1, 1, 1, 0.7, 0.7, 0.7)
-		end
-		GameTooltip:Show()
-	end)
-	c.isRankCard = true
-	c.rank = r
-	return c
-end
-
-local function Paint(c, index, current, rank)
-	local r = c.rank
-	local learned = index <= current
-	local nextUp = index == current + 1
-	c.title:SetText(L[r.name] .. "  " .. GREY .. (r.cooking and L["Cooking up to "] or L["Fishing up to "]) .. r.cap .. "|r")
-	c.check:SetShown(learned)
-	c.icon:SetDesaturated(not learned and not nextUp)
-	if learned then
-		c.status:SetText(GOOD .. L["Learned|r"])
-	elseif nextUp then
-		local missing = Missing(r, rank)
-		c.status:SetText(missing and (GOLD .. L["Next: needs "] .. missing .. "|r") or (GOOD .. L["Next: ready to learn!|r"]))
-	else
-		c.status:SetText(GREY .. L["Later|r"])
-	end
-	c.how:SetText((learned and GREY or "|cffffffff") .. r.how .. "|r")
-	SetZones(c.zones, r, rank)
-	if r.bring then
-		local parts = {}
-		for _, b in ipairs(r.bring) do
-			local icon = C_Item.GetItemIconByID(b[1])
-			parts[#parts + 1] = (icon and ("|T" .. icon .. ":14:14:0:0:64:64:5:59:5:59|t ") or "") .. b[2] .. " " .. ns.ItemName(b[1], b[3])
-		end
-		c.extra:SetText(GOLD .. L["Bring:|r "] .. table.concat(parts, "  "))
-	elseif r.natFish then
-		local parts = {}
-		for _, id in ipairs(NAT_FISH) do
-			local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
-			local caught = ns.Collection and ns.Collection.HasCaught(id)
-			local icon = C_Item.GetItemIconByID(id)
-			parts[#parts + 1] = (icon and ("|T" .. icon .. ":14:14:0:0:64:64:5:59:5:59|t ") or "")
-				.. (caught and GOOD or GREY) .. ns.ItemName(id, fish and fish.name) .. "|r"
-		end
-		c.extra:SetText(GOLD .. L["Nat's fish:|r "] .. table.concat(parts, "  "))
-	else
-		c.extra:SetText(GOLD .. L["Needs:|r "] .. NeedsText(r))
-	end
-	-- As tall as its lines need, and never less than its icon.
-	local text = 8 + (c.title:GetStringHeight() or 14) + 6 + (c.how:GetStringHeight() or 12) + 4
-		+ (c.zones:GetStringHeight() or 12) + 4 + (c.extra:GetStringHeight() or 12) + 10
-	return math.max(text, 8 + 40 + 10)
-end
-
--- Luremaster, the Legacy system's fishing perk, under the ranks: a smaller card (no zones), as the
--- Ranks view doesn't scroll and the four ranks fill most of it. Tier 3 of the Professions tree,
--- 2 ranks: 25% then 50% chance of an extra fish while a lure is on (Lure.Luremaster).
-local function PerkCard(parent)
-	local c = BaseCard(parent, C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ns.Lure.LUREMASTER)
-		or "Interface\\Icons\\INV_Misc_Orb_03", 12)
-	c:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetSpellByID(select(2, ns.Lure.Luremaster()) or ns.Lure.LUREMASTER)
-		GameTooltip:Show()
-	end)
-	return c
-end
-
-local function PaintPerk(c)
-	local chance = ns.Lure.Luremaster()
-	local rank = chance and (chance >= ns.Lure.LUREMASTER_MAX and 2 or 1) or 0
-	c.title:SetText(L["Luremaster"] .. "  " .. GREY .. L["Legacy perk"] .. "|r")
-	c.check:SetShown(rank == 2)
-	c.icon:SetDesaturated(rank == 0)
-	local how
-	if rank == 0 then
-		c.status:SetText(GREY .. L["Not learned|r"])
-		how = "|cffffffff" .. string.format(L["Learn it in the Legacy system's Professions tree (tier 3): while a lure is on, a %d%% chance of an extra fish at rank 1, %d%% at rank 2."],
-			ns.Lure.LUREMASTER_MAX / 2, ns.Lure.LUREMASTER_MAX) .. "|r"
-	else
-		c.status:SetText((rank == 2 and GOOD or GOLD) .. string.format(L["Rank %d of 2: %d%%|r"], rank, chance))
-		local life = OneCastCharDB and OneCastCharDB.lifetime and OneCastCharDB.lifetime.luremaster
-		local extra = life and life.extra or 0
-		how = (rank == 2 and GREY or "|cffffffff")
-			.. string.format(L["A %d%% chance of an extra fish while a lure is on."], chance)
-			.. (rank == 1 and string.format(L[" Rank 2 makes it %d%%."], ns.Lure.LUREMASTER_MAX) or "")
-			.. (extra > 0 and string.format(L[" It's given you %d extra fish so far."], extra) or "") .. "|r"
-	end
-	c.how:SetText(how)
-	return math.max(8 + (c.title:GetStringHeight() or 14) + 6 + (c.how:GetStringHeight() or 12) + 10, 8 + 40 + 10)
-end
-
 -- Fishing gear: poles first, then what you wear. `from` is where it comes from: Forever's own
 -- where Wowhead's Forever data has it (marked forever), else Classic's from CMaNGOS's world
 -- database (vendors, quest rewards and loot). The bonus is read from the game's own tooltip, so
@@ -394,7 +129,7 @@ Journey.GEAR = ns.Retranslate({
 	{ id = 276272, name = "Master Angler's Fishing Hat", short = L["Extravaganza coin, from Jang"], kind = "Head", from = L["New in Forever: Jang in Booty Bay trades it for an Extravagant Extravaganza Coin, the Fishing Extravaganza winners' prize."], forever = true,
 		where = { map = 1434, x = 0.274, y = 0.768, label = L["Jang, Booty Bay"] }, source = { "npc", 15078, "Jang" } },
 	-- No Fishing of its own, but its Use puts a +25 lure on your pole as often as you like (Lure.lua).
-	{ id = 259846, name = "Wide-Brimmed Fishing Hat", short = L["Source not known yet"], kind = "Head", from = L["New in Forever: while you wear it, its Use puts a +25 lure on your pole as often as you like, and the tackle box can apply it. Where it comes from isn't known yet."], forever = true },
+	{ id = 259846, name = "Wide-Brimmed Fishing Hat", short = L["Source not known yet"], kind = "Head", lure = 25, from = L["New in Forever: while you wear it, its Use puts a +25 lure on your pole as often as you like, and the tackle box can apply it. Where it comes from isn't known yet."], forever = true },
 	{ id = 244229, name = "Angler's Mantle", short = L["Source not known yet"], kind = "Shoulder", from = L["New in Forever: where it comes from isn't known yet."], forever = true, ifBonus = true },
 	{ id = 19972, name = "Lucky Fishing Hat", short = L["Extravaganza: Keefer's Angelfish"], kind = "Head", from = L["Fishing Extravaganza: hand a Keefer's Angelfish to Fishbot 5000 in Booty Bay."],
 		where = { map = 1434, x = 0.274, y = 0.768, label = L["Fishbot 5000, Booty Bay"] }, source = { "quest", 8221, "Rare Fish - Keefer's Angelfish" } },
@@ -402,7 +137,7 @@ Journey.GEAR = ns.Retranslate({
 		where = { map = 1434, x = 0.274, y = 0.768, label = L["Fishbot 5000, Booty Bay"] }, source = { "quest", 8225, "Rare Fish - Brownell's Blue Striped Racer" } },
 	{ id = 19971, name = "High Test Eternium Fishing Line", short = L["Extravaganza: Dezian Queenfish"], kind = "Line", bonus = 5, from = L["Fishing Extravaganza: hand a Dezian Queenfish to Fishbot 5000 in Booty Bay. Used on your pole, it gives the pole +5 Fishing for good."],
 		where = { map = 1434, x = 0.274, y = 0.768, label = L["Fishbot 5000, Booty Bay"] }, source = { "quest", 8224, "Rare Fish - Dezian Queenfish" } },
-	{ id = 273495, name = "Enchant Gloves - Fishing", short = L["Enchanters (Enchanting 145)"], kind = "Hands", from = L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."], forever = true,
+	{ id = 273495, name = "Enchant Gloves - Fishing", short = L["Enchanters (Enchanting 145)"], kind = "Hands", bonus = 2, enchant = true, from = L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."], forever = true,
 		source = { "item", 11152, "Formula: Enchant Gloves - Fishing" } },
 })
 -- where: { map = uiMapID, x, y, label }, the spot to go to for it; source: { "quest", "npc" or
@@ -410,6 +145,7 @@ Journey.GEAR = ns.Retranslate({
 -- ifBonus: Forever's new items whose Fishing bonus its data doesn't say. They show once the
 -- game's tooltip for them has one, so a cosmetic hat or mantle never joins the list.
 -- bonus: the Fishing bonus where the tooltip doesn't give it as "+N" (the fishing line's).
+-- enchant: it goes on what you wear, so it adds to it rather than taking its place. lure: the lure its Use puts on.
 -- name: until the game has the item (one you've never had isn't loaded until it's asked for).
 
 -- Who sells the vendor poles: CMaNGOS's Classic vendors, at their spots in Wowhead's Forever data
@@ -586,240 +322,704 @@ end
 
 local frame
 
--- The Legacy Challenges' own art ---------------------------------------------------------------
--- The game's atlases for its challenge cards, drawn as its Legacy Challenges window draws them
--- (Blizzard_LegacySystem), for the Gear tab's cards. Plain fills where they're missing.
+-- The page's rows ------------------------------------------------------------------------------
 
-local function Atlas(texture, name, useSize)
+local TICK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t"
+
+local function Header(parent, y, text)
+	local header = ns.UI.SectionHeader(parent, y)
+	header.text:SetText(text or "")
+	header.sub = ns.UI.Text(header)
+	header.sub:SetPoint("RIGHT", -10, 0)
+	header.sub:SetTextColor(TAN[1], TAN[2], TAN[3])
+	return header
+end
+
+-- What a row does under the mouse: `tip(tooltip)` fills its tooltip, `click` and `right` are its clicks.
+local function Mouse(row)
+	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnEnter", function(self)
+		if self.tip then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			self.tip(GameTooltip)
+			GameTooltip:Show()
+		end
+	end)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	row:SetScript("OnClick", function(self, button)
+		local action = button == "RightButton" and self.right or button ~= "RightButton" and self.click
+		if action then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			action()
+		end
+	end)
+end
+
+-- A row of the wide column: an icon if it has one, a label, and its answer at the right.
+local function Row(parent)
 	local UI = ns.UI
-	for _, candidate in ipairs({ name, name .. "-c60" }) do
-		if UI.HasAtlas(candidate) then
-			texture:SetAtlas(candidate, useSize)
-			return true
-		end
-	end
-	return false
+	local row = UI.Card(parent, "Button")
+	row:SetHeight(LINE)
+	row.icon = UI.Icon(row, 18)
+	row.icon:SetPoint("LEFT", 6, 0)
+	row.value = UI.Text(row)
+	row.value:SetPoint("RIGHT", -10, 0)
+	row.value:SetJustifyH("RIGHT")
+	row.value:SetWordWrap(false)
+	row.label = UI.Text(row)
+	row.label:SetWordWrap(false)
+	row.padMore = true
+	Mouse(row)
+	return row
 end
 
--- Gear cards ------------------------------------------------------------------------------------
--- A piece of fishing gear on the window's card: its icon, its name
--- in its quality's colour, where it comes from in a few words, and its Fishing bonus large on the
--- right with whether you have it under it. The full source is in its tooltip.
-local SLOT_ORDER = { "Pole", "Head", "Hands", "Feet" }
-
-GearCard = function(parent, g)
-	local card = ns.UI.Card(parent, "Button")
-	card.gear = g
-	card.selected = card:CreateTexture(nil, "BORDER")
-	card.selected:SetAllPoints()
-	card.selected:SetColorTexture(1, 1, 1, 0.06) -- under the mouse
-	card.selected:Hide()
-	card.icon = card:CreateTexture(nil, "ARTWORK", nil, 1)
-	card.icon:SetSize(32, 32)
-	card.icon:SetPoint("LEFT", 12, 0)
-	card.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	card.iconFrame = card:CreateTexture(nil, "OVERLAY")
-	card.iconFrame:SetAllPoints(card.icon)
-	card.iconFrame:SetTexture("Interface\\Common\\WhiteIconFrame")
-	card.check = card:CreateTexture(nil, "OVERLAY", nil, 2)
-	card.check:SetSize(16, 14)
-	card.check:SetPoint("BOTTOMRIGHT", card.icon, "BOTTOMRIGHT", 6, -4)
-	if not Atlas(card.check, "worldquest-tracker-checkmark") then
-		card.check:SetTexture("Interface\\RaidFrame\\ReadyCheck-Ready")
+-- Lays out the wide column: sections and rows, one under the other, reusing what's there.
+local function Layout(f)
+	local column = f.left
+	local lay = { y = GAP + HEADER + TILE + GAP, rows = 0, headers = 0, shade = 0 }
+	function lay.Section(text, sub)
+		lay.headers, lay.shade = lay.headers + 1, 0
+		if lay.headers > 1 then
+			lay.y = lay.y + GAP
+		end
+		local header = f.headers[lay.headers]
+		if not header then
+			header = Header(column, 0)
+			f.headers[lay.headers] = header
+		end
+		header:ClearAllPoints()
+		header:SetPoint("TOPLEFT", EDGE, -lay.y)
+		header:SetPoint("TOPRIGHT", -EDGE, -lay.y)
+		header.text:SetText(text)
+		header.sub:SetText(sub or "")
+		header:Show()
+		lay.y = lay.y + HEADER
 	end
-	card.bonus = card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	card.bonus:SetPoint("TOPRIGHT", -12, -10)
-	card.status = card:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	card.status:SetPoint("TOPRIGHT", card.bonus, "BOTTOMRIGHT", 0, -2)
-	card.name = card:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	card.name:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 12, -1)
-	card.name:SetPoint("RIGHT", -64, 0)
-	card.name:SetJustifyH("LEFT")
-	card.name:SetWordWrap(false)
-	card.from = card:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	card.from:SetPoint("TOPLEFT", card.name, "BOTTOMLEFT", 0, -4)
-	card.from:SetPoint("RIGHT", -64, 0)
-	card.from:SetJustifyH("LEFT")
-	card.from:SetWordWrap(true) -- two lines if it needs them, never cut short
-	card:SetScript("OnEnter", function(self)
-		self.selected:Show()
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetItemByID(self.gear.id)
-		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine(self.gear.from, 1, 1, 1, true)
-		GameTooltip:AddLine(self.gear.forever and L["From Forever's own data."] or L["Classic's source: Forever may differ."],
-			0.6, 0.6, 0.6, true)
-		local spot = Journey.GearSpot(self.gear)
-		if spot then
-			GameTooltip:AddLine(L["Click: waypoint at "] .. spot.label .. (spot.nearest and L[" (the nearest for you)"] or ""), 0.6, 0.8, 1, true)
+	function lay.Row(label, value, tip, icon)
+		lay.rows, lay.shade = lay.rows + 1, lay.shade + 1
+		local row = f.rows[lay.rows]
+		if not row then
+			row = Row(column)
+			f.rows[lay.rows] = row
 		end
-		GameTooltip:AddLine(L["Right-click: Wowhead and more"], 0.6, 0.8, 1)
-		GameTooltip:Show()
-	end)
-	card:SetScript("OnLeave", function(self)
-		self.selected:Hide()
-		GameTooltip:Hide()
-	end)
-	card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	card:SetScript("OnClick", function(self, button)
-		local _, link = C_Item.GetItemInfo(self.gear.id)
-		if link and IsModifiedClick and IsModifiedClick("CHATLINK") and ns.InsertChatLink then
-			ns.InsertChatLink(link)
-			return
+		row:SetIndex(lay.shade)
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", EDGE, -lay.y)
+		row:SetPoint("TOPRIGHT", -EDGE, -lay.y)
+		row.icon:SetShown(icon ~= nil)
+		if icon then
+			row.icon:SetTexture(icon)
+			row.icon:SetDesaturated(false)
 		end
-		local spot = button ~= "RightButton" and Journey.GearSpot(self.gear)
-		if spot then
-			ShowGearSpot(spot)
+		row.label:ClearAllPoints()
+		row.label:SetPoint("LEFT", icon and 30 or 10, 0)
+		row.label:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
+		row.label:SetText(label)
+		row.label:SetTextColor(1, 0.82, 0)
+		row.value:SetText(value or "")
+		row.tip, row.click, row.right = tip, nil, nil
+		row:Show()
+		lay.y = lay.y + LINE
+		return row
+	end
+	function lay.Done()
+		for i = lay.rows + 1, #f.rows do
+			f.rows[i]:Hide()
+		end
+		for i = lay.headers + 1, #f.headers do
+			f.headers[i]:Hide()
+		end
+	end
+	return lay
+end
+
+local function Words(title, text)
+	return function(tooltip)
+		tooltip:SetText(title, 1, 0.82, 0)
+		tooltip:AddLine(text, 1, 1, 1, true)
+	end
+end
+
+-- What a rank asks for ----------------------------------------------------------------------------
+
+local function RankName(r)
+	return L[r.name] .. (r.cooking and L[" Cooking"] or L[" Fishing"])
+end
+
+-- One thing a rank asks for: what it is with a tick when you have it, or in red with what you have.
+local function Need(value, met, short)
+	return met and value .. " " .. TICK or BAD .. value .. "|r" .. SOFT .. "  " .. short .. "|r"
+end
+
+-- What a rank takes: { label, needed, have, met, text }, and whether you have all of it.
+local function Needs(r, rank)
+	local list, ready = {}, true
+	local function Add(label, needed, have, text, haveText)
+		local met = have >= needed
+		ready = ready and met
+		list[#list + 1] = { label = label, text = Need(text or needed, met, string.format(L["you have %s"], haveText or have)) }
+	end
+	local needs = r.needs
+	if needs.level then
+		Add(L["Level"], needs.level, UnitLevel("player") or 0)
+	end
+	if needs.skill then
+		Add(r.cooking and L["Cooking"] or L["Fishing"], needs.skill, rank or 0)
+	end
+	local book = r.item and ns.ItemCount(r.item) > 0
+	if needs.cost and not book then
+		local money = GetMoney and GetMoney() or needs.cost
+		Add(L["Cost"], needs.cost, money, ns.Cooking.Money(needs.cost), ns.Cooking.Money(money))
+	end
+	return list, ready, book
+end
+
+local function ShowSpot(where)
+	local mapID = ns.Book and ns.Book.ZoneMapID and ns.Book.ZoneMapID(LocalZone(where.zone))
+	ns.UI.ShowOnMap(mapID, where.x, where.y, where.label)
+end
+
+-- The items a rank's quest takes: { id, count, name, zone (where Nat's fish bite) }.
+local function QuestItems(r)
+	local list = {}
+	for _, id in ipairs(r.natFish and NAT_FISH or {}) do
+		local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
+		list[#list + 1] = { id = id, count = 1, name = fish and fish.name, zone = fish and fish.zones and fish.zones[1], fish = true }
+	end
+	for _, b in ipairs(r.bring or {}) do
+		list[#list + 1] = { id = b[1], count = b[2], name = b[3] }
+	end
+	return list
+end
+
+-- The next rank: what it asks for, a row each and ticked when you have it, and where to go.
+local function PaintNext(lay, r, rank)
+	local needs, ready, book = Needs(r, rank)
+	local items = QuestItems(r)
+	for _, item in ipairs(items) do
+		ready = ready and ns.ItemCount(item.id) >= item.count
+	end
+	lay.Section(string.format(L["Next: %s"], RankName(r)), string.format(L["up to %d"], r.cap)
+		.. "  \194\183  " .. (ready and GOOD .. L["ready to learn"] .. "|r" or L["not ready yet"]))
+	for _, need in ipairs(needs) do
+		lay.Row(need.label, need.text)
+	end
+	local story = Words(RankName(r), r.how)
+	if r.item then
+		local row = lay.Row(L["Read"], ns.ItemName(r.item, r.key == "expert" and (r.cooking and "Expert Cookbook"
+			or "Expert Fishing - The Bass and You") or nil) .. (book and " " .. TICK .. SOFT .. "  " .. L["in your bags"] .. "|r" or ""),
+			function(tooltip)
+				tooltip:SetItemByID(r.item)
+				tooltip:AddLine(L["Right-click: Wowhead link"], 0.6, 0.8, 1)
+			end)
+		row.right = function()
+			ns.UI.ShowWowhead("item", r.item)
+		end
+	elseif r.quest then
+		lay.Row(L["Quest"], r.quest, story)
+	end
+	local where = r.where
+	local from = lay.Row(r.item and L["Sold by"] or L["Learn from"], where and where.label or r.who or "", function(tooltip)
+		story(tooltip)
+		if where then
+			tooltip:AddLine(L["Opens the map there with a waypoint. Classic's spot: Forever may differ a little."], 0.6, 0.8, 1, true)
+		end
+	end)
+	from.click = where and function()
+		ShowSpot(where)
+	end or nil
+	for _, item in ipairs(items) do
+		local have = ns.ItemCount(item.id)
+		local enough = have >= item.count
+		local caught = item.fish and ns.Collection and ns.Collection.HasCaught(item.id)
+		local value
+		if item.fish then
+			value = (enough and GOOD .. L["in your bags"] .. "|r" or SOFT .. (item.zone or "") .. "|r") .. ((enough or caught) and " " .. TICK or "")
 		else
-			GearMenu(self.gear)
+			value = (enough and "" or BAD) .. string.format(L["%d of %d"], math.min(have, item.count), item.count) .. (enough and " " .. TICK or "|r")
 		end
-	end)
-	return card
+		local row = lay.Row(ns.ItemName(item.id, item.name), value, function(tooltip)
+			tooltip:SetItemByID(item.id)
+			if item.fish then
+				tooltip:AddLine(" ")
+				tooltip:AddLine(enough and L["You have one for Nat."] or caught and L["Caught before, but Nat wants one in your bags."]
+					or L["Not caught yet"], 1, 1, 1, true)
+				tooltip:AddLine(L["Click: see its page"], 0.6, 0.8, 1)
+			end
+			tooltip:AddLine(L["Right-click: Wowhead link"], 0.6, 0.8, 1)
+		end, C_Item.GetItemIconByID(item.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
+		row.icon:SetDesaturated(not (enough or caught))
+		row.label:SetTextColor(1, 1, 1)
+		row.click = item.fish and function()
+			ns.Book.Show()
+			ns.Book.ShowFish(item.id)
+		end or nil
+		row.right = function()
+			ns.UI.ShowWowhead("item", item.id)
+		end
+	end
+	if where then
+		local map = frame.map
+		map:ClearAllPoints()
+		map:SetPoint("TOPRIGHT", -EDGE, -lay.y - 5)
+		map.where = where
+		map:Show()
+		lay.y = lay.y + 28
+	end
 end
 
-PaintGearCard = function(card, bonus, owned, equipped)
-	local g = card.gear
-	card.icon:SetTexture(C_Item.GetItemIconByID(g.id))
-	card.icon:SetDesaturated(not owned)
-	local name, _, quality = C_Item.GetItemInfo(g.id)
-	if not name and C_Item.RequestLoadItemDataByID then
-		C_Item.RequestLoadItemDataByID(g.id) -- the card repaints when it arrives
+-- The ranks, a row each: how each is learned is on hover.
+local function PaintRanks(lay, ranks, current)
+	lay.Section(L["Ranks"], string.format(L["%d of %d learned"], current, #ranks))
+	for i, r in ipairs(ranks) do
+		local state = i <= current and L["learned"] .. " " .. TICK or i == current + 1 and GOLD .. L["next"] .. "|r" or GREY .. L["later"] .. "|r"
+		local row = lay.Row(L[r.name] .. SOFT .. "  " .. string.format(L["up to %d"], r.cap) .. "|r", state, function(tooltip)
+			tooltip:SetText(RankName(r), 1, 0.82, 0)
+			tooltip:AddLine(r.how, 1, 1, 1, true)
+			for _, item in ipairs(QuestItems(r)) do
+				tooltip:AddDoubleLine(ns.ItemName(item.id, item.name), item.zone or tostring(item.count), 1, 1, 1, TAN[1], TAN[2], TAN[3])
+			end
+			if r.where then
+				tooltip:AddLine(L["Click: show on the map, with a waypoint"], 0.6, 0.8, 1, true)
+			end
+		end)
+		row.click = r.where and function()
+			ShowSpot(r.where)
+		end or nil
 	end
-	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-	if color then
-		card.iconFrame:SetVertexColor(color.r, color.g, color.b, owned and 1 or 0.5)
+end
+
+-- Luremaster, the Legacy system's fishing perk. Tier 3 of the Professions tree, 2 ranks: 25% then 50%
+-- chance of an extra fish while a lure is on (Lure.Luremaster).
+local function PaintPerks(lay)
+	if not (ns.Lure and ns.Lure.Luremaster) then
+		return
 	end
-	card.iconFrame:SetShown(color ~= nil)
-	card.name:SetText((color and color.hex or "|cffffffff") .. (name or g.name or (L["item "] .. g.id)) .. "|r")
-	card.name:SetAlpha(owned and 1 or 0.75)
-	card.from:SetText((g.kind ~= "Pole" and (ns.Gear.SlotName(g.kind) .. "  ·  ") or "") .. (g.short or g.from))
-	card.from:SetTextColor(owned and 0.85 or 0.6, owned and 0.85 or 0.6, owned and 0.85 or 0.6)
-	card.bonus:SetText(bonus and bonus > 0 and ("+" .. bonus) or "")
-	if owned then
-		card.bonus:SetTextColor(0.12, 1, 0)
+	local chance = ns.Lure.Luremaster()
+	local most = ns.Lure.LUREMASTER_MAX
+	local life = OneCastCharDB and OneCastCharDB.lifetime and OneCastCharDB.lifetime.luremaster
+	local extra = life and life.extra or 0
+	lay.Section(L["Perks"], L["Legacy, Professions tree"])
+	local row = lay.Row(L["Luremaster"] .. SOFT .. "  " .. string.format(L["%d%% chance of an extra fish while lured"], chance or most) .. "|r",
+		not chance and GREY .. L["not learned"] .. "|r" or string.format(L["%d of %d"], chance >= most and 2 or 1, 2) .. (chance >= most and " " .. TICK or ""),
+		function(tooltip)
+			tooltip:SetSpellByID(select(2, ns.Lure.Luremaster()) or ns.Lure.LUREMASTER)
+			tooltip:AddLine(" ")
+			if not chance then
+				tooltip:AddLine(string.format(L["Learn it in the Legacy system's Professions tree (tier 3): while a lure is on, a %d%% chance of an extra fish at rank 1, %d%% at rank 2."],
+					most / 2, most), 1, 1, 1, true)
+			elseif chance < most then
+				tooltip:AddLine(string.format(L["Rank 2 makes it %d%%."], most), 1, 1, 1, true)
+			end
+			if extra > 0 then
+				tooltip:AddLine(string.format(L["It's given you %d extra fish so far."], extra), 1, 1, 1, true)
+			end
+		end, C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(ns.Lure.LUREMASTER) or "Interface\\Icons\\INV_Misc_Orb_03")
+	row.icon:SetDesaturated(not chance)
+end
+
+-- The narrow column ------------------------------------------------------------------------------
+
+local function ListRow(list, i, y)
+	local UI = ns.UI
+	local row = CreateFrame("Button", nil, list)
+	row:SetHeight(LINE)
+	row:SetPoint("TOPLEFT", EDGE, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y) -- clear of the scroll bar
+	UI.RowBackground(row, i)
+	row.padMore = true
+	Mouse(row)
+	row.value = UI.Text(row)
+	row.value:SetPoint("RIGHT", -8, 0)
+	row.value:SetJustifyH("RIGHT")
+	row.name = UI.Text(row)
+	row.name:SetPoint("LEFT", 22, 0)
+	row.name:SetPoint("RIGHT", row.value, "LEFT", -6, 0)
+	row.name:SetWordWrap(false)
+	row.dot = row:CreateTexture(nil, "OVERLAY")
+	row.dot:SetTexture("Interface\\COMMON\\Indicator-Green")
+	row.dot:SetSize(14, 14)
+	row.dot:SetPoint("LEFT", 4, 0)
+	row.icon = UI.Icon(row, 16)
+	row.icon:SetPoint("LEFT", 3, 0)
+	return row
+end
+
+local COOK_COLORS = { orange = "|cffff8040", yellow = "|cffffff00", green = "|cff40bf40", grey = "|cff808080" }
+
+-- A zone to fish, a recipe to cook, or one to learn.
+local function PaintListRow(row, e)
+	row.dot:SetShown(e.zone ~= nil and e.zone == ns.Stats.CurrentZone())
+	row.icon:SetShown(e.spell ~= nil)
+	row.right = nil
+	if e.zone then
+		row.name:SetText(e.zone)
+		row.value:SetText((frame.skill and frame.skill < e.needed and BAD or "|cffffffff") .. e.needed .. "|r")
+		row.tip = function(tooltip)
+			tooltip:SetText(e.zone, 1, 0.82, 0)
+			tooltip:AddLine(ns.Stats.ZoneVerdict(e.zone), 1, 1, 1, true)
+			tooltip:AddLine(L["Click: what's left to catch"], 0.6, 0.8, 1)
+		end
+		row.click = function()
+			ns.Book.ShowZone(e.zone)
+		end
+		return
+	end
+	local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[e.fish]
+	row.icon:SetTexture(C_Item.GetItemIconByID(e.product) or "Interface\\Icons\\INV_Misc_Food_15")
+	row.icon:SetDesaturated(not e.known)
+	if not e.chance then
+		-- One you've yet to learn: the Cooking it needs, and who sells it.
+		local sellers = ns.Book.RecipeSellers(e.spell)
+		local nearest = sellers and sellers[1] and sellers[1].mine and sellers[1]
+		row.icon:SetDesaturated(false)
+		row.name:SetText(ns.Cooking.ItemName(e.product))
+		row.value:SetText(e.needs > 0 and e.needs or GREY .. "-|r")
+		row.tip = function(tooltip)
+			tooltip:SetSpellByID(e.spell)
+			tooltip:AddLine(" ")
+			if nearest then
+				tooltip:AddLine(L["The recipe is sold by:"], 1, 0.82, 0)
+				for i, s in ipairs(sellers) do
+					if s.mine and i <= 8 then
+						tooltip:AddDoubleLine(s.name, s.zone, 1, 1, 1, 0.8, 0.8, 0.8)
+					end
+				end
+				tooltip:AddLine(L["Click: a waypoint to the nearest"], 0.6, 0.8, 1)
+			else
+				tooltip:AddLine(L["No seller known for your side: it may come from a trainer, a quest or a drop."], 1, 1, 1, true)
+			end
+			tooltip:AddLine(L["Right-click: Wowhead link"], 0.6, 0.8, 1)
+		end
+		row.click = nearest and function()
+			ns.UI.ShowOnMap(nearest.mapID, nearest.x, nearest.y, string.format(L["%s in %s"], nearest.name, nearest.zone))
+		end or nil
+		row.right = function()
+			ns.UI.ShowWowhead("spell", e.spell)
+		end
+		return
+	end
+	row.name:SetText(COOK_COLORS[e.color] .. ns.Cooking.ItemName(e.product) .. "|r"
+		.. (not e.known and SOFT .. "  " .. L["not learned"] .. "|r" or ""))
+	row.value:SetText(string.format("%.0f%%", e.chance * 100))
+	row.tip = function(tooltip)
+		local levels = ns.Cooking.SKILLUP[e.spell]
+		tooltip:SetSpellByID(e.spell)
+		tooltip:AddLine(" ")
+		tooltip:AddDoubleLine(L["Chance of a point"], string.format("%.0f%%", e.chance * 100), 1, 0.82, 0, 1, 1, 1)
+		tooltip:AddDoubleLine(L["Colour"], string.format(L["yellow %d, grey %d"], levels[1], levels[2]), 1, 0.82, 0, 1, 1, 1)
+		if fish then
+			tooltip:AddLine(L["Click: its fish, and who sells the recipe"], 0.6, 0.8, 1)
+		end
+	end
+	row.click = fish and function()
+		ns.Book.Show()
+		ns.Book.ShowFish(e.fish)
+	end or nil
+end
+
+local function SetList(title, column, entries, empty, fromTop)
+	frame.listHeader.text:SetText(title)
+	frame.listHeader.sub:SetText(#entries > 0 and column or "")
+	frame.list:SetEntries(entries, fromTop)
+	frame.listEmpty:SetShown(#entries == 0)
+	frame.listEmpty:SetText(empty or "")
+end
+
+-- Where fish still get away at your Fishing with gear, the nearest to it first.
+local function ShortZones(skill)
+	local list = {}
+	for zone in pairs(ns.ZONE_FISHING_SKILL or {}) do
+		local needed = ns.Plan.Needed(zone)
+		if needed and needed > skill then
+			list[#list + 1] = { zone = zone, needed = needed }
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.needed ~= b.needed then
+			return a.needed < b.needed
+		end
+		return a.zone < b.zone
+	end)
+	return list
+end
+
+local function SetTile(i, value, caption, tooltip)
+	local tile = frame.tiles[i]
+	tile.value:SetText(value)
+	tile.caption:SetText(caption)
+	tile.tooltip = tooltip
+end
+
+-- The two sides ----------------------------------------------------------------------------------
+
+-- With every Fishing rank learned: what still adds to your Fishing.
+local function PaintLeft(lay, rank, short)
+	lay.Section(L["What's left"])
+	local bonus = frame.skill - rank
+	lay.Row(L["Your Fishing"], bonus > 0 and string.format("%d + %d", rank, bonus) or tostring(rank),
+		Words(L["Your Fishing"], L["Your skill, and what your gear, lure and food add to it now."]))
+	local hardest = short[#short]
+	lay.Row(L["To fish anywhere"], hardest and hardest.needed .. SOFT .. "  " .. string.format(L["%d more"], hardest.needed - frame.skill) .. "|r" or TICK,
+		Words(L["To fish anywhere"], hardest and string.format(L["%s needs the most Fishing of the zones where fish still get away. Gear, a lure and food all count towards it."], hardest.zone)
+			or L["No fish get away from you in any zone OneCast has a level for."]))
+	local gear = Journey.GearState().wanted[1]
+	if gear and not (gear.gain > 0 or gear.first) then
+		gear = nil
+	end
+	local row = lay.Row(L["Next piece of gear"], gear and ns.ItemName(gear.gear.id, gear.gear.name) .. (gear.gain > 0 and GOOD .. "  +" .. gear.gain .. "|r" or "")
+		or L["you have the best"] .. " " .. TICK, function(tooltip)
+			if gear then
+				tooltip:SetItemByID(gear.gear.id)
+				if gear.gear.from then
+					tooltip:AddLine(gear.gear.from, 1, 1, 1, true)
+				end
+			else
+				tooltip:SetText(L["You have the best fishing gear OneCast knows of."], 1, 1, 1, 1, true)
+			end
+			tooltip:AddLine(L["Click: the gear guide"], 0.6, 0.8, 1)
+		end)
+	row.click = function()
+		Journey.ShowView("gear")
+	end
+end
+
+-- The first tile: how far to the cap, or that you're at it.
+local function PointsTile(rank, cap, i)
+	SetTile(i, cap - rank, cap > rank and L["points to your cap"] or L["at your cap"],
+		string.format(L["Your rank takes you up to %d. Learn the next one to go past it."], cap))
+end
+
+local function PaintFishing(lay, fromTop)
+	local current, rank, cap = Journey.Current()
+	local ranks = Journey.RANKS
+	local _, _, modifier = ns.Stats.FishingSkill()
+	frame.skill = rank and rank + (modifier or 0)
+	frame.progress:Show()
+	frame.cookBar:Hide()
+	frame.progress:SetRank(rank and cap and cap > 0 and rank / cap or 0, rank and cap and string.format("%d/%d", rank, cap) or "0/0")
+	local done = rank and cap and current == #ranks and rank >= cap
+	local short = done and ShortZones(frame.skill) or {}
+	if done then
+		SetTile(1, frame.skill, L["Fishing with your gear"], L["Your skill, and what your gear, lure and food add to it now."])
+		SetTile(2, #short, #short == 1 and L["zone where fish get away"] or L["zones where fish get away"], L["The zones that need more Fishing than you have now. They're listed below."])
+	elseif rank and cap then
+		PointsTile(rank, cap, 1)
+		if cap > rank then
+			SetTile(2, "~" .. ns.Stats.CatchesToGo(rank, cap - rank), L["catches to get there"],
+				L["About how many catches your points to the cap take: one each up to 75, then more the higher you go."])
+		else
+			SetTile(2, frame.skill, L["Fishing with your gear"], L["Your skill, and what your gear, lure and food add to it now."])
+		end
 	else
-		card.bonus:SetTextColor(0.45, 0.65, 0.4)
+		SetTile(1, "-", L["points to your cap"])
+		SetTile(2, "-", L["catches to get there"])
 	end
-	card.status:SetText(equipped and (GOOD .. L["Equipped|r"]) or owned and (GOOD .. L["In bags|r"]) or "")
-	card.check:SetShown(owned and ns.db.collectionTicks ~= false)
+	SetTile(3, string.format(L["%d of %d"], current, #ranks), L["ranks learned"])
+
+	if ranks[current + 1] then
+		PaintNext(lay, ranks[current + 1], rank)
+	else
+		PaintLeft(lay, rank, done and short or ShortZones(frame.skill))
+	end
+	PaintRanks(lay, ranks, current)
+	PaintPerks(lay)
+
+	if done then
+		SetList(L["Fish still get away in"], L["Fishing"], short, L["Nowhere: your Fishing covers every zone OneCast has a level for."], fromTop)
+	else
+		SetList(L["Where to fish now"], L["Fishing"], ZonesFor(ranks[math.max(1, current)]), nil, fromTop)
+	end
 end
 
--- Under the worn gear: the best of each you have, and the Fishing all of it adds up to.
-GearBest = function(parent)
-	-- As the stats window's summary: a section header, a stat row a slot (gold label, white value),
-	-- and the total as the last row.
-	local p = CreateFrame("Frame", nil, parent)
-	local header = ns.UI.SectionHeader(p, 0)
-	header:SetPoint("TOPLEFT") -- in line with its rows and the header above
-	header:SetPoint("TOPRIGHT")
-	header.text:SetText(L["The best you have"])
-	p.lines = {}
-	local function Line(i, label)
-		local row = CreateFrame("Frame", nil, p)
-		row:SetPoint("TOPLEFT", 0, -28 - (i - 1) * 20)
-		row:SetPoint("TOPRIGHT", 0, -28 - (i - 1) * 20)
-		row:SetHeight(20)
-		ns.UI.RowBackground(row, i)
-		local left = row:CreateFontString(nil, "OVERLAY", "OneCastFontNormalSmall")
-		left:SetPoint("LEFT", 10, 0)
-		left:SetText(label)
-		local right = row:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-		right:SetPoint("RIGHT", -10, 0)
-		right:SetPoint("LEFT", left, "RIGHT", 10, 0)
-		right:SetJustifyH("RIGHT")
-		right:SetWordWrap(false)
-		return right
-	end
-	for i, slot in ipairs(SLOT_ORDER) do
-		p.lines[slot] = Line(i, ns.Gear.SlotName(slot) .. ":")
-	end
-	p.total = Line(#SLOT_ORDER + 1, L["All together:"])
-	p.height = 28 + (#SLOT_ORDER + 1) * 20
-	p:SetHeight(p.height)
-	return p
-end
-
-PaintGearBest = function(p, best)
-	local total = 0
-	for _, slot in ipairs(SLOT_ORDER) do
-		local b = best[slot]
-		if b then
-			total = total + b.bonus
-			p.lines[slot]:SetText((C_Item.GetItemNameByID and C_Item.GetItemNameByID(b.gear.id) or "?") .. "  " .. GOOD
-				.. "+" .. b.bonus .. "|r")
-		else
-			p.lines[slot]:SetText(GREY .. L["none yet|r"])
+-- The fishing food there is and whether you can cook it: { food, known }, the best first, as Food.LIST.
+local function FoodRecipes()
+	local list = {}
+	for _, food in ipairs(ns.Food and ns.Food.LIST or {}) do
+		for spell, recipe in pairs(ns.Cooking.RECIPES) do
+			if recipe[1] == food[1] then
+				list[#list + 1] = { food = food, known = ns.Cooking.Known(spell) }
+			end
 		end
 	end
-	p.total:SetText(string.format(L["%s+%d Fishing|r"], GOOD, total))
+	return list
+end
+
+-- The bonus of the best fishing food you can cook, or nil.
+local function BestFood()
+	for _, f in ipairs(FoodRecipes()) do
+		if f.known then
+			return f.food[2]
+		end
+	end
+end
+
+local function PaintFood(lay)
+	local list = FoodRecipes()
+	if #list == 0 then
+		return
+	end
+	lay.Section(L["Fishing food"], L["Fishing while Well Fed"])
+	for _, f in ipairs(list) do
+		local id = f.food[1]
+		local row = lay.Row(ns.Food.Name(f.food) .. (f.known and "" or SOFT .. "  " .. L["not learned"] .. "|r"), "+" .. f.food[2], function(tooltip)
+			tooltip:SetItemByID(id)
+			tooltip:AddLine(L["Right-click: Wowhead link"], 0.6, 0.8, 1)
+		end, C_Item.GetItemIconByID(id) or "Interface\\Icons\\INV_Misc_Food_15")
+		row.icon:SetDesaturated(not f.known)
+		row.label:SetTextColor(1, 1, 1)
+		row.right = function()
+			ns.UI.ShowWowhead("item", id)
+		end
+	end
+end
+
+local function PaintCooking(lay, fromTop)
+	local current, rank, cap = Journey.CookingCurrent()
+	local ranks = Journey.COOKING_RANKS
+	frame.progress:Hide()
+	frame.cookBar:Show()
+	frame.cookBar:SetRank(rank and cap > 0 and rank / cap or 0, rank and string.format("%d/%d", rank, cap) or "0/0")
+	local top = ranks[#ranks].cap
+	local recipes = rank and rank < top and ns.Cooking.PointRecipes(rank) or {}
+	if not rank then
+		SetTile(1, "-", L["points to your cap"])
+	elseif rank >= top then
+		local best = BestFood()
+		SetTile(1, best and "+" .. best or "-", L["best fishing food you cook"], L["The most Fishing any food you know how to cook gives."])
+	else
+		PointsTile(rank, cap, 1)
+	end
+	if rank and rank >= top then
+		local known, total = 0, 0
+		for spell in pairs(ns.Cooking.RECIPES) do
+			total = total + 1
+			known = known + (ns.Cooking.Known(spell) and 1 or 0)
+		end
+		SetTile(2, string.format(L["%d of %d"], known, total), L["fish recipes known"], L["Counted from your Cooking window: open it once if this looks low."])
+	else
+		SetTile(2, #recipes, L["recipes that give points"], L["The fish recipes that can still raise your Cooking, those you could learn now included."])
+	end
+	SetTile(3, string.format(L["%d of %d"], current, #ranks), L["ranks learned"])
+	if ranks[current + 1] then
+		PaintNext(lay, ranks[current + 1], rank)
+	end
+	PaintRanks(lay, ranks, current)
+	PaintFood(lay)
+	if rank and rank >= top then
+		SetList(L["Fish recipes to learn"], L["Cooking"], ns.Cooking.Unlearned(), L["You know every fish recipe OneCast lists."], fromTop)
+		return
+	end
+	SetList(rank and rank >= cap and L["Fish recipes for the next rank"] or L["Fish recipes that give points"], L["chance"], recipes, not rank and L["You haven't learned Cooking yet"]
+		or L["No fish recipe gives points at your Cooking."], fromTop)
+end
+
+-- Window -----------------------------------------------------------------------------------------
+
+-- Fishing and Cooking, at the right of the page tabs.
+local function CreateSides(f, inset)
+	f.sides = {}
+	for i, side in ipairs({ { true, L["Cooking"] }, { false, L["Fishing"] } }) do -- from the right
+		local tab = ns.UI.TryCreate("Button", "OneCastJourneySideTab" .. i, f, "PanelTopTabButtonTemplate")
+			or CreateFrame("Button", "OneCastJourneySideTab" .. i, f, "UIPanelButtonTemplate")
+		ns.Theme.Register(tab, "button")
+		tab:SetText(side[2])
+		tab:SetWidth(math.max(90, (tab:GetTextWidth() or 0) + 34))
+		if i == 1 then
+			tab:SetPoint("BOTTOMRIGHT", inset, "TOPRIGHT", -14, 0)
+		else
+			tab:SetPoint("RIGHT", f.sides[i - 1], "LEFT", -2, 0)
+		end
+		tab.cooking = side[1]
+		tab:SetScript("OnClick", function()
+			PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+			if ns.db then
+				ns.db.journeyCooking = side[1] or nil
+			end
+			Journey.Refresh(true)
+		end)
+		f.sides[i] = tab
+	end
+end
+
+local function PaintSides()
+	for _, tab in ipairs(frame.sides) do
+		local on = tab.cooking == Journey.CookingShown()
+		if PanelTemplates_SelectTab and PanelTemplates_DeselectTab then
+			(on and PanelTemplates_SelectTab or PanelTemplates_DeselectTab)(tab)
+		elseif on then
+			tab:LockHighlight()
+		else
+			tab:UnlockHighlight()
+		end
+	end
 end
 
 local function CreateWindow()
 	local UI = ns.UI
 	local f, inset = UI.CreatePage("OneCastJourneyFrame", L["Fisherman's journey"],
 		C_Item.GetItemIconByID(16083) or "Interface\\Icons\\INV_Misc_Book_09")
+	CreateSides(f, inset)
 
-	-- Where you stand, in the window's header band: your rank on the left, what it takes to the
-	-- cap on the right; then the stats page's own bar, Forever's Fishing bar.
-	f.header = UI.SectionHeader(inset, -GAP)
-	f.headline = f.header.text
-	f.togo = f.header:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.togo:SetPoint("RIGHT", -10, 0)
-	f.togo:SetJustifyH("RIGHT")
+	-- Your skill's bar and what it comes to, over the ranks at the left and where to go at the right.
 	f.progress = UI.RankBar(inset, ns.GetFishingName and ns.GetFishingName() or "Fishing")
-	f.progress:ClearAllPoints()
-	f.progress:SetPoint("TOPLEFT", EDGE, -GAP - 28)
-	f.progress:SetPoint("TOPRIGHT", -EDGE, -GAP - 28)
-
-	f.cards = {}
-	f.ranksView = CreateFrame("Frame", nil, inset)
-	f.ranksView:SetAllPoints()
-	f.ranksHeader = UI.SectionHeader(f.ranksView, RANKS_TOP)
-	local y = RANKS_TOP - 28
-	for i, r in ipairs(Journey.RANKS) do
-		f.cards[i] = Card(f.ranksView, r, y)
-		y = y - CARD_HEIGHT
-	end
-	if ns.Lure and ns.Lure.Luremaster then
-		f.perk = PerkCard(f.ranksView)
-	end
-	-- The Cooking side: its own cards and bar, and the header's switch between the two.
-	f.cookCards = {}
-	for i, r in ipairs(Journey.COOKING_RANKS) do
-		f.cookCards[i] = Card(f.ranksView, r, RANKS_TOP - 28 - (i - 1) * CARD_HEIGHT)
-		f.cookCards[i]:Hide()
-	end
 	f.cookBar = UI.RankBar(inset, L["Cooking"])
-	f.cookBar:ClearAllPoints()
-	f.cookBar:SetPoint("TOPLEFT", EDGE, -GAP - 28)
-	f.cookBar:SetPoint("TOPRIGHT", -EDGE, -GAP - 28)
 	f.cookBar:SetScript("OnEnter", nil) -- the Fishing bar's tooltip isn't Cooking's
 	f.cookBar:Hide()
-	f.ranksToggle = UI.HeaderButton(f.ranksHeader)
-	f.ranksToggle:SetPoint("RIGHT", -2, 0)
-	f.ranksToggle:SetScript("OnClick", function()
-		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		if ns.db then
-			ns.db.journeyCooking = not ns.db.journeyCooking or nil
-		end
-		Journey.Refresh()
+	f.tiles = {}
+	local width = math.floor((UI.PAGE_WIDTH - 10 - 2 * EDGE - 10) / 3)
+	for i = 1, 3 do
+		local tile = UI.StatTile(inset, i, -GAP - HEADER)
+		tile:SetWidth(width)
+		tile:ClearAllPoints()
+		tile:SetPoint("TOPLEFT", EDGE + (i - 1) * (width + 5), -GAP - HEADER)
+		tile.value:SetWidth(width - 10)
+		tile.caption:SetWidth(width - 10)
+		f.tiles[i] = tile
+	end
+
+	f.left, f.right = CreateFrame("Frame", nil, inset), CreateFrame("Frame", nil, inset)
+	f.right:SetPoint("TOPRIGHT")
+	f.right:SetPoint("BOTTOMRIGHT")
+	f.right:SetWidth(RIGHT)
+	f.left:SetPoint("TOPLEFT")
+	f.left:SetPoint("BOTTOMRIGHT", f.right, "BOTTOMLEFT")
+	f.headers, f.rows = {}, {}
+
+	f.map = UI.GoldButton(f.left, 130, 22)
+	f.map:SetText(L["Show on map"])
+	f.map:SetScript("OnClick", function(self)
+		ShowSpot(self.where)
 	end)
-	f.ranksToggle:SetScript("OnEnter", function(self)
+	f.map:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText(Journey.CookingShown() and L["Show the Fishing ranks"] or L["Show the Cooking ranks: fishing and cooking are levelled together"])
+		GameTooltip:SetText(self.where.label)
+		GameTooltip:AddLine(L["Opens the map there with a waypoint. Classic's spot: Forever may differ a little."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
-	f.ranksToggle:SetScript("OnLeave", GameTooltip_Hide)
+	f.map:SetScript("OnLeave", GameTooltip_Hide)
 
-	f:SetScript("OnShow", Journey.Refresh)
+	local y = GAP + HEADER + TILE + GAP
+	f.listHeader = Header(f.right, -y)
+	y = y + HEADER
+	f.list = UI.ScrollList(f.right, y, UI.PAGE_HEIGHT - 88 - y - GAP, LINE, ListRow, PaintListRow)
+	f.listEmpty = UI.Text(f.right)
+	f.listEmpty:SetPoint("TOPLEFT", EDGE + 4, -y - 4)
+	f.listEmpty:SetWidth(RIGHT - 2 * EDGE - 8)
+	f.listEmpty:SetWordWrap(true)
+	f.listEmpty:SetTextColor(TAN[1], TAN[2], TAN[3])
+
+	f:SetScript("OnShow", function()
+		Journey.Refresh(true)
+	end)
 	local events = CreateFrame("Frame", nil, f)
-	events:RegisterEvent("SKILL_LINES_CHANGED")
-	events:RegisterEvent("PLAYER_LEVEL_UP")
-	events:RegisterEvent("BAG_UPDATE_DELAYED")
-	events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-	events:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-	events:RegisterEvent("ITEM_DATA_LOAD_RESULT") -- a name ns.ItemName asked for
-	events:RegisterEvent("SPELLS_CHANGED") -- a Legacy perk learned: Luremaster's card
+	for _, event in ipairs({ "SKILL_LINES_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_MONEY", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
+		"ZONE_CHANGED_NEW_AREA", "GET_ITEM_INFO_RECEIVED",
+		"ITEM_DATA_LOAD_RESULT", -- a name ns.ItemName asked for
+		"SPELLS_CHANGED" }) do -- a Legacy perk learned: Luremaster's row
+		events:RegisterEvent(event)
+	end
 	-- A swap or a loot fires these in bursts: one refresh for the lot, a moment later.
 	local pending = false
 	events:SetScript("OnEvent", function()
@@ -828,11 +1028,6 @@ local function CreateWindow()
 			C_Timer.After(0.1, function()
 				pending = false
 				Journey.Refresh()
-				-- A rank card's tooltip is open: again, with the names that have just loaded.
-				local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
-				if owner and owner.isRankCard and owner:IsMouseOver() then
-					owner:GetScript("OnEnter")(owner)
-				end
 			end)
 		end
 	end)
@@ -841,7 +1036,7 @@ local function CreateWindow()
 	return f
 end
 
--- The Ranks view is on its Cooking side.
+-- The page is on its Cooking side.
 function Journey.CookingShown()
 	return ns.db and ns.db.journeyCooking and ns.Cooking ~= nil or false
 end
@@ -862,187 +1057,29 @@ function Journey.CookingCurrent()
 	return index, rank, cap
 end
 
--- Each card as tall as it needs, one under the other. Returns where the next would go.
-local function LayCards(cards, current, rank)
-	local y = RANKS_TOP - 28
-	local learned = 0
-	for i, c in ipairs(cards) do
-		local h = Paint(c, i, current, rank)
-		c:SetIndex(i)
-		c:ClearAllPoints()
-		c:SetPoint("TOPLEFT", EDGE, y)
-		c:SetPoint("TOPRIGHT", -EDGE, y)
-		c:SetHeight(h)
-		c:Show()
-		y = y - h
-		learned = learned + (i <= current and 1 or 0)
-	end
-	frame.ranksHeader.text:SetText(string.format(L["Ranks  %s(%d of %d learned)|r"], GREY, learned, #cards))
-	return y
-end
-
-local function RefreshCooking()
-	frame.progress:Hide()
-	frame.cookBar:Show()
-	for _, c in ipairs(frame.cards) do
-		c:Hide()
-	end
-	if frame.perk then
-		frame.perk:Hide()
-	end
-	local current, rank, maxRank = Journey.CookingCurrent()
-	if not rank then
-		frame.headline:SetText(L["You haven't learned Cooking yet"])
-		frame.cookBar:SetRank(0, "0/0")
-		frame.togo:SetText(GREY .. L["Learn Apprentice Cooking from any Cooking trainer to start.|r"])
-	else
-		local r = Journey.COOKING_RANKS[current]
-		frame.headline:SetText((r and L[r.name] or "") .. L[" Cooking"])
-		frame.cookBar:SetRank(maxRank > 0 and rank / maxRank or 0, string.format("%d/%d", rank, maxRank))
-		local nextRank = Journey.COOKING_RANKS[current + 1]
-		if rank >= maxRank and nextRank then
-			frame.togo:SetText(GOLD .. L["At your cap: learn "] .. L[nextRank.name] .. L[" to keep going.|r"])
-		elseif rank < maxRank then
-			frame.togo:SetText(string.format(L["%s%d to your cap%s|r"], GREY, maxRank - rank, ""))
-		else
-			frame.togo:SetText(GREY .. L["At your cap: every rank here learned.|r"])
-		end
-	end
-	LayCards(frame.cookCards, current, rank)
-end
-
-function Journey.Refresh()
+-- `fromTop`: the list starts from its top, for another side or a window just opened.
+function Journey.Refresh(fromTop)
 	if not (frame and frame:IsShown()) then
 		return
 	end
-	frame.ranksToggle:SetLabel(L["Show:"], Journey.CookingShown() and L["Fishing"] or L["Cooking"])
+	PaintSides()
+	frame.map:Hide()
+	local lay = Layout(frame)
 	if Journey.CookingShown() then
-		RefreshCooking()
-		return
-	end
-	frame.progress:Show()
-	frame.cookBar:Hide()
-	for _, c in ipairs(frame.cookCards) do
-		c:Hide()
-	end
-	if frame.perk then
-		frame.perk:Show()
-	end
-	local current, rank, maxRank = Journey.Current()
-	if not (rank and maxRank) then
-		frame.headline:SetText(L["You haven't learned Fishing yet"])
-		frame.progress:SetRank(0, "0/0")
-		frame.togo:SetText(GREY .. L["Learn Apprentice Fishing from any Fishing trainer to start.|r"])
+		PaintCooking(lay, fromTop)
 	else
-		local r = Journey.RANKS[current]
-		frame.headline:SetText((r and L[r.name] or "") .. L[" Fishing"])
-		frame.progress:SetRank(maxRank > 0 and rank / maxRank or 0, string.format("%d/%d", rank, maxRank))
-		local nextRank = Journey.RANKS[current + 1]
-		if rank >= maxRank and nextRank then
-			frame.togo:SetText(GOLD .. L["At your cap: learn "] .. L[nextRank.name] .. L[" to keep going.|r"])
-		elseif rank < maxRank then
-			local catches = ns.Stats.CatchesToGo and ns.Stats.CatchesToGo(rank, maxRank - rank)
-			frame.togo:SetText(string.format(L["%s%d to your cap%s|r"], GREY, maxRank - rank,
-				catches and string.format(L[", about %d catches"], catches) or ""))
-		else
-			frame.togo:SetText(GOOD .. L["Every rank learned: "] .. maxRank .. L[" is as high as Fishing goes.|r"])
-		end
+		PaintFishing(lay, fromTop)
 	end
-	local y = LayCards(frame.cards, current, rank)
-	if frame.perk then
-		local h = PaintPerk(frame.perk)
-		frame.perk:SetIndex(#frame.cards + 1)
-		frame.perk:ClearAllPoints()
-		frame.perk:SetPoint("TOPLEFT", EDGE, y)
-		frame.perk:SetPoint("TOPRIGHT", -EDGE, y)
-		frame.perk:SetHeight(h)
-	end
+	lay.Done()
+	frame.bottom = lay.y
 end
 
--- The gear catalogue -------------------------------------------------------------------------
--- Every fishing pole and piece of fishing gear as cards: poles on the left, what you wear on the
--- right, each under the window's header, and under the worn gear the best you have for each
--- slot. Each card bright and ticked if you have it (on, or in your bags), dimmed if not, laid
--- out down its column as tall as the column allows. Held by the wardrobe's Gear guide tab.
-local GEAR_HEADER, GEAR_CARD, GEAR_GAP = 24, 52, 0
-local GEAR_TOP = -GAP - 26 -- under the summary line
-
-local function PaintGearView(v)
-	local columns = { pole = {}, worn = {} }
-	local have, shown = 0, 0
-	local best = {} -- slot -> { gear, bonus } of the best you have
-	for _, card in ipairs(v.cards) do
-		local g = card.gear
-		local bonus = ns.Gear and ns.Gear.ItemBonus and ns.Gear.ItemBonus(g.id)
-		if g.bonus and (bonus or 0) == 0 then
-			bonus = g.bonus
-		end
-		local equipped = C_Item.IsEquippedItem and C_Item.IsEquippedItem(g.id) or false
-		-- The fishing line is used up on the pole: it's on when the pole carries its enchant.
-		if g.kind == "Line" and ns.Gear and ns.Gear.PoleEnchant then
-			equipped = ns.Gear.PoleEnchant() >= (g.bonus or 1)
-		end
-		local owned = equipped or (C_Item.GetItemCount and C_Item.GetItemCount(g.id, true) or 0) > 0
-		-- New gear only once its bonus is known; the other faction's quest rewards only if you have one.
-		local show = (not g.ifBonus or (bonus and bonus > 0)) and (owned or Journey.ForYourFaction(g))
-		card:SetShown(show and true or false)
-		if show then
-			local list = columns[g.kind == "Pole" and "pole" or "worn"]
-			list[#list + 1] = card
-			shown = shown + 1
-		end
-		card.owned = owned
-		PaintGearCard(card, bonus, owned, equipped)
-		if show and owned then
-			have = have + 1
-			if bonus and bonus > 0 and (not best[g.kind] or bonus > best[g.kind].bonus) then
-				best[g.kind] = { gear = g, bonus = bonus }
-			end
-		end
-	end
-	-- The cards as tall as fits: the poles' column, and the worn gear's with the best under it.
-	local room = ns.UI.PAGE_HEIGHT - 88 + GEAR_TOP - EDGE - GEAR_HEADER - 4
-	local bestHeight = v.best.height or 120
-	local height = math.min(GEAR_CARD + GEAR_GAP,
-		math.floor(room / math.max(#columns.pole, 1)),
-		math.floor((room - bestHeight - 8) / math.max(#columns.worn, 1)))
-	local half = (v:GetWidth() > 0 and v:GetWidth() or (v.width - 10)) / 2
-	for key, list in pairs(columns) do
-		local left = key == "pole" and EDGE or (half + 5)
-		local right = key == "pole" and -(half + 5) or -EDGE
-		local header = v.headers[key]
-		local owned = 0
-		for _, card in ipairs(list) do
-			owned = owned + (card.owned and 1 or 0)
-		end
-		header:ClearAllPoints()
-		header:SetPoint("TOPLEFT", left, GEAR_TOP)
-		header:SetPoint("TOPRIGHT", right, GEAR_TOP)
-		header.text:SetText(string.format(L["%s  %s(%d of %d)|r"], key == "pole" and L["Fishing poles"] or L["Worn gear"],
-			GREY, owned, #list))
-		local y = GEAR_TOP - GEAR_HEADER - 4
-		for n, card in ipairs(list) do
-			card:SetIndex(n)
-			card:SetHeight(height - GEAR_GAP)
-			card:ClearAllPoints()
-			card:SetPoint("TOPLEFT", left, y)
-			card:SetPoint("TOPRIGHT", right, y)
-			y = y - height
-		end
-		if key == "worn" then
-			v.best:ClearAllPoints()
-			v.best:SetPoint("TOPLEFT", left, y - 8)
-			v.best:SetPoint("TOPRIGHT", right, y - 8)
-		end
-	end
-	PaintGearBest(v.best, best)
-	-- And the Legacy tree's fishing talent, for anyone without it.
-	local luremaster = ns.Lure and ns.Lure.Luremaster and not ns.Lure.Luremaster()
-		and string.format(L["  Not gear, but worth it: Luremaster in the Legacy tree, up to a %d%% chance of an extra fish while lured."],
-			ns.Lure.LUREMASTER_MAX) or ""
-	v.summary:SetText(string.format(L["%sYou have %d of the %d pieces of fishing gear. Hover one for where it comes from.%s|r"],
-		GREY, have, shown, luremaster))
-end
+-- The gear guide ------------------------------------------------------------------------------
+-- What to get next, what you have, and what else would add to it, each with its Fishing in one column at
+-- the right; what wouldn't add anything is folded into a row. Held by the wardrobe's Gear guide tab.
+local GEAR_ROW, UPGRADE_HEIGHT = 26, 52
+local GEAR_FROM, GEAR_VALUE = 330, 90 -- where a row's source starts, and how wide its Fishing is
+local openUseless = false             -- the folded ones are listed
 
 -- Gear any character can get, or one of your faction's.
 function Journey.ForYourFaction(g)
@@ -1053,24 +1090,374 @@ function Journey.ForYourFaction(g)
 	return not faction or faction == g.faction
 end
 
--- A catalogue on `parent` (filling it), for a window `width` wide. v:Paint() redraws it.
-function Journey.GearView(parent, width)
+-- What you have for each kind of gear and what the rest would add: { have, wanted, useless, total }, each a
+-- list of { gear, owned, on, bank, bonus, gain, used }, the most useful first. `gain` is over the best you
+-- have of its kind, wherever it is, so a +5 pole adds nothing to a +35 one.
+function Journey.GearState()
+	local G = ns.Gear
+	local best = {}      -- kind -> { id, bonus with its enchant, enchant }
+	local function Consider(kind, id, bonus, enchant)
+		if bonus > 0 or kind == "Pole" then
+			if not best[kind] or bonus > best[kind].bonus then
+				best[kind] = { id = id, bonus = bonus, enchant = enchant }
+			end
+		end
+	end
+	local function Add(kind, c)
+		local own = math.min(c.bonus or 0, G.ItemBonus(c.id) or c.bonus or 0)
+		Consider(kind, c.id, c.bonus or 0, (c.bonus or 0) - own)
+	end
+	for _, pole in ipairs(G.Poles()) do
+		Add("Pole", pole)
+	end
+	for _, info in ipairs(G.WARDROBE_SLOTS) do
+		for _, c in ipairs(G.Candidates(info.slot)) do
+			Add(info.name, c)
+		end
+	end
+	-- The listed ones, those in the bank too.
+	local entries, listed = {}, {}
+	for _, g in ipairs(Journey.GEAR) do
+		local e = { gear = g, bonus = G.ItemBonus(g.id) or 0 }
+		if g.bonus and e.bonus == 0 then
+			e.bonus = g.bonus
+		end
+		local everywhere = C_Item.GetItemCount and C_Item.GetItemCount(g.id, true) or 0
+		e.on = C_Item.IsEquippedItem and C_Item.IsEquippedItem(g.id) or false
+		e.owned = e.on or everywhere > 0
+		e.bank = e.owned and not e.on and (C_Item.GetItemCount(g.id) or 0) == 0
+		if e.owned and not g.enchant and g.kind ~= "Line" then
+			Consider(g.kind, g.id, e.bonus, 0)
+		end
+		listed[g.id] = true
+		-- New gear only once its bonus is known; the other faction's quest rewards only if you have one.
+		if (not g.ifBonus or e.bonus > 0) and (e.owned or Journey.ForYourFaction(g)) then
+			entries[#entries + 1] = e
+		end
+	end
+	local total = 0
+	for kind, b in pairs(best) do
+		total = total + b.bonus
+		-- The best you have isn't one OneCast lists: shown all the same, so the total adds up.
+		if not listed[b.id] and (kind == "Pole" or b.bonus > b.enchant) then
+			entries[#entries + 1] = { gear = { id = b.id, kind = kind }, bonus = b.bonus - b.enchant, owned = true,
+				on = C_Item.IsEquippedItem and C_Item.IsEquippedItem(b.id) or false }
+		end
+	end
+	local state = { have = {}, wanted = {}, useless = {}, total = total }
+	for _, e in ipairs(entries) do
+		local g = e.gear
+		local mine = best[g.kind == "Line" and "Pole" or g.kind]
+		if g.enchant or g.kind == "Line" then
+			-- On your gear for good: it's yours when what you have carries it.
+			e.fitted = mine ~= nil and mine.enchant >= e.bonus
+			e.owned = e.owned or e.fitted
+			e.used = e.fitted
+			e.bank = e.bank and not e.fitted
+			e.gain = e.owned and 0 or e.bonus
+		else
+			e.used = mine ~= nil and mine.id == g.id and (e.bonus > 0 or g.kind == "Pole")
+			e.gain = e.owned and 0 or math.max(0, e.bonus - (mine and mine.bonus or 0))
+		end
+		-- With no pole at all, any one comes first: you can't fish without it.
+		e.first = g.kind == "Pole" and not best.Pole
+		local list = e.owned and state.have or (e.gain > 0 or e.first or g.lure) and state.wanted or state.useless
+		list[#list + 1] = e
+	end
+	local function Order(a, b)
+		if (a.used or false) ~= (b.used or false) then
+			return a.used
+		elseif (a.gain or 0) ~= (b.gain or 0) then
+			return a.gain > b.gain
+		elseif a.bonus ~= b.bonus then
+			return a.bonus > b.bonus
+		end
+		return a.gear.id < b.gear.id
+	end
+	for _, list in ipairs({ state.have, state.wanted, state.useless }) do
+		table.sort(list, Order)
+	end
+	-- With no pole, the one any fishing vendor sells is the next thing to get.
+	if not best.Pole then
+		for i, e in ipairs(state.wanted) do
+			if e.gear.id == 6256 then
+				table.insert(state.wanted, 1, table.remove(state.wanted, i))
+				break
+			end
+		end
+	end
+	return state
+end
+
+local function GearTooltip(self)
+	local g = self.entry and self.entry.gear
+	if not g then
+		return
+	end
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:SetItemByID(g.id)
+	if g.from then
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine(g.from, 1, 1, 1, true)
+		GameTooltip:AddLine(g.forever and L["From Forever's own data."] or L["Classic's source: Forever may differ."],
+			0.6, 0.6, 0.6, true)
+	end
+	local spot = Journey.GearSpot(g)
+	if spot then
+		GameTooltip:AddLine(L["Click: waypoint at "] .. spot.label .. (spot.nearest and L[" (the nearest for you)"] or ""), 0.6, 0.8, 1, true)
+	end
+	GameTooltip:AddLine(L["Right-click: Wowhead and more"], 0.6, 0.8, 1)
+	GameTooltip:Show()
+end
+
+local function GearClick(self, button)
+	local g = self.entry and self.entry.gear
+	if not g then
+		return
+	end
+	local _, link = C_Item.GetItemInfo(g.id)
+	if link and IsModifiedClick and IsModifiedClick("CHATLINK") and ns.InsertChatLink then
+		ns.InsertChatLink(link)
+		return
+	end
+	local spot = button ~= "RightButton" and Journey.GearSpot(g)
+	if spot then
+		ShowGearSpot(spot)
+	else
+		GearMenu(g)
+	end
+end
+
+-- Its icon and name in its quality's colour, dimmer until you have it.
+local function PaintGearItem(row, e)
+	local g = e.gear
+	row.entry = e
+	row.icon:SetTexture(C_Item.GetItemIconByID(g.id))
+	row.icon:SetDesaturated(false)
+	local name, _, quality = C_Item.GetItemInfo(g.id)
+	if not name and C_Item.RequestLoadItemDataByID then
+		C_Item.RequestLoadItemDataByID(g.id) -- the page repaints when it arrives
+	end
+	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+	row.name:SetText((color and color.hex or "|cffffffff") .. (name or g.name or (L["item "] .. g.id)) .. "|r")
+end
+
+local function GearRow(parent, index)
+	local UI = ns.UI
+	local row = CreateFrame("Button", nil, parent)
+	row:SetHeight(GEAR_ROW)
+	UI.RowBackground(row, index)
+	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row.icon = UI.Icon(row, 20)
+	row.icon:SetPoint("LEFT", 8, 0)
+	row.value = UI.Text(row)
+	row.value:SetPoint("RIGHT", -10, 0)
+	row.value:SetWidth(GEAR_VALUE)
+	row.value:SetJustifyH("RIGHT")
+	row.value:SetWordWrap(false)
+	row.name = UI.Text(row)
+	row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+	row.name:SetWidth(GEAR_FROM - 46)
+	row.name:SetWordWrap(false)
+	row.from = UI.Text(row)
+	row.from:SetPoint("LEFT", GEAR_FROM, 0)
+	row.from:SetPoint("RIGHT", row.value, "LEFT", -8, 0)
+	row.from:SetTextColor(0.72, 0.66, 0.55)
+	row.from:SetWordWrap(false)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnEnter", GearTooltip)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	row:SetScript("OnClick", function(self, button)
+		if self.entry then
+			GearClick(self, button)
+		else
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			openUseless = not openUseless
+			parent:Paint()
+		end
+	end)
+	return row
+end
+
+-- Where one you have is.
+local function GearPlace(e)
+	if e.fitted then
+		return e.gear.kind == "Line" and L["On your pole"] or L["On your gloves"]
+	elseif e.on then
+		return L["On now"]
+	elseif e.bank then
+		return L["In your bank"]
+	elseif e.gear.kind == "Line" then
+		return L["In your bags: use it on your pole"]
+	end
+	return L["In your bags"]
+end
+
+local function PaintGearRow(row, e)
+	local g = e.gear
+	PaintGearItem(row, e)
+	local useful = e.owned or e.gain > 0 or e.first or g.lure
+	row.name:SetAlpha(useful and 1 or 0.6)
+	row.icon:SetAlpha(useful and 1 or 0.6)
+	row.from:SetText((g.kind == "Line" and e.owned and "" or ns.Gear.SlotName(g.kind) .. "  \194\183  ")
+		.. (e.owned and GearPlace(e) or g.short or "")
+		.. (not e.owned and not useful and e.bonus > 0 and "  \194\183  +" .. e.bonus or ""))
+	local value
+	if g.lure then
+		value = string.format(L["+%d lure"], g.lure)
+	elseif e.owned then
+		value = e.bonus > 0 and "+" .. e.bonus
+	else
+		value = e.gain > 0 and "+" .. e.gain
+	end
+	local good = g.lure or e.used or e.gain > 0
+	row.value:SetText(value and (good and GOOD or GREY) .. value .. "|r" or GREY .. "-|r")
+end
+
+local function PaintGearView(v)
+	local state = Journey.GearState()
+	-- What to get next. It isn't listed again below.
+	local nextOne = state.wanted[1]
+	if nextOne and not (nextOne.gain > 0 or nextOne.first) then
+		nextOne = nil
+	end
+	local card = v.upgrade
+	card.entry = nil
+	card.icon:SetShown(nextOne ~= nil)
+	card.name:ClearAllPoints()
+	if nextOne then
+		PaintGearItem(card, nextOne)
+		card.name:SetPoint("TOPLEFT", card.icon, "TOPRIGHT", 10, -2)
+		card.from:SetText(ns.Gear.SlotName(nextOne.gear.kind) .. "  \194\183  " .. (nextOne.gear.short or ""))
+		card.value:SetText(nextOne.gain > 0 and GOOD .. "+" .. nextOne.gain .. "|r" or "")
+		card.caption:SetText(nextOne.first and L["you need a pole to fish"] or L["more Fishing"])
+	else
+		card.name:SetPoint("LEFT", 12, 0)
+		card.name:SetText(L["You have the best fishing gear OneCast knows of."])
+		card.from:SetText("")
+		card.value:SetText("")
+		card.caption:SetText("")
+	end
+
+	local wanted = {}
+	for _, e in ipairs(state.wanted) do
+		if e ~= nextOne then
+			wanted[#wanted + 1] = e
+		end
+	end
+	local folded = #state.useless > 0
+	local shown = #state.have + #wanted + (folded and 1 or 0) + (openUseless and #state.useless or 0)
+	local noTalent = ns.Lure and ns.Lure.Luremaster and not ns.Lure.Luremaster()
+	local headers = (#state.have > 0 and 1 or 0) + ((#wanted > 0 or folded) and 1 or 0)
+	local top = GAP + 28 + UPGRADE_HEIGHT + GAP
+	-- A row's height, or less if everything there is has to fit.
+	local room = ns.UI.PAGE_HEIGHT - 88 - top - headers * (28 + GAP) - (noTalent and 24 or 0)
+	local height = math.min(GEAR_ROW, math.floor(room / math.max(1, shown)))
+
+	local y, used = -top, 0
+	local function Row()
+		used = used + 1
+		local row = v.rows[used]
+		if not row then
+			row = GearRow(v, used)
+			v.rows[used] = row
+		end
+		row:ClearAllPoints()
+		row:SetPoint("TOPLEFT", EDGE, y)
+		row:SetPoint("TOPRIGHT", -EDGE, y)
+		row:SetHeight(height)
+		row:Show()
+		y = y - height
+		return row
+	end
+	local function Header(header, on)
+		header:SetShown(on)
+		if on then
+			header:ClearAllPoints()
+			header:SetPoint("TOPLEFT", EDGE, y)
+			header:SetPoint("TOPRIGHT", -EDGE, y)
+			y = y - 28
+		end
+	end
+	Header(v.haveHeader, #state.have > 0)
+	v.haveHeader.sub:SetText(state.total > 0 and string.format(L["%s+%d Fishing|r"], GOOD, state.total) or "")
+	for _, e in ipairs(state.have) do
+		PaintGearRow(Row(), e)
+	end
+	if #state.have > 0 then
+		y = y - GAP
+	end
+	Header(v.wantedHeader, #wanted > 0 or folded)
+	v.wantedHeader.sub:SetText(#wanted > 0 and L["adds to yours"] or "")
+	for _, e in ipairs(wanted) do
+		PaintGearRow(Row(), e)
+	end
+	if folded then
+		local row = Row()
+		row.entry = nil
+		row.icon:SetTexture("Interface\\Icons\\INV_Misc_Bag_08")
+		row.icon:SetAlpha(1)
+		row.name:SetAlpha(1)
+		row.name:SetText("|cffb8a88c" .. string.format(L["%d that wouldn't add anything"], #state.useless) .. "|r")
+		row.from:SetText("")
+		row.value:SetText(GREY .. (openUseless and L["hide"] or L["show"]) .. "|r")
+		for _, e in ipairs(openUseless and state.useless or {}) do
+			PaintGearRow(Row(), e)
+		end
+	end
+	for i = used + 1, #v.rows do
+		v.rows[i]:Hide()
+	end
+	-- And the Legacy tree's fishing talent, for anyone without it.
+	v.note:SetText(noTalent and string.format(
+		L["Not gear, but worth it: Luremaster in the Legacy tree, up to a %d%% chance of an extra fish while lured."],
+		ns.Lure.LUREMASTER_MAX) or "")
+end
+
+-- A guide on `parent` (filling it). v:Paint() redraws it.
+function Journey.GearView(parent)
 	local UI = ns.UI
 	local v = CreateFrame("Frame", nil, parent)
 	v:SetAllPoints()
-	v.width = width
-	v.summary = v:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	v.summary:SetPoint("TOPLEFT", EDGE + 4, -GAP - 2)
-	v.summary:SetPoint("RIGHT", -EDGE, 0)
-	v.summary:SetJustifyH("LEFT")
-	v.headers = { pole = UI.SectionHeader(v, 0), worn = UI.SectionHeader(v, 0) }
-	v.cards = {}
-	for i, g in ipairs(Journey.GEAR) do
-		v.cards[i] = GearCard(v, g)
+	local function Header(text)
+		local header = UI.SectionHeader(v, -GAP)
+		header.text:SetText(text)
+		header.sub = UI.Text(header, "OneCastFontDisableSmall")
+		header.sub:SetPoint("RIGHT", -10, 0)
+		return header
 	end
-	v.best = GearBest(v)
+	Header(L["Your next upgrade"])
+	v.haveHeader, v.wantedHeader = Header(L["What you have"]), Header(L["What else there is"])
+	local card = UI.Card(v, "Button")
+	card:SetIndex(1)
+	card:SetPoint("TOPLEFT", EDGE, -GAP - 28)
+	card:SetPoint("TOPRIGHT", -EDGE, -GAP - 28)
+	card:SetHeight(UPGRADE_HEIGHT)
+	card:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	card.icon = UI.Icon(card, 36)
+	card.icon:SetPoint("LEFT", 8, 0)
+	card.name = UI.Text(card, "GameFontHighlight")
+	card.from = UI.Text(card)
+	card.from:SetPoint("BOTTOMLEFT", card.icon, "BOTTOMRIGHT", 10, 2)
+	card.from:SetTextColor(0.72, 0.66, 0.55)
+	card.value = UI.Text(card, "GameFontNormalLarge")
+	card.value:SetPoint("TOPRIGHT", -10, -8)
+	card.caption = UI.Text(card)
+	card.caption:SetPoint("BOTTOMRIGHT", -10, 9)
+	card.caption:SetTextColor(0.72, 0.66, 0.55)
+	card:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	card:SetScript("OnEnter", GearTooltip)
+	card:SetScript("OnLeave", GameTooltip_Hide)
+	card:SetScript("OnClick", GearClick)
+	v.upgrade = card
+	v.rows = {}
+	v.note = UI.Text(v)
+	v.note:SetPoint("BOTTOMLEFT", EDGE + 4, 8)
+	v.note:SetPoint("RIGHT", -EDGE, 0)
+	v.note:SetTextColor(0.72, 0.66, 0.55)
 	v.Paint = PaintGearView
-	-- The game loads an item it's asked for a moment later: then its name, quality and bonus show.
+	-- The game loads an item it's asked for a moment later: then its name, quality and bonus show. What
+	-- you put on, or a line used on your pole, moves it to what you have.
 	local pending = false
 	v:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 	v:RegisterEvent("ITEM_DATA_LOAD_RESULT")
@@ -1093,13 +1480,17 @@ function Journey.Show()
 	frame:Show()
 end
 
--- Open on a view: the ranks here, or all the fishing gear in the wardrobe.
+-- Open on a view: the Fishing ranks ("ranks") or Cooking's here, or all the fishing gear in the wardrobe.
 function Journey.ShowView(view)
 	if view == "gear" and ns.Wardrobe and ns.Wardrobe.ShowGear then
 		ns.Wardrobe.ShowGear()
 		return
 	end
+	if ns.db then
+		ns.db.journeyCooking = view == "cooking" or nil
+	end
 	Journey.Show()
+	Journey.Refresh()
 end
 
 -- Finds for the data report -----------------------------------------------------------------

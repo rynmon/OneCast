@@ -268,9 +268,28 @@ function Lure.ExtraFish()
 	if with == 0 then
 		return 0
 	end
-	local mine = OneCastCharDB.lifetime and OneCastCharDB.lifetime.luremaster
-	local extra = mine and mine.lured >= ENOUGH_LURED and mine.extra / mine.lured or chance / 100
-	return extra * with / (with + without)
+	return Lure.ExtraPerCatch() * with / (with + without)
+end
+
+-- The same for a catch with a lure on.
+function Lure.ExtraPerCatch()
+	local mine = OneCastCharDB and OneCastCharDB.lifetime and OneCastCharDB.lifetime.luremaster
+	return mine and mine.lured >= ENOUGH_LURED and mine.extra / mine.lured or (Lure.Luremaster() or 0) / 100
+end
+
+-- What the extra fish from one of a lure come to in a zone, at your pace: how many, and their worth
+-- (nil if nobody knows what bites there). They're ordinary fish, so trunks and trophies don't count.
+function Lure.ExtraFrom(lure, zone)
+	local fish = Lure.ExtraPerCatch() * ns.Plan.Pace(zone) * lure.minutes / 60
+	local mix = ns.Plan.Mix(zone)
+	local share, worth = 0, 0
+	for id, each in pairs(mix or {}) do
+		local known = ns.FISH_BY_ID[id]
+		if known and known.cat == "fish" then
+			share, worth = share + each, worth + each * ns.Plan.Price(id)
+		end
+	end
+	return fish, share > 0 and worth / share * fish or nil
 end
 
 -- The lure to show: the one on the pole, or with none on, the one chosen. Nil if there's a lure

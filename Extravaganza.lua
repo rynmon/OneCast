@@ -171,12 +171,8 @@ end
 
 local RefreshPage -- set by the page below
 
--- The contest's result: what came in, how fast 40 came, and any record broken. Nil if you
--- didn't fish it.
-function X.SummaryText(c)
-	if not (c and (c.catches or 0) > 0) then
-		return nil
-	end
+-- What came in at a contest, how fast 40 came, and whether you won.
+function X.Facts(c)
 	local parts = { string.format(L["%d Tastyfish"], c.caught or 0) }
 	for _, rare in ipairs(X.RARE_ORDER) do
 		local n = c.rares and c.rares[rare[1]]
@@ -191,6 +187,15 @@ function X.SummaryText(c)
 	if c.won then
 		text = text .. L["; you won"]
 	end
+	return text
+end
+
+-- The contest's result, with any record broken. Nil if you didn't fish it.
+function X.SummaryText(c)
+	if not (c and (c.catches or 0) > 0) then
+		return nil
+	end
+	local text = X.Facts(c)
 	local r = X.Records()
 	local news = {}
 	if (c.caught or 0) > r.best then
@@ -422,11 +427,11 @@ local function BestLure()
 	return best
 end
 
--- Before the contest: { label, value, ok, tip } a row. `ok` is true (ready), false (a problem)
--- or nil (worth having, not needed).
+-- Before the contest: { label, value, ok, tip, opens } a row. `ok` is true (ready), false (a problem)
+-- or nil (worth having, not needed); `opens` is where to see to it: "gear", "tackle" or nil.
 function X.Checklist()
 	local rows = {}
-	local G, R, GREY = "|cff20ff20", "|cffff4040", "|cff9d9d9d"
+	local G, R, GREY = "|cffffffff", "|cffff4040", "|cff9d9d9d" -- the tick says what's well
 	-- Fishing for Stranglethorn, with what you wear and any lure or food already on.
 	local rank, _, modifier = ns.Stats.FishingSkill()
 	local needed = ns.ZONE_FISHING_SKILL and ns.ZONE_FISHING_SKILL[X.ZONE]
@@ -436,7 +441,7 @@ function X.Checklist()
 		local effective = rank + (modifier or 0)
 		local ok = effective >= needed
 		rows[#rows + 1] = { L["Fishing"], string.format(L["%s%d|r of %d"], ok and G or R, effective, needed), ok,
-			string.format(L["Stranglethorn's waters need %d Fishing to keep every catch. Yours is %d, with your gear and anything on you now."], needed, effective) }
+			string.format(L["Stranglethorn's waters need %d Fishing to keep every catch. Yours is %d, with your gear and anything on you now."], needed, effective), "gear" }
 	else
 		rows[#rows + 1] = { L["Fishing"], tostring(rank + (modifier or 0)), nil, L["Your Fishing, with your gear and anything on you now."] }
 	end
@@ -444,32 +449,32 @@ function X.Checklist()
 	local poles = ns.Gear and ns.Gear.Poles and ns.Gear.Poles() or {}
 	local worn = poles[1] and poles[1].worn
 	rows[#rows + 1] = { L["Fishing pole"], #poles == 0 and (R .. L["none|r"]) or (G .. (worn and L["in hand"] or L["in your bags"]) .. "|r"),
-		#poles > 0, L["A fishing pole, worn or in your bags: OneCast puts it on when you cast."] }
+		#poles > 0, L["A fishing pole, worn or in your bags: OneCast puts it on when you cast."], "gear" }
 	-- Lures: they last 10 minutes, so a contest takes about a dozen.
 	local left = ns.Lure and ns.Lure.Left() or 0
 	local best = BestLure()
 	local count = best and ns.Lure.Count(best) or 0
 	if best then
-		rows[#rows + 1] = { L["Lures"], string.format("%s%d|r %s", count >= 12 and G or "|cffffd100", count, ns.Lure.Name(best)), count >= 12 or nil,
-			L["Lures last about 10 minutes: the two hours take about 12."] }
+		rows[#rows + 1] = { L["Lures"], string.format("%s%d|r %s", G, count, ns.Lure.Name(best)), count >= 12 or nil,
+			L["Lures last about 10 minutes: the two hours take about 12."], "tackle" }
 	else
 		local ok -- one on now: worth having more, but nothing's wrong
 		if left <= 0 then
 			ok = false
 		end
 		rows[#rows + 1] = { L["Lures"], left > 0 and (G .. L["one on now|r"]) or (R .. L["none in your bags|r"]), ok,
-			L["Lures last about 10 minutes: the two hours take about 12. A lure raises your Fishing and catches come quicker."] }
+			L["Lures last about 10 minutes: the two hours take about 12. A lure raises your Fishing and catches come quicker."], "tackle" }
 	end
 	-- Fishing food.
 	local food = ns.Food and ns.Food.Best()
 	local active = ns.Food and ns.Food.Active()
 	if active then
-		rows[#rows + 1] = { L["Fishing food"], G .. L["Well Fed now|r"], true, L["Fishing food's bonus lasts 15 minutes."] }
+		rows[#rows + 1] = { L["Fishing food"], G .. L["Well Fed now|r"], true, L["Fishing food's bonus lasts 15 minutes."], "tackle" }
 	elseif food then
 		rows[#rows + 1] = { L["Fishing food"], string.format("%s%d|r %s", G, ns.Food.Count(food), ns.Food.Name(food)), true,
-			string.format(L["+%d Fishing for 15 minutes. Eat it when the contest starts."], food[2]) }
+			string.format(L["+%d Fishing for 15 minutes. Eat it when the contest starts."], food[2]), "tackle" }
 	else
-		rows[#rows + 1] = { L["Fishing food"], GREY .. L["none|r"], nil, L["Fishing food raises your Fishing for 15 minutes. Not needed, but it helps."] }
+		rows[#rows + 1] = { L["Fishing food"], GREY .. L["none|r"], nil, L["Fishing food raises your Fishing for 15 minutes. Not needed, but it helps."], "tackle" }
 	end
 	-- Room for the catch.
 	local free = FreeBagSlots()
@@ -691,17 +696,20 @@ events:SetScript("OnEvent", function(_, event, a, b)
 end)
 
 ---------------------------------------------------------------------------------------------
--- The Extravaganza page: this week's contest, the race, getting ready and where they bite on
--- the left; the rare fish, Jang's prizes and your contests on the right.
+-- The Extravaganza page, which follows the contest: getting ready before it, the race while it runs
+-- and your result for the rest of its day at the left, over where the schools appear; the rare fish,
+-- Jang's prizes and your contests at the right.
 
 local EDGE, GAP, PAD = 10, 8, 10
-local ROW = 20
-local GREY, GOOD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffffd100"
+local ROW, TILE, STRIP, BAR = 20, 44, 24, 26
+local TOP = GAP + TILE + 6 + STRIP + GAP -- the columns, under the tiles and the strip
+local GREY, SOFT, GOOD = "|cff9d9d9d", "|cffb8a88c", "|cff20ff20"
+local RESULT_FOR = 86400 -- how long after its start a contest's result stays in the race's place
+local ZONE_MAP = 1434    -- Stranglethorn Vale
+local PLACE_ROWS = 14
 local page
 
 local function Text(...) return ns.UI.Text(...) end -- ns.UI is built by Stats.lua, which loads later
-
-local function Icon(...) return ns.UI.Icon(...) end
 
 local function ItemIcon(itemID)
 	return C_Item.GetItemIconByID(itemID) or "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -720,192 +728,366 @@ local function BoothWaypoint()
 	end
 end
 
-local function Paint()
-	local f = page
-	if not (f and f:IsShown()) then
-		return
-	end
-	local width = f.left:GetWidth()
-	width = (width and width > 0 and width or (ns.UI.PAGE_WIDTH - 10) / 2) - 2 * EDGE
+-- The contest's hours by your own clock, when they aren't the realm's: "15:00 to 17:00", with the day
+-- if it isn't Sunday for you.
+function X.YourTime()
 	local running, seconds = X.Status()
-	local c = X.Current()
-	local bags = X.TastyfishInBags()
-
-	-- Left: this week's contest.
-	local Left = f.left
-	local y = PlaceHeader(f.weekHeader, GAP)
-	f.weekHeader.waypoint:SetLabel(nil, L["Waypoint: Booty Bay"])
-	local card = f.week
-	local title, sub
 	if running == nil then
-		title, sub = ns.Clock(L["Sundays, 14:00 to 16:00"]), L["Realm time isn't known yet."]
-	elseif c and c.won then
-		title, sub = GOOD .. L["You won this week|r"],
-			L["You're a Master Angler. Trade your Extravagant Extravaganza Coin with Jang in Booty Bay."]
-	elseif running then
-		title, sub = GOOD .. L["On now|r  "] .. GREY .. "·|r  " .. string.format(L["%s left"], X.FormatWait(seconds)),
-			string.format(L["Catch %d Speckled Tastyfish in Stranglethorn Vale and bring them to Riggle Bassbait in Booty Bay. The first %d win."], X.GOAL, X.WINNERS)
-	else
-		title, sub = string.format(L["Starts in %s"], X.FormatWait(seconds)), ns.Clock(L["Sundays, 14:00 to 16:00 realm time, in Stranglethorn Vale."])
+		return nil
 	end
-	card.icon:SetTexture(ItemIcon(X.TASTYFISH))
-	card.title:SetText(title)
-	card.sub:SetText(sub)
-	card.sub:SetWidth(width - 12 - 34 - 10 - PAD)
-	local h = 8 + math.max(34, (card.title:GetStringHeight() or 13) + 4 + (card.sub:GetStringHeight() or 12)) + 8
-	Place(card, Left, y, h)
-	y = y + h + GAP
+	local start = GetServerTime() + (running and seconds - LENGTH or seconds)
+	start = math.floor(start / 900 + 0.5) * 900 -- time zones are quarters of an hour apart
+	local sunday = date("%w", start) == "0"
+	if sunday and tonumber(date("%H", start)) == START_HOUR and date("%M", start) == "00" then
+		return nil
+	end
+	return ns.Clock(string.format(L["%s to %s"], date(sunday and "%H:%M" or "%a %H:%M", start), date("%H:%M", start + LENGTH)))
+end
 
-	-- The race: Tastyfish in the bags against 40, then this contest's numbers. Between contests,
-	-- the last one's.
-	local last = not c and X.History()[1]
-	f.raceHeader.text:SetText((running or not (c or last)) and L["The race"] or (c and L["This contest"]) or L["Last contest"])
-	y = PlaceHeader(f.raceHeader, y)
-	local bar = f.bar
-	local inBags = running or not (c or last)
-	local shown = inBags and bags or (c and c.caught) or (last and last.caught) or 0
-	bar:SetValue(math.min(shown, X.GOAL) / X.GOAL)
-	local done = shown >= X.GOAL
-	bar:SetStatusBarColor(done and 0.12 or 1, done and 0.8 or 0.7, done and 0.1 or 0)
-	bar.text:SetText(string.format("%d/%d %s", math.min(shown, 999), X.GOAL,
-		inBags and L["Tastyfish in your bags"] or L["Tastyfish caught"]))
-	Place(bar.holder, Left, y, 22)
-	y = y + 22 + 4
+-- Where schools of Tastyfish can appear (PoolSpots.lua, Classic's), by the nearest named place: { name,
+-- places, x, y (the one nearest the middle of them) }, the most places first.
+local areas
+local function SchoolAreas()
+	if areas then
+		return areas
+	end
+	local letter
+	for l, name in pairs(ns.POOL_LETTERS or {}) do
+		if name == "School of Tastyfish" then
+			letter = l
+		end
+	end
+	local byID, list = {}, {}
+	for _, spot in ipairs(letter and ns.POOL_SPOTS and ns.POOL_SPOTS[ZONE_MAP] or {}) do
+		if spot[3]:find(letter, 1, true) then
+			local near, least
+			for areaID, place in pairs(ns.AREA_PLACES or {}) do
+				if place[1] == ZONE_MAP then
+					local dx, dy = (place[2] - spot[1]) * 1.5, place[3] - spot[2] -- a map is half as wide again as it's tall
+					local far = dx * dx + dy * dy
+					if not least or far < least or far == least and areaID < near then
+						near, least = areaID, far
+					end
+				end
+			end
+			local name = near and C_Map.GetAreaInfo and C_Map.GetAreaInfo(near)
+			if name and name ~= "" then
+				if not byID[near] then
+					byID[near] = { id = near, name = name, spots = {} }
+					list[#list + 1] = byID[near]
+				end
+				table.insert(byID[near].spots, spot)
+			end
+		end
+	end
+	for _, area in ipairs(list) do
+		local x, y = 0, 0
+		for _, spot in ipairs(area.spots) do
+			x, y = x + spot[1] / #area.spots, y + spot[2] / #area.spots
+		end
+		local least
+		for _, spot in ipairs(area.spots) do
+			local far = (spot[1] - x) ^ 2 + (spot[2] - y) ^ 2
+			if not least or far < least then
+				least, area.x, area.y = far, spot[1], spot[2]
+			end
+		end
+		area.places = #area.spots
+	end
+	table.sort(list, function(a, b)
+		if a.places ~= b.places then
+			return a.places > b.places
+		end
+		return a.id < b.id
+	end)
+	if #list > 0 then
+		areas = list
+	end
+	return list
+end
+
+-- Your own best spots, then the other places schools appear: { label, value, tip, where }.
+local function PlaceLines()
+	local lines, own = {}, {}
+	local schools = {}
+	for _, area in ipairs(SchoolAreas()) do
+		schools[area.name] = area
+	end
+	local function Places(area)
+		return string.format(area.places == 1 and L["%d place"] or L["%d places"], area.places)
+	end
+	for _, spot in ipairs(X.Spots()) do
+		own[spot.name] = true
+		local t, area = spot.spot, schools[spot.name]
+		lines[#lines + 1] = { spot.name, spot.rate and string.format(L["%.0f/hr"], spot.rate) or string.format(L["%d caught"], spot.count),
+			string.format(L["%d Tastyfish caught here."], spot.count),
+			t.mapID and t.x and { t.mapID, t.x, t.y } or area and { ZONE_MAP, area.x, area.y } }
+	end
+	for _, area in ipairs(SchoolAreas()) do
+		if not own[area.name] then
+			lines[#lines + 1] = { area.name, SOFT .. Places(area) .. "|r",
+				L["Places near here where a school of Tastyfish can appear during the contest, by Classic's data."],
+				{ ZONE_MAP, area.x, area.y } }
+		end
+	end
+	return lines
+end
+
+-- What a click on a checklist row opens, by the key X.Checklist gives it.
+local OPENS = {
+	gear = { L["Click: the gear guide"], function() ns.Wardrobe.ShowGear() end },
+	tackle = { L["Click: the tackle box"], function() ns.TackleBox.ShowWindow() end },
+}
+
+-- The contest to show: "race" while it runs, "result" for the rest of its day, else "ready"; and its record.
+local function Phase()
+	local c = X.Current()
+	if X.Status() then
+		return "race", c
+	end
+	local last = c or X.History()[1]
+	if last and last.start and ((last.catches or 0) > 0 or last.won) and GetServerTime() - last.start < RESULT_FOR then
+		return "result", last
+	end
+	return "ready"
+end
+
+local function PaintTiles(phase, c, ready, rows)
+	local _, seconds = X.Status()
+	local tiles
+	if phase == "race" then
+		local pace, kind, value = X.Pace(), X.Forecast()
+		local finish, caption = GREY .. "-|r", L["when you reach 40"]
+		if kind == "won" then
+			finish, caption = GOOD .. L["You won"] .. "|r", L["this week"]
+		elseif kind == "ready" then
+			finish, caption = GOOD .. L["Now"] .. "|r", L["hand them in"]
+		elseif kind == "ahead" then
+			finish = GOOD .. "~" .. X.FormatWait(value) .. "|r"
+		elseif kind == "behind" then
+			finish, caption = "|cffff8040" .. string.format(L["%.0f/hr"], value) .. "|r", L["needed to reach 40"]
+		end
+		tiles = {
+			{ X.FormatWait(seconds), L["left"] },
+			{ c and c.caught or 0, L["Tastyfish caught"], L["Speckled Tastyfish you've caught since it started."] },
+			{ pace and string.format("%.0f", pace) or GREY .. "-|r", L["an hour"], L["Tastyfish an hour, from your first this contest. It shows after a few."] },
+			{ finish, caption, L["Whether 40 comes before the end, at your pace."] },
+		}
+	elseif phase == "result" then
+		tiles = {
+			{ c.caught or 0, L["Tastyfish caught"] },
+			{ c.goalTime and X.FormatWait(c.goalTime) or GREY .. "-|r", L["to reach 40"], L["From your first catch that contest."] },
+			{ c.won and GOOD .. L["Won"] .. "|r" or GREY .. L["No prize"] .. "|r", L["your result"] },
+			{ seconds and X.FormatWait(seconds) or GREY .. "-|r", L["until the next one"] },
+		}
+	else
+		local r = X.Records()
+		tiles = {
+			{ seconds and X.FormatWait(seconds) or GREY .. "-|r", L["until it starts"], seconds == nil and L["Realm time isn't known yet."] or nil },
+			{ string.format(L["%d of %d"], ready, rows), L["ready"], L["What's ticked under Get ready."] },
+			{ r.best > 0 and r.best or GREY .. "-|r", L["best haul"], L["The most Tastyfish you've caught in one contest."] },
+			{ r.wins, L["wins"], L["Contests you've won the Arcanite Fishing Pole in."] },
+		}
+	end
+	for i, tile in ipairs(page.tiles) do
+		tile.value:SetText(tiles[i][1])
+		tile.caption:SetText(tiles[i][2])
+		tile.tooltip = tiles[i][3]
+	end
+end
+
+-- The strip under the tiles: when it is, or what to do now.
+local function StripText(phase, c)
+	if c and c.won and phase ~= "ready" then
+		return L["You're a Master Angler. Trade your Extravagant Extravaganza Coin with Jang in Booty Bay."]
+	elseif phase == "race" then
+		if X.TastyfishInBags() >= X.GOAL then
+			return string.format(L["You have your %d: hand them to Riggle Bassbait in Booty Bay now."], X.GOAL)
+		end
+		return string.format(L["Catch %d Speckled Tastyfish and hand them to Riggle Bassbait: the first %d win."], X.GOAL, X.WINNERS)
+	end
+	local yours = X.YourTime()
+	return ns.Clock(L["Sundays, 14:00 to 16:00 realm time"]) .. (yours and SOFT .. "  " .. string.format(L["(%s your time)"], yours) .. "|r" or "")
+end
+
+-- The checklist, from `y`: where it ends.
+local function PaintReady(checklist, ready, y)
+	local f = page
+	y = PlaceHeader(f.readyHeader, y)
+	f.readyHeader.sub:SetText(string.format(L["%d of %d"], ready, #checklist))
+	for i, row in ipairs(f.ready) do
+		local line = checklist[i]
+		row:SetShown(line ~= nil)
+		if line then
+			local mark = line[3] == true and "Ready" or line[3] == false and "NotReady" or "Waiting"
+			SetLine(row, line[1], line[2], "Interface\\RaidFrame\\ReadyCheck-" .. mark, line[4])
+			row.icon:SetTexCoord(0, 1, 0, 1)
+			row.open = OPENS[line[5]]
+			row.hint = row.open and row.open[1]
+			Place(row, f.left, y, ROW)
+			y = y + ROW
+		end
+	end
+	return y + GAP
+end
+
+-- The race, or what else the contest brought once it's over, from `y`: where it ends.
+local function PaintRace(phase, c, y)
+	local f = page
+	local racing = phase == "race"
 	local lines = {}
-	if running or c then
-		lines[#lines + 1] = { L["Caught this contest"], tostring(c and c.caught or 0),
-			L["Speckled Tastyfish you've caught since it started."] }
-		local pace = X.Pace()
-		if running then
-			lines[#lines + 1] = { L["Pace"], pace and string.format(L["%.0f an hour"], pace) or (GREY .. L["after a few Tastyfish|r"]),
-				L["Tastyfish an hour, from your first this contest."] }
-			lines[#lines + 1] = { L["Forecast"], X.PaceLine() or (GREY .. L["after a few Tastyfish|r"]),
-				L["Whether 40 comes before the end, at your pace."] }
+	if c and c.goalTime and racing then
+		lines[#lines + 1] = { L["40 reached in"], X.FormatWait(c.goalTime), L["From your first catch this contest."] }
+	end
+	if c and (c.winners or 0) > 0 then
+		lines[#lines + 1] = { L["Winners heard"], tostring(c.winners), L["Winners Riggle Bassbait has announced where you could hear him."] }
+	end
+	for _, rare in ipairs(X.RARE_ORDER) do
+		local n = c and c.rares and c.rares[rare[1]] or 0
+		if n > 0 then
+			lines[#lines + 1] = { ItemName(rare[1], rare[2]), "x" .. n, nil, rare[1] }
 		end
-		if c and c.goalTime then
-			lines[#lines + 1] = { L["40 reached in"], X.FormatWait(c.goalTime), L["From your first catch this contest."] }
-		end
-		if c and (c.winners or 0) > 0 then
-			lines[#lines + 1] = { L["Winners heard"], tostring(c.winners), L["Winners Riggle Bassbait has announced where you could hear him."] }
-		end
-	elseif last then
-		lines[#lines + 1] = { L["When"], date("%d %b", last.start), L["The day of your last contest."] }
-		lines[#lines + 1] = { L["40 reached in"], last.goalTime and X.FormatWait(last.goalTime) or (GREY .. L["not reached|r"]),
-			L["From your first catch that contest."] }
-		lines[#lines + 1] = { L["Result"], last.won and (GOOD .. L["won|r"]) or (GREY .. L["no prize|r"]), L["Whether you won the Arcanite Fishing Pole."] }
+	end
+	f.raceHeader:SetShown(racing or #lines > 0)
+	f.bar:SetShown(racing)
+	if racing or #lines > 0 then
+		f.raceHeader.text:SetText(racing and L["The race"] or L["Your result"])
+		y = PlaceHeader(f.raceHeader, y)
+	end
+	if racing then
+		local bags = X.TastyfishInBags()
+		f.bar:SetRank(math.min(1, bags / X.GOAL), string.format("%d / %d", bags, X.GOAL))
+		Place(f.bar, f.left, y)
+		y = y + BAR
 	end
 	for i, row in ipairs(f.race) do
 		local line = lines[i]
 		row:SetShown(line ~= nil)
 		if line then
-			SetLine(row, line[1], line[2], nil, line[3])
-			Place(row, Left, y, ROW)
+			SetLine(row, line[1], line[2], line[4] and ItemIcon(line[4]), line[3], line[4])
+			Place(row, f.left, y, ROW)
 			y = y + ROW
 		end
 	end
-	f.raceNote:SetShown(#lines == 0)
-	if #lines == 0 then
-		f.raceNote:SetText(L["Your Tastyfish, pace and result show here when you fish a contest."])
-		f.raceNote:SetWidth(width - 8)
-		f.raceNote:ClearAllPoints()
-		f.raceNote:SetPoint("TOPLEFT", Left, "TOPLEFT", EDGE + 4, -y - 2)
-		y = y + (f.raceNote:GetStringHeight() or 12) + 6
-	end
-	y = y + GAP
+	return (racing or #lines > 0) and y + GAP or y
+end
 
-	-- Getting ready, or where they bite once it's on.
-	y = PlaceHeader(f.readyHeader, y)
-	for i, line in ipairs(X.Checklist()) do
-		local row = f.ready[i]
-		if row then
-			local mark = line[3] == true and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t "
-				or line[3] == false and "|TInterface\\RaidFrame\\ReadyCheck-NotReady:14:14|t "
-				or "|TInterface\\RaidFrame\\ReadyCheck-Waiting:14:14|t "
-			SetLine(row, mark .. line[1], line[2], nil, line[4])
-			Place(row, Left, y, ROW)
-			y = y + ROW
-		end
-	end
-	y = y + GAP
-
+-- Where to fish, from `y` for as many rows as fit above `bottom`.
+local function PaintPlaces(y, bottom)
+	local f = page
 	y = PlaceHeader(f.spotsHeader, y)
-	local spots = X.Spots()
+	local lines = PlaceLines()
 	for i, row in ipairs(f.spots) do
-		local spot = spots[i]
-		row:SetShown(spot ~= nil)
-		if spot then
-			SetLine(row, spot.name, spot.rate and string.format(L["%.0f/hr"], spot.rate) or string.format(L["%d caught"], spot.count),
-				nil, string.format(L["%d Tastyfish caught here."], spot.count))
-			row.where = spot.spot.mapID and spot.spot.x and spot.spot
+		local line = lines[i]
+		local show = line ~= nil and y + ROW <= bottom
+		row:SetShown(show)
+		if show then
+			SetLine(row, line[1], line[2], nil, line[3])
+			row.where = line[4]
 			row.hint = row.where and L["Click: show it on the map."]
-			Place(row, Left, y, ROW)
+			Place(row, f.left, y, ROW)
 			y = y + ROW
 		end
 	end
-	f.spotsNote:SetShown(#spots == 0)
-	if #spots == 0 then
-		f.spotsNote:SetText(L["None caught yet. They bite from schools along Stranglethorn's coasts during the contest: your best spots show here, from your own catches."])
-		f.spotsNote:SetWidth(width - 8)
-		f.spotsNote:ClearAllPoints()
-		f.spotsNote:SetPoint("TOPLEFT", Left, "TOPLEFT", EDGE + 4, -y - 2)
-	end
+	f.spotsNote:SetShown(#lines == 0)
+	f.spotsNote:SetPoint("TOPLEFT", EDGE + 4, -y - 4)
+	return y + GAP
+end
 
-	-- Right: the rare fish, Fishbot 5000's trades.
-	local R = f.right
-	y = PlaceHeader(f.rareHeader, GAP)
+-- The rare fish and what Fishbot 5000 gives for each, those you still need first.
+local function PaintRares(c, y)
+	local f = page
+	y = PlaceHeader(f.rareHeader, y)
+	local rares = {}
 	for i, rare in ipairs(X.RARE_ORDER) do
-		local row = f.rares[i]
-		local id = rare[1]
-		local prize = X.RARE[id]
-		local caught = ns.Collection and ns.Collection.Get(id).total or 0
-		local today = c and c.rares and c.rares[id] or 0
-		local have = X.Owned(prize[1])
-		row.icon:SetTexture(ItemIcon(id))
-		row.name:SetText(ItemName(id, rare[2]))
-		row.caught:SetText(today > 0 and (GOOD .. string.format(L["%d today|r"], today)) or caught > 0 and (GREY .. string.format(L["caught %d|r"], caught)) or (GREY .. L["not caught|r"]))
-		row.prize:SetText(GREY .. L["For|r "] .. ItemName(prize[1], prize[2])
-			.. (have and " |TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t" or ""))
-		row.item = id
-		row.tip = string.format(L["Fishbot 5000 in Booty Bay trades it for %s, during the contest.%s"], ItemName(prize[1], prize[2]),
-			have and L[" You have it."] or "")
-		row:SetIndex(i)
-		Place(row, R, y, 40)
-		y = y + 40
+		rares[i] = { id = rare[1], name = rare[2], prize = X.RARE[rare[1]], place = i }
+		rares[i].have = X.Owned(rares[i].prize[1])
 	end
-	y = y + GAP
+	table.sort(rares, function(a, b)
+		if a.have ~= b.have then
+			return b.have
+		end
+		return a.place < b.place
+	end)
+	for i, row in ipairs(f.rares) do
+		local rare = rares[i]
+		local prize = ItemName(rare.prize[1], rare.prize[2])
+		local today = c and c.rares and c.rares[rare.id] or 0
+		local caught = ns.Collection and ns.Collection.Get(rare.id).total or 0
+		SetLine(row, ItemName(rare.id, rare.name) .. (today > 0 and "  " .. GOOD .. string.format(L["%d today|r"], today) or ""),
+			rare.have and GREY .. L["have it"] .. "|r" or prize, ItemIcon(rare.id),
+			string.format(L["Fishbot 5000 in Booty Bay trades it for %s, during the contest.%s"], prize, rare.have and L[" You have it."] or "")
+				.. (caught > 0 and "\n" .. string.format(L["You've caught %d."], caught) or ""), rare.id)
+		row.hint = L["Click: a waypoint to Booty Bay."]
+		Place(row, f.right, y, ROW)
+		y = y + ROW
+	end
+	return y + GAP
+end
 
-	-- Jang's prizes, a coin each.
-	local coins = ns.ItemCount(X.COIN)
-	f.jangHeader.text:SetText(L["Jang's prizes  "] .. GREY .. L["(a coin each)|r"])
+-- Jang's prizes, a coin each, and what she does with Tastyfish left over.
+local function PaintJang(y)
+	local f = page
 	y = PlaceHeader(f.jangHeader, y)
-	SetLine(f.coin, ItemName(X.COIN, "Extravagant Extravaganza Coin"), coins > 0 and (GOLD .. coins .. "|r") or (GREY .. L["none|r"]), ItemIcon(X.COIN),
-		L["Winners get one. Jang in Booty Bay trades it for any one of her prizes."], X.COIN)
-	Place(f.coin, R, y, ROW)
+	local missing = 0
+	local first = y
 	y = y + ROW
 	for i, prize in ipairs(X.JANG) do
 		local row = f.jang[i]
 		local have = X.Owned(prize[1])
-		SetLine(row, ItemName(prize[1], L[prize[2]]), have and (GOOD .. L["have it|r"]) or "", ItemIcon(prize[1]), nil, prize[1])
-		Place(row, R, y, ROW)
+		missing = missing + (have and 0 or 1)
+		SetLine(row, ItemName(prize[1], L[prize[2]]), have and GREY .. L["have it"] .. "|r" or L["a coin"], ItemIcon(prize[1]), nil, prize[1])
+		Place(row, f.right, y, ROW)
 		y = y + ROW
 	end
-	y = y + GAP
+	SetLine(f.coin, ItemName(X.COIN, "Extravagant Extravaganza Coin"), ns.ItemCount(X.COIN) .. (missing > 0 and GREY .. " / " .. missing .. "|r" or ""),
+		ItemIcon(X.COIN), L["Winners get one. Jang in Booty Bay trades it for any one of her prizes."]
+			.. (missing > 0 and "\n" .. string.format(L["Coins you have, of the %d for every prize you're missing."], missing) or ""), X.COIN)
+	Place(f.coin, f.right, first, ROW)
+	SetLine(f.leftover, L["Leftover Tastyfish"], L["Jang buys them in fives"], ItemIcon(X.TASTYFISH),
+		string.format(L["You have %d. Riggle Bassbait takes %d during the contest; Jang in Booty Bay buys the rest, five at a time."], X.TastyfishInBags(), X.GOAL), X.TASTYFISH)
+	Place(f.leftover, f.right, y, ROW)
+	f.jangHeader.sub:SetText(missing == 0 and GREY .. L["have them all"] .. "|r" or string.format(L["%d left to get"], missing))
+	return y + ROW + GAP
+end
 
-	-- Your contests.
-	local r = X.Records()
-	y = PlaceHeader(f.recordsHeader, y)
-	local facts = {
-		{ L["Contests fished"], tostring(r.contests), L["Contests you caught something in, of the last "] .. HISTORY .. "." },
-		{ L["Best haul"], r.best > 0 and string.format(L["%d Tastyfish"], r.best) or (GREY .. "-|r"), L["The most Tastyfish you've caught in one contest."] },
-		{ L["Fastest 40"], r.fastest and X.FormatWait(r.fastest) or (GREY .. "-|r"), L["Your quickest 40 Tastyfish, from your first catch."] },
-		{ L["Wins"], tostring(r.wins), L["Contests you've won the Arcanite Fishing Pole in."] },
-	}
-	for i, row in ipairs(f.records) do
-		local fact = facts[i]
-		SetLine(row, fact[1], fact[2], nil, fact[3])
-		Place(row, R, y, ROW)
-		y = y + ROW
+local function Paint()
+	local f = page
+	if not (f and f:IsShown()) then
+		return
 	end
+	local phase, c = Phase()
+	local checklist, ready = X.Checklist(), 0
+	for _, line in ipairs(checklist) do
+		ready = ready + (line[3] == true and 1 or 0)
+	end
+	PaintTiles(phase, c, ready, #checklist)
+	f.strip.text:SetText(StripText(phase, c))
+
+	local bottom = ns.UI.PAGE_HEIGHT - 88 - GAP
+	local y = TOP
+	if phase ~= "ready" then
+		y = PaintRace(phase, c, y)
+		-- The checklist goes to the foot: where to fish comes first now.
+		local foot = 26 + #checklist * ROW + GAP
+		PaintPlaces(y, bottom - foot)
+		PaintReady(checklist, ready, bottom - foot + GAP)
+	else
+		f.raceHeader:Hide()
+		f.bar:Hide()
+		for _, row in ipairs(f.race) do
+			row:Hide()
+		end
+		PaintPlaces(PaintReady(checklist, ready, y), bottom)
+	end
+
+	y = PaintRares(phase == "race" and c, TOP)
+	PaintJang(y)
+	local history = X.History()
+	f.contests:SetEntries(history)
+	f.contestsNote:SetShown(#history == 0)
+	local r = X.Records()
+	f.contestsHeader.sub:SetText(r.fastest and string.format(L["fastest 40: %s"], X.FormatWait(r.fastest)) or "")
 end
 X.PaintPage = Paint
 
@@ -922,10 +1104,108 @@ RefreshPage = function()
 	end)
 end
 
+-- One of your contests: its day, Tastyfish, how long 40 took, and the result.
+local function CreateContest(list, i, y)
+	local row = CreateFrame("Frame", nil, list)
+	row:SetHeight(ROW)
+	row:SetPoint("TOPLEFT", EDGE, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y) -- clear of the scroll bar
+	ns.UI.RowBackground(row, i)
+	row.day = Text(row)
+	row.day:SetPoint("LEFT", PAD, 0)
+	row.result = Text(row)
+	row.result:SetPoint("RIGHT", -PAD, 0)
+	row.result:SetJustifyH("RIGHT")
+	row.time = Text(row)
+	row.time:SetPoint("RIGHT", -90, 0)
+	row.time:SetJustifyH("RIGHT")
+	row.caught = Text(row)
+	row.caught:SetPoint("RIGHT", -190, 0)
+	row.caught:SetJustifyH("RIGHT")
+	row:EnableMouse(true)
+	row:SetScript("OnEnter", function(self)
+		local c = self.contest
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(date("%d %b %Y", c.start), 1, 0.82, 0)
+		GameTooltip:AddLine(X.Facts(c) .. ".", 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	return row
+end
+
+local function PaintContest(row, c)
+	row.contest = c
+	row.day:SetText(date("%d %b", c.start))
+	row.caught:SetText(string.format("%d", c.caught or 0))
+	row.time:SetText(c.goalTime and string.format(L["40 in %s"], X.FormatWait(c.goalTime)) or GREY .. "-|r")
+	row.result:SetText(c.won and GOOD .. L["won|r"] or GREY .. L["no prize|r"])
+end
+
+-- A section header with words at its right, in header.sub.
+local function Header(parent, text)
+	local h = ns.UI.SectionHeader(parent, 0)
+	h.text:SetText(text)
+	h.sub = h:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+	h.sub:SetPoint("RIGHT", -10, 0)
+	return h
+end
+
+local function Note(parent, text)
+	local note = Text(parent)
+	note:SetTextColor(0.66, 0.66, 0.66)
+	note:SetWordWrap(true)
+	note:SetPoint("RIGHT", -EDGE - 4, 0)
+	note:SetText(text)
+	return note
+end
+
 local function CreatePage()
 	local UI = ns.UI
 	local f, inset = UI.CreatePage("OneCastContestFrame", L["Fishing Extravaganza"], ItemIcon(X.TASTYFISH))
 	page = f
+
+	f.tiles = {}
+	local width = math.floor((UI.PAGE_WIDTH - 10 - 2 * EDGE - 15) / 4)
+	for i = 1, 4 do
+		local tile = UI.StatTile(inset, i, -GAP)
+		tile:SetWidth(width)
+		tile:ClearAllPoints()
+		tile:SetPoint("TOPLEFT", EDGE + (i - 1) * (width + 5), -GAP)
+		tile.value:SetWidth(width - 10)
+		tile.caption:SetWidth(width - 10)
+		f.tiles[i] = tile
+	end
+
+	local strip = CreateFrame("Frame", nil, inset)
+	UI.RowBackground(strip, 1)
+	Place(strip, inset, GAP + TILE + 6, STRIP)
+	local waypoint = UI.HeaderButton(strip)
+	waypoint:SetPoint("RIGHT", -4, 0)
+	waypoint:SetLabel(nil, L["Waypoint: Booty Bay"])
+	waypoint:SetScript("OnClick", BoothWaypoint)
+	waypoint:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(L["Waypoint: Booty Bay"], 1, 0.82, 0)
+		GameTooltip:AddLine(L["Riggle Bassbait takes the Tastyfish on the dock; Fishbot 5000 and Jang are with him."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	waypoint:SetScript("OnLeave", GameTooltip_Hide)
+	strip.text = Text(strip)
+	strip.text:SetPoint("LEFT", PAD, 0)
+	strip.text:SetPoint("RIGHT", waypoint, "LEFT", -8, 0)
+	strip.text:SetWordWrap(false)
+	strip:EnableMouse(true)
+	strip:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(L["Fishing Extravaganza"], 1, 0.82, 0)
+		GameTooltip:AddLine(string.format(L["Catch %d Speckled Tastyfish in Stranglethorn Vale and bring them to Riggle Bassbait in Booty Bay. The first %d win."], X.GOAL, X.WINNERS), 1, 1, 1, true)
+		GameTooltip:AddLine(L["Winners get the Arcanite Fishing Pole, a coin for one of Jang's prizes and a title for a week."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	strip:SetScript("OnLeave", GameTooltip_Hide)
+	strip.waypoint = waypoint
+	f.strip = strip
 
 	f.left = CreateFrame("Frame", nil, inset)
 	f.left:SetPoint("TOPLEFT")
@@ -935,105 +1215,45 @@ local function CreatePage()
 	f.right:SetPoint("BOTTOMRIGHT")
 	local Left, R = f.left, f.right
 
-	f.weekHeader = UI.SectionHeader(Left, -GAP)
-	f.weekHeader.text:SetText(L["This week"])
-	local waypoint = UI.HeaderButton(f.weekHeader)
-	waypoint:SetPoint("RIGHT", -4, 0)
-	waypoint:SetScript("OnClick", BoothWaypoint)
-	waypoint:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(L["Waypoint: Booty Bay"], 1, 0.82, 0)
-		GameTooltip:AddLine(L["Riggle Bassbait takes the Tastyfish on the dock; Fishbot 5000 and Jang are with him."], 1, 1, 1, true)
-		GameTooltip:Show()
+	f.raceHeader = Header(Left, L["The race"])
+	f.bar = UI.RankBar(Left, L["Tastyfish in your bags"])
+	f.bar:SetScript("OnEnter", nil) -- its tooltip is the Fishing skill's
+	f.race = UI.Lines(Left, 2 + #X.RARE_ORDER)
+
+	f.readyHeader = Header(Left, L["Get ready"])
+	f.ready = UI.Lines(Left, 5, function(self)
+		if self.open then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			self.open[2]()
+		end
 	end)
-	waypoint:SetScript("OnLeave", GameTooltip_Hide)
-	f.weekHeader.waypoint = waypoint
-	local week = UI.Card(Left)
-	week.icon = Icon(week, 34)
-	week.icon:SetPoint("TOPLEFT", 12, -8)
-	week.title = Text(week, "GameFontHighlight")
-	week.title:SetPoint("TOPLEFT", week.icon, "TOPRIGHT", 10, -1)
-	week.sub = Text(week)
-	week.sub:SetTextColor(0.78, 0.78, 0.78)
-	week.sub:SetPoint("TOPLEFT", week.title, "BOTTOMLEFT", 0, -4)
-	week.sub:SetWordWrap(true)
-	f.week = week
 
-	f.raceHeader = UI.SectionHeader(Left, -GAP)
-	local holder = CreateFrame("Frame", nil, Left, "BackdropTemplate")
-	if holder.SetBackdrop then
-		holder:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
-		holder:SetBackdropColor(0.02, 0.02, 0.03, 0.9)
-		holder:SetBackdropBorderColor(0.55, 0.55, 0.58, 1)
-	end
-	local bar = CreateFrame("StatusBar", nil, holder)
-	bar:SetPoint("TOPLEFT", 2, -2)
-	bar:SetPoint("BOTTOMRIGHT", -2, 2)
-	bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
-	bar:SetMinMaxValues(0, 1)
-	bar:SetValue(0)
-	bar.text = Text(bar, "GameFontHighlightSmall")
-	bar.text:SetPoint("CENTER", 0, 0)
-	bar.text:SetJustifyH("CENTER")
-	bar.holder = holder
-	f.bar = bar
-	f.race = UI.Lines(Left, 5)
-	f.raceNote = Text(Left)
-	f.raceNote:SetTextColor(0.66, 0.66, 0.66)
-	f.raceNote:SetWordWrap(true)
-
-	f.readyHeader = UI.SectionHeader(Left, -GAP)
-	f.readyHeader.text:SetText(L["Get ready"])
-	f.ready = UI.Lines(Left, 5)
-
-	f.spotsHeader = UI.SectionHeader(Left, -GAP)
-	f.spotsHeader.text:SetText(L["Where they bite for you"])
-	f.spots = UI.Lines(Left, 4, function(self)
+	f.spotsHeader = Header(Left, L["Where Tastyfish schools appear"])
+	f.spotsHeader.sub:SetText(SOFT .. L["Classic data"] .. "|r")
+	f.spots = UI.Lines(Left, PLACE_ROWS, function(self)
 		local w = self.where
 		if w then
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-			ns.UI.ShowOnMap(w.mapID, w.x, w.y, self.label:GetText())
+			ns.UI.ShowOnMap(w[1], w[2], w[3], self.label:GetText())
 		end
 	end)
-	f.spotsNote = Text(Left)
-	f.spotsNote:SetTextColor(0.66, 0.66, 0.66)
-	f.spotsNote:SetWordWrap(true)
+	f.spotsNote = Note(Left, L["None caught yet. They bite from schools along Stranglethorn's coasts during the contest: your best spots show here, from your own catches."])
 
-	f.rareHeader = UI.SectionHeader(R, -GAP)
-	f.rareHeader.text:SetText(L["Rare fish  "] .. GREY .. L["(Fishbot 5000)|r"])
-	f.rares = {}
-	for i = 1, #X.RARE_ORDER do
-		local row = UI.Card(R, "Button")
-		row.icon = Icon(row, 28)
-		row.icon:SetPoint("LEFT", 10, 0)
-		row.name = Text(row)
-		row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
-		row.caught = Text(row)
-		row.caught:SetPoint("TOPRIGHT", -PAD, -6)
-		row.caught:SetJustifyH("RIGHT")
-		row.prize = Text(row)
-		row.prize:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 8, 0)
-		row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		row:SetScript("OnClick", BoothWaypoint)
-		row:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetItemByID(self.item)
-			GameTooltip:AddLine(" ")
-			GameTooltip:AddLine(self.tip, 1, 1, 1, true)
-			GameTooltip:AddLine(L["Click: a waypoint to Booty Bay."], 0.6, 0.8, 1)
-			GameTooltip:Show()
-		end)
-		row:SetScript("OnLeave", GameTooltip_Hide)
-		f.rares[i] = row
-	end
+	f.rareHeader = Header(R, L["Rare fish"])
+	f.rareHeader.sub:SetText(SOFT .. L["Fishbot 5000 gives"] .. "|r")
+	f.rares = UI.Lines(R, #X.RARE_ORDER, BoothWaypoint)
 
-	f.jangHeader = UI.SectionHeader(R, -GAP)
-	f.jang = UI.Lines(R, 1 + #X.JANG)
-	f.coin = table.remove(f.jang, 1) -- the first line: the rest are the prizes
+	f.jangHeader = Header(R, L["Jang's prizes"])
+	f.jang = UI.Lines(R, 2 + #X.JANG)
+	f.coin = table.remove(f.jang, 1) -- the first line: then the prizes, and the leftovers
+	f.leftover = table.remove(f.jang)
 
-	f.recordsHeader = UI.SectionHeader(R, -GAP)
-	f.recordsHeader.text:SetText(L["Your contests"])
-	f.records = UI.Lines(R, 4)
+	f.contestsHeader = Header(R, L["Your contests"])
+	local y = TOP + 26 + #X.RARE_ORDER * ROW + GAP + 26 + (2 + #X.JANG) * ROW + GAP
+	y = PlaceHeader(f.contestsHeader, y)
+	f.contests = UI.ScrollList(R, y, UI.PAGE_HEIGHT - 88 - GAP - y, ROW, CreateContest, PaintContest)
+	f.contestsNote = Note(R, L["Your Tastyfish, pace and result show here when you fish a contest."])
+	f.contestsNote:SetPoint("TOPLEFT", EDGE + 4, -y - 4)
 
 	-- The clock and the bags change while it's open.
 	local since = 0

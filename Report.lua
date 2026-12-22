@@ -374,14 +374,14 @@ function Report.Check()
 	end
 end
 
--- Copying the report shares what's in it.
-function Report.MarkShared()
+-- Copying the report shares what's in it: `findings`, those it listed when it was written, or every one.
+function Report.MarkShared(findings)
 	Report.Forget()
 	if not OneCastCharDB then
 		return
 	end
 	local seen = Seen()
-	for _, f in ipairs(Report.Findings()) do
+	for _, f in ipairs(findings or Report.Findings()) do
 		seen.shared[f.key] = true
 	end
 	if ns.Hub and ns.Hub.UpdateBadges then
@@ -415,6 +415,20 @@ local function Telling(zone, z)
 		end
 	end
 	return (z.escapeSkill or 0) > 0 -- a getaway from before 0.7.0
+end
+
+-- What the report comes to, for the line over it: finds not shared yet, zones whose numbers are in it,
+-- and containers opened.
+function Report.Summary()
+	local charDB = OneCastCharDB or {}
+	local zones, opened = 0, 0
+	for zone, z in pairs(charDB.zoneStats or {}) do
+		zones = zones + (Telling(zone, z) and 1 or 0)
+	end
+	for _, record in pairs(charDB.containerLoot or {}) do
+		opened = opened + (record.opened or 0)
+	end
+	return #Report.Unshared(), zones, opened
 end
 
 -- The report code ---------------------------------------------------------------------------
@@ -695,6 +709,7 @@ end
 -- OneCastCharDB.newFinds = { lures = { [enchantID] = find }, foods = { [itemID] = find } }.
 local KNOWN_LURE_ENCHANTS = { [263] = true, [264] = true, [265] = true, [266] = true, [8773] = true }
 local SPELL_WINDOW = 8   -- seconds from a lure's spell to its enchant on the pole
+local FRESH = 10         -- seconds a buff can have run and still be new
 local FOOD_WINDOW = 40   -- seconds from starting to eat to being Well Fed
 
 local function NewFinds()
@@ -746,6 +761,23 @@ end
 local function KnownFood(itemID)
 	for _, food in ipairs(ns.Food and ns.Food.LIST or {}) do
 		if food[1] == itemID then
+			return true
+		end
+	end
+	return false
+end
+
+-- The same kind of item as the fishing foods OneCast lists (the game's Food & Drink). A Hearthstone or a
+-- potion used just before the buff shows isn't what gave it.
+local function IsFood(itemID)
+	local Info = C_Item and C_Item.GetItemInfoInstant
+	if not Info then
+		return false
+	end
+	local class, subclass = select(6, Info(itemID))
+	for _, food in ipairs(class and ns.Food and ns.Food.LIST or {}) do
+		local foodClass, foodSubclass = select(6, Info(food[1]))
+		if class == foodClass and subclass == foodSubclass then
 			return true
 		end
 	end
@@ -818,10 +850,15 @@ finder:SetScript("OnEvent", function(_, event, ...)
 		end
 	else
 		-- A new fishing food: Well Fed with Fishing skill, just after eating something OneCast
-		-- doesn't list.
-		local bonus = ns.Food and ns.Food.Active and ns.Food.Active()
+		-- doesn't list. The game also takes the buff away and gives it back, at a loading screen say: a
+		-- buff that isn't at its full time was there before.
+		local bonus, left
+		if ns.Food and ns.Food.Active then
+			bonus, left = ns.Food.Active()
+		end
 		local fed = bonus ~= nil
-		if fed and not wasFed and lastSpell and GetTime() - lastSpell.at <= FOOD_WINDOW and not KnownFood(lastSpell.item) then
+		if fed and not wasFed and left and left > ns.Food.MINUTES * 60 - FRESH and lastSpell and GetTime() - lastSpell.at <= FOOD_WINDOW and not KnownFood(lastSpell.item)
+			and IsFood(lastSpell.item) then
 			local finds = NewFinds()
 			if finds and not finds.foods[lastSpell.item] then
 				finds.foods[lastSpell.item] = { spell = lastSpell.spell, bonus = bonus,
@@ -855,7 +892,11 @@ function Report.NewFindings()
 	end
 	local foods = {}
 	for id in pairs(finds.foods or {}) do
-		foods[#foods + 1] = id
+		if IsFood(id) then
+			foods[#foods + 1] = id
+		else
+			finds.foods[id] = nil -- noted by mistake, before 1.4
+		end
 	end
 	table.sort(foods)
 	for _, id in ipairs(foods) do

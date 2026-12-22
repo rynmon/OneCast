@@ -269,8 +269,10 @@ local function Progress()
 	for _ in pairs(poolZones) do
 		v.poolzones = v.poolzones + 1
 	end
-	for _, n in pairs(zones) do
-		v.home = math.max(v.home, n)
+	for zone, n in pairs(zones) do
+		if n > v.home then
+			v.home, v.homeZone = n, zone
+		end
 	end
 
 	-- From the collection: what's been caught, where and at what hour.
@@ -290,7 +292,9 @@ local function Progress()
 			caught[itemID] = true
 			v.variety = v.variety + 1
 			if not treasure then
-				v.friend = math.max(v.friend, total)
+				if total > v.friend then
+					v.friend, v.friendID = total, itemID
+				end
 			end
 			if fish and fish.cat == "trophy" and not fish.event then
 				v.trophies = v.trophies + 1
@@ -440,23 +444,31 @@ function A.Later()
 end
 
 -- The page --------------------------------------------------------------------------------
--- The kinds on the left, with how many of each you've earned, and the chosen kind's on the
--- right. It opens on "Nearly there": what's closest, and what you earned last.
+-- How far you've come over it all; then the kinds on the left, with how many of each you've earned,
+-- and the chosen kind's on the right, a row each. It opens on "Nearly there": what's closest, and what
+-- you earned last. A click on a row goes to the page that helps with it.
 
-local WIDTH = ns.UI.PAGE_WIDTH
+local WIDTH, HEIGHT = ns.UI.PAGE_WIDTH - 10, ns.UI.PAGE_HEIGHT - 60 - 28 -- inside the window's frame
 local LIST_WIDTH = 246
 local ROW_HEIGHT = 30
 local EDGE, GAP, HEADER = 10, 8, 24
-local TOP = -GAP - HEADER - 4
-local CARD_HEIGHT, BAR_WIDTH = 56, 150
-local FIT, LATEST = 9, 3 -- cards that fit without scrolling, and how many of those "Latest" takes at most
-local GREY = "|cff9d9d9d"
+local TILE = 44
+local LIST_TOP = GAP + TILE + GAP          -- the headers, under the tiles
+local TOP = -LIST_TOP - HEADER - 4
+local CARD_HEIGHT = 33
+local FIT = math.floor((HEIGHT + TOP - GAP) / CARD_HEIGHT) -- rows that fit without scrolling
+local LATEST = 3                           -- and how many of those "Latest" takes at most
+local NEARLY = 0.75                        -- this far along, its bar is gold
+local GREY, SOFT, GREEN = "|cff9d9d9d", "|cffb8a88c", "|cff20ff20"
+local RIGHT_WIDTH = WIDTH - LIST_WIDTH - 2 * EDGE - 4 -- a row's
 local chosen = "near"
 
 -- "Earned", or the day if OneCast saw it.
 local function EarnedText(time)
 	return time and time > 0 and date("%d %b %Y", time) or L["Earned"]
 end
+
+local Go -- what a click on one does; below
 
 -- The zones with the fewest everyday fish left to catch: { { zone, left = { itemID, ... } }, ... }.
 local function Closest(most)
@@ -484,15 +496,112 @@ local function Closest(most)
 	return list
 end
 
+-- The first of a list that's still to do.
+local function FirstLeft(list, done)
+	for _, key in ipairs(list) do
+		if not done(key) then
+			return key
+		end
+	end
+	return list[1]
+end
+
+-- Where a click on an achievement goes: { what the tooltip says, how }.
+local function Page(text, open)
+	return { text, open }
+end
+
+local function Zone(zone)
+	return Page(zone and string.format(L["Click: %s in the collection"], zone) or L["Click: the collection's zones"], function()
+		ns.Book.ShowZone(zone or ns.Stats.CurrentZone())
+	end)
+end
+
+local function Fish(id)
+	return Page(L["Click: see its page"], function()
+		ns.Book.Show()
+		ns.Book.ShowFish(id)
+	end)
+end
+
+local function Kind(cat, show)
+	return Page(L["Click: those you're missing"], function()
+		ns.Book.ShowKind(cat, show or "missing")
+	end)
+end
+
+local function PlanFor(goal)
+	return Page(L["Click: plan a session for it"], function()
+		ns.Plan.ShowGoal(goal)
+	end)
+end
+
+local GO = {
+	catches = function() return PlanFor("gold") end,
+	session = function() return PlanFor("gold") end,
+	gold = function() return PlanFor("gold") end,
+	pools = function() return PlanFor("trunks") end,
+	poolzones = function() return PlanFor("trunks") end,
+	opened = function() return PlanFor("trunks") end,
+	finds = function() return PlanFor("trunks") end,
+	skill = function()
+		return Page(L["Click: your Fishing ranks"], function()
+			ns.Journey.ShowView("ranks")
+		end)
+	end,
+	time = function()
+		return Page(L["Click: your fishing log"], ns.Log.ShowPage)
+	end,
+	friend = function()
+		return values.friendID and Fish(values.friendID) or nil
+	end,
+	night = function()
+		return Page(L["Click: see what's biting now."], ns.Biting.ShowPage)
+	end,
+	extra = function()
+		return Page(L["Click: the tackle box"], ns.TackleBox.ShowWindow)
+	end,
+	camp = function()
+		return Page(L["Click: the Camp page"], ns.Camp.ShowPage)
+	end,
+	variety = function() return Kind("all") end,
+	trophies = function() return Kind("trophy") end,
+	bloated = function() return Kind("bloated") end,
+	odds = function() return Kind("all", "rare") end,
+	zones = function() return Zone() end,
+	home = function() return Zone(values.homeZone) end,
+	cleared = function()
+		local near = Closest(1)[1]
+		return Zone(near and near.zone)
+	end,
+}
+
+function Go(a)
+	if GO[a.id] then
+		return GO[a.id]()
+	elseif a.places then
+		return Zone(FirstLeft(a.places, function(zone)
+			return values.caughtIn and values.caughtIn[zone]
+		end))
+	elseif a.set and a.set ~= CONTEST_RARES then
+		return Fish(FirstLeft(a.set, ns.Collection.HasCaught))
+	end
+	return Page(L["Click: the Extravaganza"], ns.Extravaganza.ShowPage)
+end
+
 local function Tooltip(self)
 	local a = self.a
+	if not a then
+		return
+	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText(a.title, 1, 0.82, 0)
+	GameTooltip:AddLine(Task(a, self.step), 1, 1, 1, true)
+	GameTooltip:AddLine(" ")
 	local function Line(text, state, done)
 		GameTooltip:AddDoubleLine(text, state, 1, 1, 1, done and 0.12 or 0.6, done and 1 or 0.6, done and 0 or 0.6)
 	end
 	if a.set then
-		GameTooltip:AddLine(Task(a, 1), 1, 1, 1, true)
 		for _, id in ipairs(a.set) do
 			local fish = ns.FISH_BY_ID[id]
 			local have = ns.Collection.HasCaught(id)
@@ -521,90 +630,113 @@ local function Tooltip(self)
 			end
 		end
 	end
-	GameTooltip:AddLine(L["All your characters count, each from the next time it logs in."], 0.6, 0.8, 1, true)
+	GameTooltip:AddLine(L["All your characters count, each from the next time it logs in."], 0.6, 0.6, 0.6, true)
+	local go = Go(a)
+	if go then
+		GameTooltip:AddLine(go[1], 0.6, 0.8, 1, true)
+	end
 	GameTooltip:Show()
 end
 
-local function CreateCard(content)
-	local c = CreateFrame("Frame", nil, content)
-	c:SetHeight(CARD_HEIGHT - 4)
-	c:EnableMouse(true)
-	local bg = c:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(1, 1, 1, 0.05)
-	c.edge = c:CreateTexture(nil, "BORDER")
-	c.edge:SetPoint("TOPLEFT")
-	c.edge:SetPoint("BOTTOMLEFT")
-	c.edge:SetWidth(3)
-	c.icon = c:CreateTexture(nil, "ARTWORK")
-	c.icon:SetSize(36, 36)
-	c.icon:SetPoint("LEFT", 12, 0)
-	c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	c.name = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	c.name:SetPoint("TOPLEFT", 58, -8)
-	c.name:SetJustifyH("LEFT")
-	c.name:SetWordWrap(false)
-	c.text = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	c.text:SetPoint("TOPLEFT", 58, -25)
-	c.text:SetJustifyH("LEFT")
-	c.text:SetWordWrap(true)
-	-- On the right: how far it's come, over a bar; or when it was earned.
-	c.count = c:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	c.count:SetPoint("TOPRIGHT", -12, -10)
-	c.count:SetJustifyH("RIGHT")
-	c.barBack = c:CreateTexture(nil, "ARTWORK")
-	c.barBack:SetSize(BAR_WIDTH, 6)
-	c.barBack:SetPoint("TOPRIGHT", -12, -26)
-	c.barBack:SetColorTexture(1, 1, 1, 0.12)
-	c.bar = c:CreateTexture(nil, "OVERLAY")
-	c.bar:SetPoint("TOPLEFT", c.barBack, "TOPLEFT", 0, 0)
-	c.bar:SetHeight(6)
-	c.bar:SetColorTexture(1, 0.82, 0, 0.9)
-	c.step = c:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
-	c.step:SetPoint("TOPRIGHT", -12, -37)
-	c:SetScript("OnEnter", Tooltip)
-	c:SetScript("OnLeave", GameTooltip_Hide)
-	return c
+-- A row: what it is and what it asks for, how far it is from done, and a thin bar along its foot.
+local function CreateRow(list, i, y)
+	local UI = ns.UI
+	local row = CreateFrame("Button", nil, list)
+	row:SetHeight(CARD_HEIGHT - 2)
+	row:SetPoint("TOPLEFT", EDGE, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y) -- clear of the scroll bar
+	row.back = row:CreateTexture(nil, "BACKGROUND")
+	row.back:SetAllPoints()
+	row.back:SetColorTexture(1, 1, 1, i % 2 == 1 and 0.07 or 0.03)
+	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row.icon = UI.Icon(row, 24)
+	row.icon:SetPoint("LEFT", 5, 1)
+	row.left = UI.Text(row)
+	row.left:SetPoint("TOPRIGHT", -8, -4)
+	row.left:SetJustifyH("RIGHT")
+	row.count = UI.Text(row)
+	row.count:SetPoint("TOPRIGHT", -8, -16)
+	row.count:SetJustifyH("RIGHT")
+	row.name = UI.Text(row)
+	row.name:SetPoint("TOPLEFT", 36, -4)
+	row.name:SetPoint("RIGHT", row.left, "LEFT", -8, 0)
+	row.name:SetWordWrap(false)
+	row.text = UI.Text(row)
+	row.text:SetPoint("TOPLEFT", 36, -16)
+	row.text:SetPoint("RIGHT", row.count, "LEFT", -8, 0)
+	row.text:SetWordWrap(false)
+	row.barBack = row:CreateTexture(nil, "ARTWORK")
+	row.barBack:SetPoint("BOTTOMLEFT")
+	row.barBack:SetPoint("BOTTOMRIGHT")
+	row.barBack:SetHeight(2)
+	row.barBack:SetColorTexture(1, 1, 1, 0.08)
+	row.bar = row:CreateTexture(nil, "OVERLAY")
+	row.bar:SetPoint("BOTTOMLEFT")
+	row.bar:SetHeight(2)
+	-- Or a header, over the latest.
+	row.header = UI.SectionHeader(row, 0)
+	row.header:ClearAllPoints()
+	row.header:SetPoint("BOTTOMLEFT", 0, 4)
+	row.header:SetPoint("BOTTOMRIGHT", 0, 4)
+	row:SetScript("OnEnter", Tooltip)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	row:SetScript("OnClick", function(self)
+		local go = self.a and Go(self.a)
+		if go then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			go[2]()
+		end
+	end)
+	return row
 end
 
--- One achievement's card, `y` down the page. `step`: that step, as earned; else the one being
--- worked on (the last, if they're all earned).
-local function Card(y, a, step)
-	page.used = page.used + 1
-	local c = page.cards[page.used]
-	if not c then
-		c = CreateCard(page.content)
-		page.cards[page.used] = c
+-- What's left of a step, in its own units: "20 to go", "1m 28s to go".
+local function ToGo(a, step)
+	local left = math.max(0, a.steps[step] - (values[a.id] or 0))
+	return string.format(L["%s to go"], a.show == "hours" and ns.Stats.FormatDuration(left) or Number(a, left))
+end
+
+-- Fills a row: { a, step }, `step` as earned, or without it the one being worked on (the last, if they're
+-- all earned); or { header }.
+local function PaintRow(row, entry)
+	local a = entry.a
+	row.a = a
+	row.header:SetShown(a == nil)
+	row.header.text:SetText(entry.header or "")
+	for _, region in ipairs({ row.back, row.icon, row.left, row.count, row.name, row.text }) do
+		region:SetShown(a ~= nil)
 	end
-	c.a = a
-	c:ClearAllPoints()
-	c:SetPoint("TOPLEFT", page.content, "TOPLEFT", 0, -y)
-	c:SetPoint("TOPRIGHT", page.content, "TOPRIGHT", 0, -y)
+	row.barBack:SetShown(false)
+	row.bar:SetShown(false)
+	if not a then
+		return
+	end
 	local next, done = Next(a)
-	local earned = step ~= nil or not next
-	step = step or next or #a.steps
-	local textWidth = page.content:GetWidth() - 58 - BAR_WIDTH - 12 - 14
-	c.icon:SetTexture(Icon(a))
-	c.icon:SetDesaturated(not earned and done == 0 and (values[a.id] or 0) == 0) -- grey: not started
-	c.name:SetWidth(textWidth)
-	c.name:SetText(a.title)
-	c.text:SetWidth(textWidth)
-	c.text:SetText(Task(a, step))
+	local earned = entry.step ~= nil or not next
+	local step = entry.step or next or #a.steps
+	row.step = step
+	local have = values[a.id] or 0
+	row.icon:SetTexture(Icon(a))
+	row.icon:SetDesaturated(not earned and done == 0 and have == 0) -- grey: not started
+	row.name:SetText("|cffffd100" .. a.title .. "|r" .. (#a.steps > 1 and SOFT .. "  " .. string.format(L["Step %d of %d"], step, #a.steps) .. "|r" or ""))
+	row.text:SetText(SOFT .. Task(a, step) .. "|r")
 	if earned then
-		c.edge:SetColorTexture(0.12, 1, 0, 0.7)
-		c.count:SetText("|cff20ff20" .. EarnedText((Store().earned[a.id] or {})[step]) .. "|r")
-		c.bar:Hide()
-	else
-		local need, have = a.steps[step], math.min(values[a.id] or 0, a.steps[step])
-		c.edge:SetColorTexture(1, 0.82, 0, done > 0 and 0.8 or 0.25)
-		c.count:SetText(Number(a, have) .. GREY .. " / " .. Number(a, need) .. "|r")
-		c.bar:SetShown(have > 0)
-		c.bar:SetWidth(math.max(1, BAR_WIDTH * have / need))
+		row.left:SetText(GREEN .. EarnedText((Store().earned[a.id] or {})[step]) .. "|r")
+		row.count:SetText("")
+		return
 	end
-	c.barBack:SetShown(not earned)
-	c.step:SetText(#a.steps > 1 and string.format(L["Step %d of %d"], step, #a.steps) or "")
-	c:Show()
-	return y + CARD_HEIGHT
+	local need = a.steps[step]
+	local share = math.min(1, have / need)
+	row.left:SetText(ToGo(a, step))
+	row.count:SetText(GREY .. Number(a, math.min(have, need)) .. " / " .. Number(a, need) .. "|r")
+	row.barBack:SetShown(true)
+	row.bar:SetShown(have > 0)
+	row.bar:SetWidth(math.max(1, RIGHT_WIDTH * share))
+	if share >= NEARLY then
+		row.bar:SetColorTexture(1, 0.82, 0, 0.9)
+	else
+		row.bar:SetColorTexture(0.72, 0.66, 0.55, 0.6)
+	end
 end
 
 -- The closest to being earned, and the latest that were.
@@ -635,7 +767,8 @@ local function Highlights()
 	return near, latest
 end
 
-function A.Paint()
+-- `moved`: another kind, so the list starts from its top.
+function A.Paint(moved)
 	local total, earned = 0, 0
 	for _, row in ipairs(page.rows) do
 		if row.group then
@@ -653,68 +786,92 @@ function A.Paint()
 		local color = on and HIGHLIGHT_FONT_COLOR or NORMAL_FONT_COLOR
 		row.label:SetTextColor(color.r, color.g, color.b)
 	end
-	page.summary:SetText(string.format(L["%d of %d earned, by all your characters together."], earned, total))
+	-- The tiles: all of it, the closest, and the last one earned.
+	local near, latest = Highlights()
+	local tiles = page.tiles
+	tiles[1].value:SetText(string.format(L["%d of %d"], earned, total))
+	local first = near[1] and near[1].a
+	tiles[2].a, tiles[2].step = first, first and Next(first)
+	tiles[2].value:SetText(first and first.title or "-")
+	tiles[2].caption:SetText(first and string.format(L["closest: %s"], ToGo(first, tiles[2].step)) or L["closest"])
+	-- With none that has a day to it (earned before OneCast kept count of them), the next closest instead.
+	local last = latest[1]
+	local second = not last and near[2] and near[2].a
+	tiles[3].a, tiles[3].step = last and last.a or second or nil, last and last.step or second and Next(second) or nil
+	tiles[3].value:SetText(tiles[3].a and tiles[3].a.title or "-")
+	tiles[3].caption:SetText(last and string.format(L["last earned, %s"], EarnedText(last.by))
+		or second and string.format(L["next closest: %s"], ToGo(second, tiles[3].step)) or L["last earned"])
 
-	for _, c in ipairs(page.cards) do
-		c:Hide()
-	end
-	page.used = 0
-	page.note:Hide()
-	page.latest:Hide()
-	local y = 0
+	local entries = {}
 	if chosen == "near" then
-		local near, latest = Highlights()
-		page.header.text:SetText(L["Nearly there"])
-		-- Under "Latest", which takes its cards' room and one more for its header, what's left.
+		-- Over "Latest" and its header, as many as there's room for.
 		local shown = math.min(LATEST, #latest)
 		for i = 1, math.min(shown > 0 and FIT - 1 - shown or FIT, #near) do
-			y = Card(y, near[i].a)
+			entries[i] = { a = near[i].a }
 		end
-		if #near == 0 then
-			page.note:SetText(earned == total and L["You've earned every one. Nothing gets past you!"]
-				or L["Go fishing, and what you're closest to shows here."])
-			page.note:Show()
-			y = y + 30
-		end
-		if #latest > 0 then
-			y = y + 8
-			page.latest:ClearAllPoints()
-			page.latest:SetPoint("TOPLEFT", page.content, "TOPLEFT", 0, -y)
-			page.latest:SetPoint("TOPRIGHT", page.content, "TOPRIGHT", 0, -y)
-			page.latest:Show()
-			y = y + HEADER + 4
+		page.header.text:SetText(#entries == 0 and shown > 0 and L["Latest"] or L["Nearly there"])
+		if shown > 0 then
+			if #entries > 0 then
+				entries[#entries + 1] = { header = L["Latest"] }
+			end
 			for i = 1, shown do
-				y = Card(y, latest[i].a, latest[i].step)
+				entries[#entries + 1] = { a = latest[i].a, step = latest[i].step }
 			end
 		end
 	else
+		-- Those with every step earned go to the bottom.
+		local finished = {}
 		for _, group in ipairs(A.LIST) do
 			if group.key == chosen then
 				page.header.text:SetText(group.label)
 				for _, a in ipairs(group) do
-					y = Card(y, a)
+					table.insert(Next(a) and entries or finished, { a = a })
 				end
 			end
 		end
+		for _, entry in ipairs(finished) do
+			entries[#entries + 1] = entry
+		end
 	end
-	page.content:SetHeight(math.max(1, y))
-	page.ScrollTo(page.scroll:GetVerticalScroll() or 0)
+	page.note:SetShown(#entries == 0)
+	page.note:SetText(earned == total and L["You've earned every one. Nothing gets past you!"]
+		or L["Go fishing, and what you're closest to shows here."])
+	page.list:SetEntries(entries, moved)
 end
 
 local function CreatePage()
 	local UI = ns.UI
 	local f, inset = UI.CreatePage("OneCastAchievementsFrame", L["Fishing achievements"], "Interface\\Icons\\INV_Crown_01")
-	f.cards = {}
 
-	f.summary = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.summary:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 62, 6)
+	f.tiles = {}
+	local width = math.floor((WIDTH - 2 * EDGE - 10) / 3)
+	for i, caption in ipairs({ L["earned"], L["closest"], L["last earned"] }) do
+		local tile = UI.StatTile(inset, i, -GAP)
+		tile:SetWidth(width)
+		tile:ClearAllPoints()
+		tile:SetPoint("TOPLEFT", EDGE + (i - 1) * (width + 5), -GAP)
+		tile.value:SetWidth(width - 10)
+		tile.caption:SetWidth(width - 10)
+		tile.caption:SetText(caption)
+		f.tiles[i] = tile
+	end
+	f.tiles[1].tooltip = L["Steps earned, by all your characters together."]
+	for i = 2, 3 do
+		f.tiles[i]:SetScript("OnEnter", Tooltip)
+		f.tiles[i]:SetScript("OnMouseUp", function(self)
+			local go = self.a and Go(self.a)
+			if go then
+				go[2]()
+			end
+		end)
+	end
 
 	-- Left: the kinds.
 	local list = CreateFrame("Frame", nil, inset)
 	list:SetPoint("TOPLEFT")
 	list:SetPoint("BOTTOMLEFT")
 	list:SetWidth(LIST_WIDTH)
-	UI.SectionHeader(list, -GAP).text:SetText(L["Achievements"])
+	UI.SectionHeader(list, -LIST_TOP).text:SetText(L["Achievements"])
 	f.rows = {}
 	local function Row(key, label, group)
 		local i = #f.rows + 1
@@ -744,8 +901,7 @@ local function CreatePage()
 		row:SetScript("OnClick", function()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			chosen = key
-			f.scroll:SetVerticalScroll(0)
-			A.Paint()
+			A.Paint(true)
 		end)
 		f.rows[i] = row
 	end
@@ -758,31 +914,10 @@ local function CreatePage()
 	local right = CreateFrame("Frame", nil, inset)
 	right:SetPoint("TOPLEFT", list, "TOPRIGHT", 0, 0)
 	right:SetPoint("BOTTOMRIGHT")
-	f.header = UI.SectionHeader(right, -GAP)
-	local scroll = CreateFrame("ScrollFrame", "OneCastAchievementsScroll", right)
-	scroll:SetPoint("TOPLEFT", EDGE, TOP)
-	scroll:SetPoint("BOTTOMRIGHT", -EDGE - 14, EDGE)
-	scroll:EnableMouseWheel(true)
-	local content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(WIDTH - 10 - LIST_WIDTH - 2 * EDGE - 14, 1)
-	scroll:SetScrollChild(content)
-	local bar
-	function f.ScrollTo(pixels)
-		local most = math.max(0, math.floor((content:GetHeight() or 0) - (scroll:GetHeight() or 0)))
-		scroll:SetVerticalScroll(math.max(0, math.min(most, pixels)))
-		bar:Set(math.floor(scroll:GetVerticalScroll() or 0), most, scroll:GetHeight() or 0, content:GetHeight() or 0)
-	end
-	bar = UI.ScrollBar(right, f.ScrollTo)
-	bar:SetPoint("TOPRIGHT", right, "TOPRIGHT", -EDGE + 2, TOP)
-	bar:SetPoint("BOTTOMRIGHT", right, "BOTTOMRIGHT", -EDGE + 2, EDGE)
-	scroll:SetScript("OnMouseWheel", function(self, delta)
-		f.ScrollTo((self:GetVerticalScroll() or 0) - delta * 40)
-	end)
-	f.scroll, f.content = scroll, content
-	f.latest = UI.SectionHeader(content, 0)
-	f.latest.text:SetText(L["Latest"])
-	f.note = content:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.note:SetPoint("TOPLEFT", 4, -6)
+	f.header = UI.SectionHeader(right, -LIST_TOP)
+	f.list = UI.ScrollList(right, -TOP, FIT * CARD_HEIGHT, CARD_HEIGHT, CreateRow, PaintRow)
+	f.note = UI.Text(right)
+	f.note:SetPoint("TOPLEFT", EDGE + 4, TOP - 6)
 
 	f:Hide()
 	ns.Hub.Attach("achievements", f)

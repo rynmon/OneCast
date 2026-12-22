@@ -1,12 +1,13 @@
--- OneCast's fishing wardrobe: choose what you wear to fish, slot by slot, on a page laid out
--- like the character sheet, with your character in the middle wearing it. Each slot is
--- automatic (the bag's biggest Fishing bonus, if it beats what you wear), an item you pick, or
--- left as you wear it; the pole is the best in your bags or one you pick. The outfit goes on
--- with the pole (Wear fishing gear with the pole) and comes off with your weapons.
+-- OneCast's fishing wardrobe: choose what you wear to fish. On the left, what the outfit does for your
+-- Fishing where you are, and the four slots that have fishing gear: the pole, head, hands and feet. On the
+-- right your character wearing it, over the slots that only change how you look. Each slot is automatic
+-- (the bag's biggest Fishing bonus, if it beats what you wear), an item you pick, or left as you wear it;
+-- the pole is Gear.BestPole's. The outfit goes on with the pole (Wear fishing gear with the pole) and
+-- comes off with your weapons.
 --
 -- Slots that will change glow. Click a slot to choose, right-click for Automatic again,
 -- Shift-click to link it. Drag the model to turn it, the wheel zooms, a double-click resets it,
--- and the eye compares the outfit with what you wear now.
+-- and the button over it compares the outfit with what you wear now.
 
 local _, ns = ...
 local L = ns.L -- translations (Locale.lua)
@@ -16,13 +17,17 @@ ns.Wardrobe = Wardrobe
 
 local WIDTH = ns.UI.PAGE_WIDTH
 local EDGE, GAP = 10, 8
-local SLOT = 40          -- a slot's icon
-local ROWS = 6           -- rows down each side: the pole is on the right side's last
-local BOTTOM_ROOM = 106  -- under the slots: the summary card and the buttons
-local LABEL_WIDTH = 210
-local MODEL_WIDTH = WIDTH - 10 - 2 * EDGE - 2 * (SLOT + 8 + LABEL_WIDTH) - 2 * GAP
+local HEIGHT = ns.UI.PAGE_HEIGHT - 60 - 28 -- inside the page
+local LEFT = 330                           -- the left column, as wide as a stats page
+local HEADER = 28                          -- a section header and the room under it
+local ROW, ICON = 60, 42                   -- a fishing slot's row and its icon
+local STRIP = 40                           -- the other slots' icons
+local BOTTOM = HEIGHT - 10 - STRIP - HEADER -- where the options and the other slots start
 local ZOOM_MIN, ZOOM_MAX, ZOOM_STEP = 0.55, 1.5, 0.08
 local GOOD, GREY, GOLD, RED = "|cff20ff20", "|cff9d9d9d", "|cffffd100", "|cffff2020"
+local SEP = "  \194\183  "
+-- The slots with fishing gear of their own, under the pole; the rest only change how you look.
+local FISHING_SLOTS = { [1] = true, [10] = true, [8] = true }
 
 local frame
 
@@ -60,6 +65,8 @@ local function Plan(invSlot)
 			local _, link = C_Item.GetItemInfo(choice)
 			plan = { link = link, id = choice, bonus = 0, how = "missing" }
 		end
+	elseif worn and ns.Lure and ns.Lure.KeepsWorn and ns.Lure.KeepsWorn(worn.id) then
+		plan = { link = worn.link, bonus = worn.bonus, how = "auto" } -- it's the lure you fish with
 	else
 		local best = candidates[1]
 		if best and best.bonus > 0 and (not worn or best.bonus > worn.bonus) then
@@ -92,20 +99,10 @@ local function PolePlan()
 				plan = { link = p.link, bonus = p.bonus or 0, how = "chosen" }
 			end
 		end
-		if not plan then
-			local _, link = C_Item.GetItemInfo(chosen)
-			plan = { link = link, id = chosen, bonus = 0, how = "missing" }
-		end
-	else
-		local best
-		for _, p in ipairs(poles) do
-			local level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(p.link) or 0
-			local score = (p.bonus or 0) * 1000 + level
-			if not best or score > best.score then
-				best = { link = p.link, bonus = p.bonus or 0, score = score }
-			end
-		end
-		plan = { link = best and best.link, bonus = best and best.bonus or 0, how = best and "auto" or "none" }
+	end
+	if not plan then
+		local best = G.BestPole() -- also when your pick isn't in your bags: `lost`
+		plan = { link = best and best.link, bonus = best and best.bonus or 0, how = best and "auto" or "none", lost = chosen }
 	end
 	plan.worn = held
 	plan.options = #poles
@@ -114,14 +111,20 @@ local function PolePlan()
 	return plan
 end
 
--- Each way a slot is filled: its colour and its words, the words looked up as they're shown.
-local HOW_TEXT = {
-	auto = { GREY, L["Automatic|r"] },
-	chosen = { GOOD, L["Your pick|r"] },
-	kept = { GREY, L["As you wear it|r"] },
-	missing = { RED, L["Not in your bags|r"] },
-	none = { GREY, L["Nothing to wear|r"] },
-}
+-- What's worth saying of a slot, in a few words: nothing for one that's simply automatic.
+local function StateText(plan)
+	if plan.how == "missing" then
+		return RED .. L["not in your bags"] .. "|r"
+	end
+	if plan.lost then
+		return RED .. L["your pick isn't in your bags"] .. "|r"
+	end
+	local pick = plan.how == "chosen" and L["your pick"] or plan.how == "kept" and L["kept as it is"] or nil
+	if plan.changes then
+		return (pick and "|cffffffff" .. pick .. "|r" .. SEP or "") .. GOOD .. L["goes on"] .. "|r"
+	end
+	return pick and "|cffffffff" .. pick .. "|r"
+end
 
 local function Mark(on, text)
 	return (on and (GOLD .. "> |r") or "   ") .. text
@@ -183,54 +186,9 @@ local function ResetSlot(info)
 	Wardrobe.Refresh()
 end
 
--- A slot: its icon in a frame, its name and what it'll be beside it (mirrored on the right).
-local function SlotButton(parent, info, x, y, right)
-	-- Behind the slot and its words, the window's card.
-	local card = ns.UI.Card(parent)
-	card:SetWidth(SLOT + 8 + LABEL_WIDTH + 12) -- clear of the model
-	card:SetPoint(right and "TOPRIGHT" or "TOPLEFT", parent, "TOPLEFT", right and (x + SLOT + 6) or (x - 6), y + 6)
-	local b = CreateFrame("Button", nil, parent)
-	b.card = card
-	b:SetSize(SLOT, SLOT)
-	b:SetPoint("TOPLEFT", x, y)
+-- What every slot does, a row or an icon alone: click, right-click, Shift-click and its tooltip.
+local function AddSlotScripts(b, anchor)
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	b.bg = b:CreateTexture(nil, "BACKGROUND")
-	b.bg:SetAllPoints()
-	b.bg:SetColorTexture(0, 0, 0, 0.5)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetPoint("TOPLEFT", 2, -2)
-	b.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	b.border = b:CreateTexture(nil, "OVERLAY")
-	b.border:SetAllPoints()
-	b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
-	-- A soft glow on a slot that will change when the outfit goes on.
-	b.glow = b:CreateTexture(nil, "OVERLAY", nil, 1)
-	b.glow:SetPoint("CENTER")
-	b.glow:SetSize(SLOT * 1.8, SLOT * 1.8)
-	b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-	b.glow:SetBlendMode("ADD")
-	b.glow:SetVertexColor(0.3, 1, 0.4, 0.8)
-	b.glow:Hide()
-	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-	b.bonus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
-	b.bonus:SetPoint("BOTTOMRIGHT", -2, 2)
-	b.name = b:CreateFontString(nil, "OVERLAY", "OneCastFontNormalSmall")
-	b.item = b:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	b.how = b:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	for _, fs in ipairs({ b.name, b.item, b.how }) do
-		fs:SetWidth(LABEL_WIDTH)
-		fs:SetWordWrap(fs == b.item) -- a long item name takes two lines, never cut short
-		fs:SetJustifyH(right and "RIGHT" or "LEFT")
-	end
-	if right then
-		b.name:SetPoint("TOPRIGHT", b, "TOPLEFT", -8, 0)
-	else
-		b.name:SetPoint("TOPLEFT", b, "TOPRIGHT", 8, 0)
-	end
-	b.item:SetPoint(right and "TOPRIGHT" or "TOPLEFT", b.name, right and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -2)
-	b.how:SetPoint(right and "TOPRIGHT" or "TOPLEFT", b.item, right and "BOTTOMRIGHT" or "BOTTOMLEFT", 0, -2)
-	b.info = info
 	b:SetScript("OnClick", function(self, button)
 		if IsModifiedClick and IsModifiedClick("CHATLINK") and self.link then
 			if ns.InsertChatLink then
@@ -248,7 +206,7 @@ local function SlotButton(parent, info, x, y, right)
 		end
 	end)
 	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, right and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
+		GameTooltip:SetOwner(self, anchor)
 		if self.link then
 			GameTooltip:SetHyperlink(self.link)
 		else
@@ -260,21 +218,88 @@ local function SlotButton(parent, info, x, y, right)
 			GameTooltip:AddDoubleLine(L["While you fish"], (ItemName(plan.link) or L["nothing"])
 				.. ((plan.bonus or 0) > 0 and (GOOD .. " +" .. plan.bonus .. "|r") or ""), 1, 0.82, 0, 1, 1, 1)
 			local worn = plan.worn
-			GameTooltip:AddDoubleLine(L["You wear now"], (worn and ItemName(worn.link) or L["nothing"])
-				.. (worn and (worn.bonus or 0) > 0 and (GOOD .. " +" .. worn.bonus .. "|r") or ""), 1, 0.82, 0, 1, 1, 1)
+			if plan.changes then
+				GameTooltip:AddDoubleLine(L["You wear now"], (worn and ItemName(worn.link) or L["nothing"])
+					.. (worn and (worn.bonus or 0) > 0 and (GOOD .. " +" .. worn.bonus .. "|r") or ""), 1, 0.82, 0, 1, 1, 1)
+			end
 			if plan.how == "missing" then
 				GameTooltip:AddLine(L["Your pick isn't in your bags, so this slot stays as it is."], 1, 0.4, 0.4, true)
+			elseif plan.lost then
+				GameTooltip:AddLine(L["The pole you picked isn't in your bags, so the best one you have goes on."], 1, 0.4, 0.4, true)
 			end
 		end
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(string.format(L["Click: choose (%d to pick from)"], plan and plan.options or 0), 0.6, 0.8, 1)
-		GameTooltip:AddLine(L["Right-click: back to Automatic"], 0.6, 0.8, 1)
+		if plan and (plan.how == "chosen" or plan.how == "kept" or plan.how == "missing" or plan.lost) then
+			GameTooltip:AddLine(L["Right-click: back to Automatic"], 0.6, 0.8, 1)
+		end
 		if self.link then
 			GameTooltip:AddLine(L["Shift-click: link it in chat"], 0.6, 0.8, 1)
 		end
 		GameTooltip:Show()
 	end)
 	b:SetScript("OnLeave", GameTooltip_Hide)
+end
+
+-- A slot's icon: its item's quality round it, and a soft glow when it will change with the outfit.
+local function AddSlotIcon(b, size)
+	b.well = b:CreateTexture(nil, "BACKGROUND", nil, 1)
+	b.well:SetSize(size, size)
+	b.well:SetColorTexture(0, 0, 0, 0.5)
+	b.icon = ns.UI.Icon(b, size - 4)
+	b.icon:SetPoint("CENTER", b.well)
+	b.border = b:CreateTexture(nil, "OVERLAY")
+	b.border:SetAllPoints(b.well)
+	b.border:SetTexture("Interface\\Common\\WhiteIconFrame")
+	b.glow = b:CreateTexture(nil, "OVERLAY", nil, 1)
+	b.glow:SetPoint("CENTER", b.well)
+	b.glow:SetSize(size * 1.8, size * 1.8)
+	b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	b.glow:SetBlendMode("ADD")
+	b.glow:SetVertexColor(0.3, 1, 0.4, 0.8)
+	b.glow:Hide()
+end
+
+-- A fishing slot, across the left column: its icon, the item over the slot's name, and its Fishing.
+local function SlotRow(parent, info, index, y)
+	local b = CreateFrame("Button", nil, parent)
+	b.info = info
+	b:SetPoint("TOPLEFT", EDGE, y)
+	b:SetPoint("TOPRIGHT", -EDGE, y)
+	b:SetHeight(ROW)
+	ns.UI.RowBackground(b, index)
+	b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	AddSlotIcon(b, ICON)
+	b.well:SetPoint("LEFT", 8, 0)
+	b.bonus = ns.UI.Text(b, "GameFontNormalLarge")
+	b.bonus:SetPoint("RIGHT", -10, 0)
+	b.bonus:SetWidth(44)
+	b.bonus:SetJustifyH("RIGHT")
+	b.item = ns.UI.Text(b, "GameFontHighlight")
+	b.item:SetPoint("BOTTOMLEFT", b.well, "RIGHT", 10, 1)
+	b.item:SetPoint("RIGHT", b.bonus, "LEFT", -4, 0)
+	b.item:SetWordWrap(false)
+	b.name = ns.UI.Text(b)
+	b.name:SetPoint("TOPLEFT", b.well, "RIGHT", 10, -3)
+	b.name:SetPoint("RIGHT", b.bonus, "LEFT", -4, 0)
+	b.name:SetWordWrap(false)
+	b.name:SetTextColor(0.72, 0.66, 0.55)
+	AddSlotScripts(b, "ANCHOR_RIGHT")
+	return b
+end
+
+-- Any other slot, under your character: its icon alone, the rest in its tooltip.
+local function SlotIcon(parent, info, x, y)
+	local b = CreateFrame("Button", nil, parent)
+	b.info = info
+	b:SetSize(STRIP, STRIP)
+	b:SetPoint("TOPLEFT", x, y)
+	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	AddSlotIcon(b, STRIP)
+	b.well:SetPoint("CENTER")
+	b.bonus = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
+	b.bonus:SetPoint("BOTTOMRIGHT", -2, 2)
+	AddSlotScripts(b, "ANCHOR_TOP")
 	return b
 end
 
@@ -288,22 +313,20 @@ local function Paint(b, plan)
 	b.icon:SetAlpha(icon and 1 or 0.5)
 	local quality = id and C_Item.GetItemQualityByID(id)
 	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-	if color then
+	if plan.how == "missing" then
+		b.border:SetVertexColor(1, 0.2, 0.2)
+	elseif color then
 		b.border:SetVertexColor(color.r, color.g, color.b)
-		b.border:Show()
-	else
-		b.border:Hide()
 	end
+	b.border:SetShown(plan.how == "missing" or color ~= nil)
 	b.glow:SetShown(plan.changes and true or false)
-	b.bonus:SetText((plan.bonus or 0) > 0 and ("+" .. plan.bonus) or "")
-	b.name:SetText(ns.Gear.SlotName(b.info.name))
-	local name = ItemName(plan.link)
-	b.item:SetText(name and ((color and color.hex or "|cffffffff") .. name .. "|r") or (GREY .. L["Empty|r"]))
-	local how = HOW_TEXT[plan.how]
-	b.how:SetText((how and (how[1] .. L[how[2]]) or "") .. (plan.changes and (GOOD .. L["  · goes on|r"]) or ""))
-	-- The card, as tall as its words.
-	local words = (b.name:GetStringHeight() or 12) + 2 + (b.item:GetStringHeight() or 12) + 2 + (b.how:GetStringHeight() or 12)
-	b.card:SetHeight(math.max(SLOT, words) + 12)
+	b.bonus:SetText((plan.bonus or 0) > 0 and (GOOD .. "+" .. plan.bonus .. "|r") or "")
+	if b.item then
+		local name = ItemName(plan.link)
+		b.item:SetText(name and ((color and color.hex or "|cffffffff") .. name .. "|r") or (GREY .. L["Nothing yet"] .. "|r"))
+		local state = StateText(plan)
+		b.name:SetText(ns.Gear.SlotName(b.info.name) .. (state and SEP .. state or ""))
+	end
 end
 
 -- The model's view: kept across refreshes, so a bag change doesn't spin it back.
@@ -316,6 +339,79 @@ local function ApplyView(model)
 	end
 end
 
+-- Whether the outfit matters where you are: in a few words, and in full for the tooltip. Lures are left
+-- out of it, as they run out and the outfit doesn't.
+local function ZoneText(zone, without, with)
+	local needed = ns.Plan.Needed(zone)
+	if not (needed and with) then
+		return GREY .. L["not known yet"] .. "|r", L["OneCast doesn't know how much Fishing this zone needs yet."]
+	end
+	local tip = string.format(L["It needs %d Fishing. Without a lure you have %d in your own gear and %d in this outfit."],
+		needed, without, with)
+	if without >= needed then
+		return GOOD .. L["enough Fishing without it"] .. "|r", tip
+	elseif with >= needed then
+		return "|cffffffff" .. string.format(L["%d short, the outfit covers it"], needed - without) .. "|r", tip
+	end
+	return RED .. string.format(L["%d short, even with it"], needed - with) .. "|r", tip
+end
+
+local function RefreshSummary(outfit, worn, changes, chosenMissing)
+	local f = frame
+	local rank, modifier, _
+	if ns.Stats and ns.Stats.FishingSkill then
+		rank, _, modifier = ns.Stats.FishingSkill()
+	end
+	local now = rank and rank + (modifier or 0)
+	local with = now and now + outfit - worn
+	f.tiles[1].value:SetText(now or "-")
+	f.tiles[2].value:SetText(with and (with > now and GOOD .. with .. "|r" or with) or "+" .. outfit)
+	f.tiles[3].value:SetText(changes)
+	local zone = ns.Stats.CurrentZone()
+	local lure = now and ns.Lure.IsActive() and ns.Lure.Shown()
+	local own = lure and lure.bonus or 0
+	local text, tip = ZoneText(zone, now and now - worn - own, with and with - own)
+	f.zone.label:SetText(zone or L["Here"])
+	f.zone.value:SetText(text)
+	f.zone.extra = { tip = function(tooltip)
+		tooltip:SetText(zone or L["Here"], 1, 0.82, 0)
+		tooltip:AddLine(tip, 1, 1, 1, true)
+	end }
+
+	local locked, saved = ns.Gear.Locked(), ns.Gear.HasSaved() and true or false
+	local both = saved and changes > 0
+	f.wear:SetShown(changes > 0 or not saved)
+	f.wear:SetEnabled(not locked and changes > 0)
+	f.off:SetShown(saved and not both)
+	f.off:SetEnabled(not locked)
+	f.offToo:SetShown(both)
+	f.offToo:SetEnabled(not locked)
+	local width = LEFT - 2 * EDGE
+	for _, b in ipairs({ f.wear, f.off }) do
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", EDGE, f.buttonTop)
+		b:SetSize(both and width - 106 or width, 24)
+	end
+	f.offToo:ClearAllPoints()
+	f.offToo:SetPoint("TOPRIGHT", -EDGE, f.buttonTop)
+
+	local note
+	if locked then
+		note = L["Not in combat: gear can't change until it ends."]
+	elseif chosenMissing then
+		note = RED .. L["A piece you picked isn't in your bags: that slot stays as it is.|r"]
+	elseif outfit == 0 then
+		note = L["No gear with a Fishing bonus yet. The Gear guide says what to get first."]
+	elseif changes == 0 then
+		note = L["You're wearing all of it already."]
+	elseif not ns.HasFishingPole() and ns.db.autoEquip and ns.db.fishingOutfit then
+		note = L["Or press your cast key: it goes on with the pole."]
+	elseif not ns.HasFishingPole() and ns.db.autoEquip then
+		note = L["The cast key only puts the pole on, unless you tick the option below."]
+	end
+	f.note:SetText(note or "")
+end
+
 local function CreateWindow()
 	local UI = ns.UI
 	local f, inset = UI.CreatePage("OneCastWardrobeFrame", L["Fishing wardrobe"],
@@ -325,7 +421,7 @@ local function CreateWindow()
 	local outfit = CreateFrame("Frame", nil, inset)
 	outfit:SetAllPoints()
 	f.outfit = outfit
-	f.catalog = ns.Journey.GearView(inset, WIDTH)
+	f.catalog = ns.Journey.GearView(inset)
 	f.catalog:Hide()
 	f.Tabs, f.tab = {}, "outfit"
 	for i, tab in ipairs({ { "outfit", L["Outfit"] }, { "gear", L["Gear guide"] } }) do
@@ -351,32 +447,154 @@ local function CreateWindow()
 		PanelTemplates_SetNumTabs(f, #f.Tabs)
 	end
 
-	-- The slots, down both sides like the character sheet and spread over its full height: six
-	-- on the left, four and the pole on the right, the pole on the bottom row.
+	-- What the outfit does for you: your Fishing now and with it, and whether that matters where you are.
+	local left = CreateFrame("Frame", nil, outfit)
+	left:SetPoint("TOPLEFT")
+	left:SetPoint("BOTTOMLEFT")
+	left:SetWidth(LEFT)
+	local y = -GAP
+	UI.SectionHeader(left, y).text:SetText(L["What it brings you"])
+	y = y - HEADER
+	f.tiles = {}
+	for i, caption in ipairs({ L["Fishing now"], L["with the outfit"], L["to put on"] }) do
+		f.tiles[i] = UI.StatTile(left, i, y)
+		f.tiles[i].caption:SetText(caption)
+	end
+	f.tiles[1].tooltip = L["Your Fishing right now, with everything that adds to it."]
+	f.tiles[2].tooltip = L["Your Fishing with this pole and outfit on, and the lure and food you have on now."]
+	f.tiles[3].tooltip = L["How many pieces change when the outfit goes on. They glow below."]
+	y = y - 44 - 4
+	f.zone = UI.StatRow(left, 1, y)
+	f.zone:SetHeight(22)
+	y = y - 22 - GAP
+
+	-- The one button: the outfit on, or your own gear back. With some of it on and more to come, both.
+	local function GearButton(b, title, text)
+		b:SetText(title)
+		b:SetMotionScriptsWhileDisabled(true)
+		b:SetScript("OnEnter", function(self)
+			GameTooltip:SetOwner(self, "ANCHOR_TOP")
+			GameTooltip:SetText(title)
+			GameTooltip:AddLine(text, 1, 1, 1, true)
+			if ns.Gear.Locked() then
+				GameTooltip:AddLine(L["Not in combat: gear can't change until it ends."], 1, 0.4, 0.4, true)
+			end
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", GameTooltip_Hide)
+		return b
+	end
+	f.buttonTop = y
+	local onTip = L["Put your pole and this outfit on, without casting. Your weapons and what you wore come back with Take it off, or after fishing."]
+	local offTip = L["Put your weapons and what you wore back on."]
+	f.wear = GearButton(CreateFrame("Button", nil, left, "UIPanelButtonTemplate"), L["Wear it now"], onTip)
+	f.off = GearButton(CreateFrame("Button", nil, left, "UIPanelButtonTemplate"), L["Take it off"], offTip)
+	f.offToo = GearButton(UI.GoldButton(left, 100, 24), L["Take it off"], offTip)
+	f.wear:SetScript("OnClick", function()
+		ns.Gear.WearNow()
+	end)
+	local function TakeOff()
+		if not ns.Gear.Restore() then
+			ns.Print(L["nothing to take off: your weapons are already on."])
+		end
+	end
+	f.off:SetScript("OnClick", TakeOff)
+	f.offToo:SetScript("OnClick", TakeOff)
+	y = y - 24 - 6
+	f.note = UI.Text(left)
+	f.note:SetPoint("TOPLEFT", EDGE + 4, y)
+	f.note:SetPoint("RIGHT", -EDGE - 4, 0)
+	f.note:SetTextColor(0.72, 0.66, 0.55)
+	f.note:SetWordWrap(true)
+	y = y - 30 - 6
+
+	-- The slots with fishing gear, large; starting over at the header's right.
+	local header = UI.SectionHeader(left, y)
+	header.text:SetText(L["Fishing gear"])
+	f.reset = UI.HeaderButton(header)
+	f.reset:SetPoint("RIGHT", -4, 0)
+	f.reset:SetLabel(nil, L["Reset choices"])
+	f.reset:SetScript("OnClick", function()
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		if OneCastCharDB then
+			OneCastCharDB.outfit, OneCastCharDB.outfitPole = nil, nil
+		end
+		ns.Print(L["wardrobe reset: every slot and the pole are automatic again."])
+		Wardrobe.Refresh()
+	end)
+	f.reset:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(L["Reset choices"])
+		GameTooltip:AddLine(L["Every slot and the pole back to Automatic: the best Fishing bonus in your bags."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.reset:SetScript("OnLeave", GameTooltip_Hide)
+	y = y - HEADER
+	f.pole = SlotRow(left, { name = L["Fishing pole"], pole = true }, 1, y)
 	f.slots = {}
-	local top = -GAP - 4
-	local insetHeight = ns.UI.PAGE_HEIGHT - 60 - 28
-	local columnHeight = insetHeight - GAP - 4 - BOTTOM_ROOM
-	local step = math.floor((columnHeight - SLOT) / (ROWS - 1))
-	for i, info in ipairs(ns.Gear.WARDROBE_SLOTS) do
-		local right = i > ROWS
-		local row = right and (i - ROWS - 1) or (i - 1)
-		local x = right and (WIDTH - 10 - EDGE - SLOT) or EDGE
-		f.slots[#f.slots + 1] = SlotButton(outfit, info, x, top - row * step, right)
+	local others = {}
+	for _, info in ipairs(ns.Gear.WARDROBE_SLOTS) do
+		if FISHING_SLOTS[info.slot] then
+			y = y - ROW
+			f.slots[#f.slots + 1] = SlotRow(left, info, #f.slots + 2, y)
+		else
+			others[#others + 1] = info
+		end
 	end
 
-	-- You, in the middle, wearing it, as tall as the columns. Drag to turn, the wheel zooms,
-	-- double-click resets.
-	local modelLeft = EDGE + SLOT + 8 + LABEL_WIDTH + GAP
-	local model = CreateFrame("DressUpModel", nil, outfit)
-	model:SetPoint("TOPLEFT", modelLeft, top)
-	model:SetSize(MODEL_WIDTH, columnHeight)
+	-- The option, set once and left, at the bottom.
+	UI.SectionHeader(left, -BOTTOM).text:SetText(L["Options"])
+	local line = CreateFrame("Frame", nil, left)
+	line:SetPoint("TOPLEFT", EDGE, -BOTTOM - HEADER)
+	line:SetPoint("TOPRIGHT", -EDGE, -BOTTOM - HEADER)
+	line:SetHeight(22)
+	UI.RowBackground(line, 1)
+	f.auto = CreateFrame("CheckButton", nil, line, "UICheckButtonTemplate")
+	f.auto:SetSize(22, 22)
+	f.auto:SetPoint("LEFT", 2, 0)
+	f.auto.label = UI.Text(line, "OneCastFontNormalSmall")
+	f.auto.label:SetPoint("LEFT", f.auto, "RIGHT", 4, 0)
+	f.auto.label:SetText(L["Wear it with the cast key"])
+	f.auto:SetScript("OnClick", function(self)
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		local setting = ns.optionSettings and ns.optionSettings.fishingOutfit
+		if setting then
+			setting:SetValue(self:GetChecked() and true or false)
+		else
+			ns.db.fishingOutfit = self:GetChecked() and true or false
+		end
+		Wardrobe.Refresh()
+	end)
+	f.auto:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(L["Wear it with the cast key"])
+		GameTooltip:AddLine(L["When the cast key puts your fishing pole on, the outfit goes on with it. Both come off together. With this off, only the pole does."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.auto:SetScript("OnLeave", GameTooltip_Hide)
+
+	-- The other slots, under your character.
+	local right = CreateFrame("Frame", nil, outfit)
+	right:SetPoint("TOPLEFT", LEFT, 0)
+	right:SetPoint("BOTTOMRIGHT")
+	local rightWidth = WIDTH - 10 - LEFT
+	UI.SectionHeader(right, -BOTTOM).text:SetText(L["Everything else you wear"])
+	local step = math.floor((rightWidth - 2 * EDGE - STRIP) / math.max(1, #others - 1))
+	for i, info in ipairs(others) do
+		f.slots[#f.slots + 1] = SlotIcon(right, info, EDGE + (i - 1) * step, -BOTTOM - HEADER)
+	end
+	local modelWidth, modelHeight = rightWidth - 2 * EDGE, BOTTOM - 2 * GAP
+
+	-- You, wearing it. Drag to turn, the wheel zooms, double-click resets: said in its tooltip.
+	local model = CreateFrame("DressUpModel", nil, right)
+	model:SetPoint("TOPLEFT", EDGE, -GAP)
+	model:SetSize(modelWidth, modelHeight)
 	model:EnableMouse(true)
 	model:EnableMouseWheel(true)
 	model.zoom, model.facingNow = 1, 0
 	local floor = model:CreateTexture(nil, "BACKGROUND")
 	floor:SetPoint("BOTTOM", 0, -6)
-	floor:SetSize(MODEL_WIDTH * 0.9, 40)
+	floor:SetSize(modelWidth * 0.7, 40)
 	floor:SetTexture("Interface\\Buttons\\WHITE8x8")
 	if floor.SetGradient and CreateColor then
 		floor:SetGradient("VERTICAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
@@ -389,6 +607,7 @@ local function CreateWindow()
 	end
 	model:SetScript("OnMouseDown", function(self, button)
 		if button == "LeftButton" then
+			GameTooltip:Hide()
 			self.turning = GetCursorPosition()
 			self.facing = self:GetFacing() or 0
 		end
@@ -420,19 +639,16 @@ local function CreateWindow()
 		ApplyView(self)
 	end)
 	f.model = model
-	-- At the model's foot: how to move it. With a controller, the right stick stays the camera's here:
-	-- there's nothing to select in the model, so it never takes the stick to zoom.
-	f.modelHint = outfit:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
-	f.modelHint:SetPoint("BOTTOM", model, "BOTTOM", 0, 2)
-	f.modelHint:SetDrawLayer("OVERLAY", 7)
-	-- Within the model's width, over two lines: wider, it ran under the slots beside it.
-	f.modelHint:SetWidth(MODEL_WIDTH - 8)
-	f.modelHint:SetWordWrap(true)
-	f.modelHint:SetJustifyH("CENTER")
-	f.modelHint:SetText(L["Drag to turn  ·  wheel to zoom\ndouble-click to reset"])
+	model:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT", -200, 60)
+		GameTooltip:SetText(L["Your character"], 1, 0.82, 0)
+		GameTooltip:AddLine(L["Drag to turn  ·  wheel to zoom\ndouble-click to reset"], 0.6, 0.8, 1)
+		GameTooltip:Show()
+	end)
+	model:SetScript("OnLeave", GameTooltip_Hide)
 
 	-- At the model's head: the outfit, or what you wear now.
-	f.compare = ns.UI.GoldButton(outfit, 150, 20)
+	f.compare = UI.GoldButton(right, 170, 22)
 	f.compare:SetPoint("TOP", model, "TOP", 0, 0)
 	f.compare:SetFrameLevel(model:GetFrameLevel() + 2)
 	f.compare:SetScript("OnClick", function()
@@ -447,98 +663,24 @@ local function CreateWindow()
 	end)
 	f.compare:SetScript("OnLeave", GameTooltip_Hide)
 
-	-- The pole: the right side's last slot.
-	local poleInfo = { name = L["Fishing pole"], pole = true }
-	local poleRow = ROWS - 1 -- level with Wrist, a little apart from the armour
-	f.pole = SlotButton(outfit, poleInfo, WIDTH - 10 - EDGE - SLOT, top - poleRow * step, true)
-
-	-- The summary, on the window's card: your Fishing now and with the outfit, or what to look for.
-	f.summary = ns.UI.Card(outfit)
-	f.summary:SetPoint("BOTTOMLEFT", EDGE, 46)
-	f.summary:SetPoint("BOTTOMRIGHT", -EDGE, 46)
-	f.summary:SetHeight(46)
-	f.total = f.summary:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	f.total:SetPoint("TOP", 0, -8)
-	f.total:SetWidth(WIDTH - 60)
-	f.totalNote = f.summary:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.totalNote:SetPoint("TOP", f.total, "BOTTOM", 0, -4)
-	f.totalNote:SetWidth(WIDTH - 60)
-	f.totalNote:SetWordWrap(true)
-
-	f.wear = CreateFrame("Button", nil, outfit, "UIPanelButtonTemplate")
-	f.wear:SetSize(150, 24)
-	f.wear:SetPoint("BOTTOMRIGHT", outfit, "BOTTOM", -4, 14)
-	f.wear:SetText(L["Wear it now"])
-	f.wear:SetScript("OnClick", function()
-		ns.Gear.WearNow()
+	-- The bottom bar's Options button, as on the stats window.
+	local options = UI.IconButton(f, "Options", L["Options"], function()
+		ns.Hub.ShowOptions()
 	end)
-	f.off = CreateFrame("Button", nil, outfit, "UIPanelButtonTemplate")
-	f.off:SetSize(150, 24)
-	f.off:SetPoint("BOTTOMLEFT", outfit, "BOTTOM", 4, 14)
-	f.off:SetText(L["Take it off"])
-	f.off:SetScript("OnClick", function()
-		if not ns.Gear.Restore() then
-			ns.Print(L["nothing to take off: your weapons are already on."])
-		end
-	end)
-	for _, b in ipairs({ f.wear, f.off }) do
-		b:SetMotionScriptsWhileDisabled(true)
-		b:SetScript("OnEnter", function(self)
-			GameTooltip:SetOwner(self, "ANCHOR_TOP")
-			if self == f.wear then
-				GameTooltip:SetText(L["Wear it now"])
-				GameTooltip:AddLine(L["Put your pole and this outfit on, without casting. Your weapons and what you wore come back with Take it off, or after fishing."], 1, 1, 1, true)
-			else
-				GameTooltip:SetText(L["Take it off"])
-				GameTooltip:AddLine(L["Put your weapons and what you wore back on."], 1, 1, 1, true)
-			end
-			if ns.Gear.Locked() then
-				GameTooltip:AddLine(L["Not in combat: gear can't change until it ends."], 1, 0.4, 0.4, true)
-			elseif self == f.off and not ns.Gear.HasSaved() then
-				GameTooltip:AddLine(L["Nothing to take off: your weapons are on."], 0.6, 0.6, 0.6, true)
-			end
-			GameTooltip:Show()
-		end)
-		b:SetScript("OnLeave", GameTooltip_Hide)
-	end
-
-	-- Along the bottom: whether it goes on with the pole, and starting over.
-	f.auto = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
-	f.auto:SetSize(22, 22)
-	f.auto:SetPoint("BOTTOMLEFT", 8, 3)
-	f.auto.label = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.auto.label:SetPoint("LEFT", f.auto, "RIGHT", 2, 0)
-	f.auto.label:SetText(L["Wear it whenever the cast key puts your pole on"])
-	f.auto:SetScript("OnClick", function(self)
-		local setting = ns.optionSettings and ns.optionSettings.fishingOutfit
-		if setting then
-			setting:SetValue(self:GetChecked() and true or false)
-		else
-			ns.db.fishingOutfit = self:GetChecked() and true or false
-		end
-	end)
-	f.reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	f.reset:SetSize(120, 20)
-	f.reset:SetPoint("BOTTOMRIGHT", -24, 5)
-	f.reset:SetText(L["Reset choices"])
-	f.reset:SetScript("OnClick", function()
-		if OneCastCharDB then
-			OneCastCharDB.outfit, OneCastCharDB.outfitPole = nil, nil
-		end
-		ns.Print(L["wardrobe reset: every slot and the pole are automatic again."])
-		Wardrobe.Refresh()
-	end)
-	f.reset:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip:SetText(L["Reset choices"])
-		GameTooltip:AddLine(L["Every slot and the pole back to Automatic: the best Fishing bonus in your bags."], 1, 1, 1, true)
-		GameTooltip:Show()
-	end)
-	f.reset:SetScript("OnLeave", GameTooltip_Hide)
+	options:SetPoint("BOTTOMRIGHT", -22, 3)
 
 	f:SetScript("OnShow", function()
 		f.showWorn = false
 		Wardrobe.Refresh()
+	end)
+	-- Another zone, or fishing food: the numbers only, since dressing the model again would make it blink.
+	local numbers = CreateFrame("Frame", nil, f)
+	numbers:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	numbers:RegisterUnitEvent("UNIT_AURA", "player")
+	numbers:SetScript("OnEvent", function()
+		if f:IsShown() and f.tab == "outfit" and f.sums then
+			RefreshSummary(unpack(f.sums))
+		end
 	end)
 	local events = CreateFrame("Frame", nil, f)
 	events:RegisterEvent("BAG_UPDATE_DELAYED")
@@ -569,9 +711,6 @@ function Wardrobe.Refresh()
 	local gear = frame.tab == "gear"
 	frame.outfit:SetShown(not gear)
 	frame.catalog:SetShown(gear)
-	frame.auto:SetShown(not gear)
-	frame.auto.label:SetShown(not gear)
-	frame.reset:SetShown(not gear)
 	if PanelTemplates_SetTab then
 		PanelTemplates_SetTab(frame, gear and 2 or 1)
 	end
@@ -585,10 +724,10 @@ function Wardrobe.Refresh()
 	end
 	ApplyView(model)
 	local outfit, worn, changes, chosenMissing = 0, 0, 0, false
-	for _, b in ipairs(frame.slots) do
-		local plan = Plan(b.info.slot)
+	local function Add(b, plan)
 		Paint(b, plan)
-		outfit = outfit + (plan.bonus or 0)
+		-- A pick that isn't in your bags leaves the slot as it is.
+		outfit = outfit + (plan.how == "missing" and plan.worn and plan.worn.bonus or plan.bonus or 0)
 		worn = worn + (plan.worn and plan.worn.bonus or 0)
 		changes = changes + (plan.changes and 1 or 0)
 		chosenMissing = chosenMissing or plan.how == "missing"
@@ -596,56 +735,15 @@ function Wardrobe.Refresh()
 			model:TryOn(plan.link)
 		end
 	end
-	local pole = PolePlan()
-	Paint(frame.pole, pole)
-	outfit = outfit + (pole.bonus or 0)
-	worn = worn + (pole.worn and pole.worn.bonus or 0)
-	changes = changes + (pole.changes and 1 or 0)
-	if not frame.showWorn and pole.link and pole.how ~= "missing" and model.TryOn then
-		model:TryOn(pole.link)
+	for _, b in ipairs(frame.slots) do
+		Add(b, Plan(b.info.slot))
 	end
+	Add(frame.pole, PolePlan())
 	frame.compare:SetText(frame.showWorn and L["What you wear now"] or L["Your fishing outfit"])
-
-	-- Your Fishing now, and with the outfit on.
-	local rank, modifier
-	if ns.Stats and ns.Stats.FishingSkill then
-		local _
-		rank, _, modifier = ns.Stats.FishingSkill()
-	end
-	local gain = outfit - worn
-	if outfit > 0 and rank then
-		local now = rank + (modifier or 0)
-		if gain > 0 then
-			frame.total:SetText(string.format(L["Fishing %d %s->|r %s%d|r with this outfit  %s(+%d from gear)|r"],
-				now, GREY, GOOD, now + gain, GREY, outfit))
-		else
-			-- Nothing to gain: an arrow from a number to itself says nothing.
-			frame.total:SetText(string.format(L["Fishing %d  %s+%d from this outfit|r"], now, GOOD, outfit))
-		end
-	elseif outfit > 0 then
-		frame.total:SetText(string.format(L["This outfit: %s+%d Fishing|r"], GOOD, outfit))
-	else
-		frame.total:SetText(GREY .. L["No gear with a Fishing bonus yet.|r"])
-	end
-	if outfit == 0 then
-		frame.totalNote:SetText(GREY .. L["A fishing hat, Nat Pagle's boots or gloves with the Fishing enchant in your bags show up here, and go on with your pole.|r"])
-	elseif chosenMissing then
-		frame.totalNote:SetText(RED .. L["A piece you picked isn't in your bags: that slot stays as it is.|r"])
-	elseif changes == 0 then
-		frame.totalNote:SetText(GREY .. L["You're wearing all of it already.|r"])
-	else
-		frame.totalNote:SetText(string.format(changes == 1 and L["%s%d piece goes on with the pole, glowing above.|r"]
-			or L["%s%d pieces go on with the pole, glowing above.|r"], GREY, changes))
-	end
-
-	-- The summary's card, as tall as its words.
-	frame.summary:SetHeight(8 + (frame.total:GetStringHeight() or 14) + 4 + (frame.totalNote:GetStringHeight() or 12) + 10)
-
-	local locked = ns.Gear.Locked()
-	frame.wear:SetEnabled(not locked)
-	frame.off:SetEnabled(not locked and ns.Gear.HasSaved())
+	frame.sums = { outfit, worn, changes, chosenMissing }
+	RefreshSummary(outfit, worn, changes, chosenMissing)
 	local any = OneCastCharDB and (OneCastCharDB.outfitPole or (OneCastCharDB.outfit and next(OneCastCharDB.outfit)))
-	frame.reset:SetEnabled(any and true or false)
+	frame.reset:SetShown(any and true or false)
 	frame.auto:SetChecked(ns.db and ns.db.fishingOutfit and true or false)
 end
 

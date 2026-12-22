@@ -47,9 +47,10 @@ Say what you're after, and OneCast says where to fish. Open it from its tab, or 
 Some fish keep hours. This page shows which are in, for how long, and when each is at its best. Open it from its tab, or type `/onecast biting`.
 
 - **Nightfin Snapper, Sunscale Salmon, Stonescale Eel, Winter Squid and Summer Bass:** each with its day drawn out, its season if it has one, and where you can catch it with your Fishing.
-- **Where you are:** everything that bites in your zone at this hour, commonest first.
+- **Where you are:** everything that bites in your zone at this hour, commonest first, with what an hour of it is worth.
+- **Where to go:** the best zones for those fish right now. Click one to plan for it.
 - **In the collection too:** each of these fish says on its own page whether it's biting right now. Click that for this page.
-- **Tell me:** tick a fish, and a card says when it starts biting and when it's at its best. Turn the cards off in **Options > Alerts**.
+- **Tell me:** click a fish's bell, and a card says when it starts biting and when it's at its best. Turn the cards off in **Options > Alerts**.
 
 The hours are Classic's, in realm time. Catch a fish at an hour when it shouldn't bite, and the page learns it.
 
@@ -57,9 +58,9 @@ The hours are Classic's, in realm time. Catch a fish at an hour when it shouldn'
 ![The stats window's Session tab: the Fishing bar, the zone's status, fish, vendor and auction gold per hour, Luremaster's extra fish, your Fishing with gear, and each catch with its share and value, with what opened trunks held under them](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/stats.png?v=1.0.8)
 
 A stats window that opens as you cast, with three tabs:
-- **Session:** fish per hour against your best, gold per hour, how many got away, what's **new for your collection**, your skill gained and how long until the next point. Each catch shows what it's worth.
-- **Spots:** is this zone worth it? Its fish and gold per hour and every lake, coast and river you've fished here, best first. Click one for a waypoint. Pick a fish (or Ctrl-click one anywhere) to see where it bites best and when you last caught it.
-- **Records:** personal bests, your notable catches (rares, wanted fish and new ones for your collection), lifetime totals and every past session.
+- **Session:** fish per hour against your best, gold per hour and what the session's worth so far, how many got away, your lure and food counting down and what's **new for your collection**. The Fishing bar on top has your skill gained and the catches to the next point; the zone strip under it says whether fish will get away, and how many of the zone's fish you've caught (click for the rest). Each catch shows its count, share and worth, and a trunk the best of what was inside it (click for the rest).
+- **Spots:** is this zone worth it? Its fish and gold per hour, your best spot here, where the zone ranks among yours by gold, and every lake, coast and river you've fished here, best first. A ~ marks numbers from under 15 minutes of fishing. Click a spot for a waypoint. Or pick a fish, sorted by the gold an hour it brings in (or Ctrl-click one anywhere), to see where it bites best and when you last caught it.
+- **Records:** personal bests with where and when you set them, your best catch and lifetime totals. The list under them shows every past session, your notable catches (firsts, rares and wanted fish, each once), or your zones, best gold first.
 
 And around it:
 - **What was inside:** open a trunk, crate or clam you fished up and its contents are counted, valued and drawn under it as a tree.
@@ -76,12 +77,12 @@ And around it:
 ![Mini mode: your Fishing with what your gear adds, whether fish get away in this zone, your catches and fish per hour, and your latest catch, with Done fishing beside the close button](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/mini.png?v=1.0.8)
 
 ### 🧰 The tackle box
-![The tackle box: choose a lure (or none), apply it with the cast key, your fish per hour with and without one, Luremaster's chance, and fishing food to eat](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/tackle-box.png?v=1.0.8)
+![The tackle box: choose a lure (or none), apply it with the cast key, what it brings you, and fishing food to eat](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/tackle-box.png?v=1.0.8)
 
 - A small button appears while your pole is on, showing your lure, how many you have and the time left. It pulses when the lure is about to run out.
 - **You choose the lure** for each character, so a rare one is only spent if you pick it. Or pick **Best I can use** if you don't mind spending them.
 - Left-click to apply, use the Apply lure key, or turn on **Apply with the cast key** so your key applies the lure, then casts on the next press.
-- Compare your **fish per hour with and without a lure**.
+- See **what a lure brings you**: your extra fish so far, about what one more lure should be worth where you are, and what it costs at auction. It also says whether you need a lure to land the fish there.
 - A nudge at a vendor selling your lure when you have fewer than 5.
 - **Luremaster:** WoW Forever's Legacy tree talent gives up to a 50% chance of an extra fish while a lure is on. OneCast counts the extra fish it gives you, shows its chance in the tackle box, and tells you once when your lure runs out.
 - **Fishing food:** some of Forever's cooked fish (Rockscale Cod, Filet of Redgill and more) make you Well Fed with up to +18 Fishing for 15 minutes. The tackle box shows the buff's time left and has a button to eat the best you have, chat reminds you when it wears off, and a zone you're just short for names the food that would cover it.
@@ -96,25 +97,26 @@ And around it:
 ### 📖 The fishing collection
 ![The collection book: every fish, with the ones you've caught in colour and how many](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/collection.png?v=1.0.8)
 
-![The Treasure tab: chests, crates, trunks, the Rumsey Rums and The 1 Ring, with the ones you've fished up in colour](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/treasure.png?v=1.0.8)
+![The treasure: chests, crates, trunks, the Rumsey Rums and The 1 Ring, with the ones you've fished up in colour](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/treasure.png?v=1.0.8)
 
 ![A fish's page: what it is and how rare, your catches on each character, by day and at night, every zone it's caught in with your catches and the skill each needs, a map, and the recipes it's used in with their sellers](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/fish-page.png?v=1.0.8)
 
 - **Every fish in WoW Forever** and the **treasure** you can fish up: 114 catches across fish, special catches, trophy fish, bloated fish and treasure like **The 1 Ring** and the **Rumsey Rums**. Shared across all your characters, including what you caught before installing.
 - **How rare is it?** Every catch has a rarity, from Common to Very rare, with its odds (The 1 Ring is about 1 in 2,000 catches), zone by zone.
-- **New catch card:** catch something none of your characters has caught before and a card drops in at the top of the screen, with how rare it is and your collection's progress. Click it to open its page, or Shift-click to link it in chat. Rare and wanted catch alerts use the same card (or the raid warning, if you prefer), and **Options → Alerts → Move** places the cards and the skill-up pop-up on a snapping grid.
+- **New catch card:** catch something none of your characters has caught before and a card drops in at the top of the screen, with how rare it is, what it's worth and your collection's progress. Click it to open its page, or Shift-click to link it in chat. Rare and wanted catch alerts use the same card (or the raid warning, if you prefer), and **Options → Alerts → Move** places the cards and the skill-up pop-up on a snapping grid.
 - **Who caught it:** a catch's tooltip says how rare it is and which of your characters caught it, in your bags, chat links or the auction house.
-- **Its own page:** your catches on every character, when and where you first caught it, every zone it's caught in on a **map**, and the **recipes** it's used in, with who sells each recipe and a waypoint to the nearest seller.
+- **Its own page:** your catches on every character, when and where you first caught it, every zone it's caught in, the best odds first, with a **map**, and the **recipes** it's used in, with who sells each recipe and a waypoint to the nearest seller.
 - **Search everything:** catches, zones, pools, recipes, gear, ranks and settings, from the collection's search box or `/onecast search`.
+- **How close are you?** How many you've caught, how many more your Fishing already covers, and the zone with the most of those.
 - **Filter by zone:** show what's missing, what's **in reach** of your skill, or just the rare catches.
 - Catch something none of your characters has and chat tells you it's **new for your collection**.
 - **What's in a pool:** hover a fishing pool and its tooltip lists what it gives, what you haven't caught yet, and what a catch there is worth next to open water.
 - **Remembered pools:** cast at a pool and the spot is marked on the book's zone maps.
 
 ### 🗺️ Where to fish next
-![The Zones tab: a ladder of Fishing levels with yours marked on it, each level's zones and how many of their fish you've caught, and what's still to catch](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/zones.png?v=1.0.8)
+![The Zones tab: every zone with the Fishing it needs and how many of its fish you've caught, and what's still to catch in the one picked](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/zones.png?v=1.0.8)
 
-- **Zones tab:** a ladder of every zone by the Fishing it needs, with your skill marked on it and how many of each rung's fish you've caught. Click a zone to see its fish.
+- **Zones tab:** every zone, easiest first, with the Fishing it needs and how many of its fish you've caught. Click one to see what's still to catch there, likeliest first.
 - **Is this zone right for you?** A skill bar shows your Fishing, with your gear, lure and food included, and whether fish will get away here. Short of a zone's level? OneCast names a lure in your bags that would cover it.
 - Zones without a known level are judged from your own catches and getaways.
 - **On the world map:** a zone's fishing level, how your skill stands and your fish caught there, and what an hour there is worth, on a card you can drag anywhere and size with Ctrl + mouse wheel.
@@ -134,24 +136,26 @@ And around it:
 ### 👒 The fishing wardrobe
 ![The fishing wardrobe: each slot's fishing item around your character wearing the outfit, the pole, and the Fishing it adds](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/wardrobe.png?v=1.0.8)
 
-- Choose what you fish in, slot by slot, on a page laid out like the character sheet, with your character wearing it.
-- Each slot takes the best Fishing bonus in your bags, an item you pick, or what you're wearing. Pick the pole too.
-- See your Fishing with the outfit against what you wear now.
+- Choose what you fish in: the pole, head, hands and feet have fishing gear, and every other slot is there for looks, with your character wearing it all.
+- Each slot takes the best Fishing bonus in your bags, an item you pick, or what you're wearing. The pole does too.
+- See your Fishing now and with the outfit, and whether you need it where you are.
 - It goes on with the pole and comes off with your weapons.
 
 ![The Gear guide: every fishing pole and piece of fishing gear as cards, with its Fishing bonus, whether you have it and where it comes from, and the best you have for each slot](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/gear-guide.png?v=1.0.8)
 
-- **Gear guide:** every fishing pole and piece of fishing gear, with its Fishing bonus, whether you have it, and where it comes from. Click a card for a **waypoint** to where you get it: the quest giver, the rare that drops it, Booty Bay's prize vendors, or the nearest fishing vendor on your side. Right-click for its Wowhead page and its source's. Gear only the other faction can get is left out.
+- **Gear guide:** your next upgrade, the fishing gear you have and what it adds up to, and what else would add to it, with where it comes from. What wouldn't help is folded away. Click one for a **waypoint** to where you get it: the quest giver, the rare that drops it, Booty Bay's prize vendors, or the nearest fishing vendor on your side. Right-click for its Wowhead page and its source's. Gear only the other faction can get is left out.
 
 ### 🧭 Fisherman's journey
 ![Fisherman's journey: Apprentice to Artisan, each with how to learn it, where to fish and what it needs, Show on map for Expert's book and Nat Pagle, and your progress to your cap](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/journey.png?v=1.0.8)
 
-- The four Fishing ranks, Apprentice to Artisan: where you stand and how many catches to your cap, and for each rank how and where to learn it and where to fish at that stage.
-- **Show on map** sets a waypoint to Expert's book in Booty Bay and to Nat Pagle for the Artisan quest. Nat's four fish tick off as you catch them.
-- **Luremaster:** under the ranks, the Legacy system's fishing perk: whether you've learned it, your rank (25% or 50% chance of an extra fish while a lure is on), and how many extra fish it's given you.
+- **Where you stand:** points and catches to your cap, and your next Fishing rank with everything it asks for ticked off as you get it: level, skill, gold and where to go.
+- **Where to fish now:** the zones for your rank and the Fishing each needs. Click one to see what's still to catch there. With every rank learned, it's the zones where fish still get away, and your next piece of gear.
+- **Cooking** has its own tab: its ranks, the fish recipes that still give you points, surest first (or once you're at 300, those left to learn and who sells them), and your fishing food.
+- **Show on map** sets a waypoint to Expert's book in Booty Bay and to Nat Pagle for the Artisan quest. Nat's four fish are listed with where each bites, ticked as you catch them.
+- **Luremaster:** the Legacy system's fishing perk: your rank in it (25% or 50% chance of an extra fish while a lure is on), and how many extra fish it's given you.
 
 ### 🏅 Fishing achievements
-Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies, zones, pools, treasure and the Extravaganza. Open them from their tab, or type `/onecast achievements`.
+Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies, zones, pools, treasure and the Extravaganza. The page leads with how many you've earned, the closest one and the last one, and says what's left of each. Click one to go to the page that helps with it. Open them from their tab, or type `/onecast achievements`.
 
 - The page opens on the ones **you've nearly earned**, with a bar for each. Hover one to see its steps, or what's left to catch.
 - **What you've already done counts**, and all your characters count together, each from the next time it logs in.
@@ -160,26 +164,27 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 ### 🏕️ Fishing at camp
 ![The Camp page: the Fish Bowl, Fishing Rack and Fishing Hut with their reagents and where the blueprints drop, your camp buff right now, the campfires, and what you caught with each buff on](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/camp.png?v=1.0.8)
 
-- A **Camp page** for Forever's fishing crafts: the **Fish Bowl**, **Fishing Rack** and **Fishing Hut**, with what each does, whether you've learned it, and your reagents against what it takes.
+- A **Camp page** for Forever's fishing crafts: the **Fish Bowl**, **Fishing Rack** and **Fishing Hut**, with what each does, whether you've learned it, your reagents against what it takes, and what they cost at auction. A line at the top says what to do next.
+- **Do the buffs pay off?** What a catch is worth with Uncommon or Rare Fishing on, against without in the same zones, and everything you've caught with each, with the extras marked.
 - **Where the blueprints drop**, with a click for a waypoint to the dungeon's entrance.
 - The Fishing Rack's **Camper's Lure** (+60 Fishing for 5 minutes) is one of the tackle box's lures, so the cast key can put it on. Turn on **Use conjured lures first** and your conjured lures (Camper's Lure, "Secret" Bait) go on before your chosen lure while you have them, so the lures you bought last longer.
-- The **campfires**, how many features each holds, and where the Journeyman and Expert blueprints come from.
+- The **campfires**, how many features each holds, which you know, and where the Journeyman and Expert blueprints come from.
 - The **Uncommon or Rare Fishing** buff from a Rack or Hut shows with its time left, and chat tells you when it wears off. What you catch while it's on is kept, to show what its extra rewards really are: Rare Fishing brings up ore, metal bars, herbs, hides and Dream Dust beside the fish, and more trunks.
 
 ### 🏆 Fishing Extravaganza
 ![The Fishing Extravaganza page: when the next contest starts, your last contest, a checklist to get ready, your best Tastyfish spots, the rare fish and their prizes, Jang's prizes and your contest records](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/extravaganza.png?v=1.0.8)
 
-- Its own page: a countdown, the race, a checklist, the rare fish and prizes, and your records.
+- Its own page, which follows the contest: a countdown (with your own time beside the realm's) and a checklist before it, the race while it runs, and your result after.
 - **The race:** your Tastyfish, your pace, and whether 40 will come before the end, in the mini bar and stats window too. An alert and a waypoint to Riggle Bassbait the moment you hold 40.
 - **Get ready:** an hour before, chat says what's missing: Fishing for Stranglethorn, a pole, lures, food, bag space.
-- **Where they bite for you:** your best Stranglethorn spots for Tastyfish, from your own catches.
-- **Prizes:** the first 250 winners get the Arcanite Fishing Pole and a coin for one of Jang's prizes. The page shows which of Jang's and Fishbot 5000's prizes you have.
-- **Your results:** a summary when it ends, your best haul, fastest 40 and wins. Your win is spotted when you hand in.
+- **Where the schools appear:** your best Stranglethorn spots for Tastyfish, then the places Classic's data has for them. Click one to see it on the map.
+- **Prizes:** the first 250 winners get the Arcanite Fishing Pole and a coin for one of Jang's prizes. The page shows which of Jang's and Fishbot 5000's prizes you have, and how many coins the rest take.
+- **Your results:** your last 12 contests, a summary when it ends, your best haul, fastest 40 and wins. Your win is spotted when you hand in.
 
 ### 🎨 Themes
 ![One stats window cut diagonally into five themes, each band in its own colours, with the Fishing bar's water running from blue through gold into fire](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/themes.png?v=1.0.8)
 
-- **33 themes** recolour every OneCast window, the collection book's pages included. Pick one in **Options → Look**, or step through them with `/onecast theme` (or name one: `/onecast theme voldun`).
+- **33 themes** recolour every OneCast window. Pick one in **Options → Look**, or step through them with `/onecast theme` (or name one: `/onecast theme voldun`).
 - Each is a place, not just a palette: its own **scenery** along the foot of each window, **particles** drifting over it (bubbles, snow, rain, embers, fireflies, falling leaves), an **emblem** in the title bar, and its own **water** in the Fishing bar.
 - **Forever**, the default, is the game's own look. **Theme effects** keeps everything (Full), stills the particles (Still), or leaves only the colours. **Reduce motion** stills them too.
 
@@ -209,12 +214,12 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 ![The Options tab: categories on the left, their settings in the middle (the theme, theme effects, side tabs and window scale first), and the one you hover explained on the right](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/options.png?v=1.0.8)
 
 - Built from WoW Forever's own art and UI style, so it looks like part of the game.
-- **One window for everything:** stats, Plan my session, What's biting now, tackle box, wardrobe, collection, Camp, Fisherman's journey, achievements, the Extravaganza, feedback, What's new and options, with side tabs to move between them. Journey and achievements share a tab, as do What's new and feedback. It opens wherever you last dragged it, on the page you had open.
+- **One window for everything:** stats, Plan my session, What's biting now, tackle box, wardrobe, collection, Camp, Fisherman's journey, achievements, fishing log, the Extravaganza, feedback, What's new and options, with side tabs to move between them. Journey, achievements and the fishing log share a tab, as do What's new and feedback. It opens wherever you last dragged it, on the page you had open.
 - **Every setting in the window,** a category at a time, with each one explained beside it as you hover.
 - **Stays open while you need it:** Escape is left to the game's menu and windows, and Done fishing leaves the stats up. Either can close OneCast instead, if you'd rather (**Options → Stats and sessions**).
 - Scale the whole window (drag a corner, Ctrl + mouse wheel, or `/onecast scale`), or lock it in place.
 - Minimap button and addon compartment entry.
-- A **What's new** page shows every update.
+- A **What's new** page shows every update, by month, with a search across all of them.
 
 ![What's new: the versions and what each was about on the left; on the right, 1.3.0 led by Plan my session with a button that opens it, then its changes with links to their pages](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/whats-new.png?v=1.3.0)
 
@@ -224,7 +229,7 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 - **Tackle box:** right-click its button, or `/onecast tackle`. Shift-drag the button to move it.
 - **Catch window:** Pop out on the stats window's list, the **Catch window** setting (Options → Stats and sessions), or `/onecast catches`.
 - **Fishing collection:** its side tab, the book button on the stats page, Shift-click the minimap button, or `/onecast book`.
-- **Options:** the Options tab in the window, or `/onecast`.
+- **Options:** search every setting, see what you've changed and put one back to its default. The Options tab in the window, or `/onecast`.
 - **Key bindings:** cast and reel, Apply lure, Tackle box, Fishing collection, Fishing wardrobe, Fisherman's journey, Re-equip weapons, Done fishing and the OneCast window, under Options → Keybindings → OneCast.
 
 ## Commands
@@ -254,6 +259,7 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 | `/onecast report` | Your data report: fishing numbers to share, to help fill in Forever's |
 | `/onecast pad` | What OneCast sees of your controller, if it isn't behaving |
 | `/onecast achievements` | Fishing achievements |
+| `/onecast log` | Fishing log: what each day's fishing came to |
 | `/onecast new` | What's new |
 | `/onecast help` | Every command, and a toggle for every setting |
 
@@ -270,7 +276,7 @@ Goals to keep fishing for: from your first 100 catches to 10,000, plus trophies,
 ## Feedback
 ![The Feedback page: pick Bug, Idea or Data report, write it on the left, copy the message with your setup on the right, and paste it on CurseForge or GitHub](https://raw.githubusercontent.com/rynmon/OneCast/main/assets/screenshots/feedback.png?v=1.0.8)
 
-Found a bug, or have an idea? Open the **Feedback** tab (or type `/onecast feedback`), pick Bug or Idea and write it. OneCast can add your version and setup (no names), then you copy the text and paste it in a comment here or in a [GitHub issue](https://github.com/rynmon/OneCast/issues/new/choose). The Zones tab, the tackle box and much of 1.0 started as comments, so thank you to everyone who suggests something!
+Found a bug, or have an idea? Open the **Feedback** tab (or type `/onecast feedback`), pick Bug or Idea, write it, and copy it. OneCast can add your version and setup (no names), then you copy the text and paste it in a comment here or in a [GitHub issue](https://github.com/rynmon/OneCast/issues/new/choose). The Zones tab, the tackle box and much of 1.0 started as comments, so thank you to everyone who suggests something!
 
 ### Data report
 Nobody has published Forever's real zone fishing levels or all of its loot, so OneCast learns them from players. Pick **Data report** on the Feedback tab (or type `/onecast report`) to see what you've found that OneCast doesn't know yet: a zone's real level, a fish or treasure that's new, what a camp buff brings in. A green dot on the tab says when there's something new. Copy the report and paste it in a comment or the [data report form](https://github.com/rynmon/OneCast/issues/new?template=data-report.yml): its last line, the report code, is all OneCast needs, so that line alone is enough. It holds fishing numbers only: no character name, realm or guild.

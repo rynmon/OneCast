@@ -168,7 +168,7 @@ function Cooking.Gain(items)
 	return gain, fish
 end
 
--- Money as plain words ("1g 20s", "45s", "8c"), for the book's parchment, where coloured coin
+-- Money as plain words ("1g 20s", "45s", "8c"), where coloured coin
 -- text is hard to read.
 function Cooking.Money(copper)
 	copper = math.floor((copper or 0) + 0.5)
@@ -590,6 +590,52 @@ function Cooking.Levelling()
 	return list
 end
 
+-- The fish recipes you've yet to learn, the lowest Cooking first: { spell, fish, product, needs }.
+function Cooking.Unlearned()
+	local list = {}
+	for spell, r in pairs(Cooking.RECIPES) do
+		if not Cooking.Known(spell) then
+			local id, needs = FishOf(r[3])[1], nil
+			for _, recipe in ipairs(ns.FISH_BY_ID and ns.FISH_BY_ID[id] and ns.FISH_BY_ID[id].recipes or {}) do
+				needs = recipe[1] == spell and recipe[4] or needs
+			end
+			list[#list + 1] = { spell = spell, fish = id, product = r[1], needs = needs or 0 }
+		end
+	end
+	table.sort(list, function(a, b)
+		if (a.needs == 0) ~= (b.needs == 0) then
+			return b.needs == 0 -- not known: last
+		elseif a.needs ~= b.needs then
+			return a.needs < b.needs
+		end
+		return a.spell < b.spell
+	end)
+	return list
+end
+
+-- For Fisherman's journey: the fish recipes that still give points at your Cooking, those you know first
+-- and the surest first: { spell, fish, product, known, chance, color }. Then the ones you could learn now.
+function Cooking.PointRecipes(rank)
+	local list = {}
+	for spell, r in pairs(Cooking.RECIPES) do
+		local levels = Cooking.SKILLUP[spell]
+		local color, chance = Cooking.Difficulty(spell, rank)
+		local known = Cooking.Known(spell)
+		if levels and chance > 0 and (known or rank >= levels[1] - LEARN_BEFORE) then
+			list[#list + 1] = { spell = spell, fish = FishOf(r[3])[1], product = r[1], known = known, chance = chance, color = color }
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.known ~= b.known then
+			return a.known
+		elseif a.chance ~= b.chance then
+			return a.chance > b.chance
+		end
+		return a.spell < b.spell
+	end)
+	return list
+end
+
 -- The points from cooking `counts` ({ [fishID] = how many }) with `recipes` (Cooking.Levelling), a
 -- cook at a time, the surest point first and of those the recipe that goes grey soonest. Returns
 -- them and what was cooked: { { fish, product, known, points }, ... }.
@@ -896,10 +942,11 @@ function OneCast_CookNext()
 	Cooking.CookNext()
 end
 
--- The recipes your Cooking window lists as learned, remembered for this character: only the
--- fish recipes OneCast knows, and only read, never changed. The game's current trade skill
+-- The recipes your Cooking or Fishing window lists as learned, remembered for this character: only the
+-- fish and camp recipes OneCast knows, and only read, never changed. The game's current trade skill
 -- window, or Classic's.
 local function ReadCookingWindow()
+	local camp = ns.Camp and ns.Camp.RECIPES or {}
 	if not OneCastCharDB then
 		return
 	end
@@ -909,7 +956,7 @@ local function ReadCookingWindow()
 	if ui and ui.GetAllRecipeIDs and ui.GetRecipeInfo then
 		local ok, ids = pcall(ui.GetAllRecipeIDs)
 		for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
-			if Cooking.RECIPES[id] then
+			if Cooking.RECIPES[id] or camp[id] then
 				local okInfo, info = pcall(ui.GetRecipeInfo, id)
 				if okInfo and type(info) == "table" and info.learned then
 					seen[id], found = true, true
@@ -921,7 +968,7 @@ local function ReadCookingWindow()
 		for i = 1, GetNumTradeSkills() or 0 do
 			local link = GetTradeSkillRecipeLink(i)
 			local id = type(link) == "string" and tonumber(link:match("enchant:(%d+)"))
-			if id and Cooking.RECIPES[id] then
+			if id and (Cooking.RECIPES[id] or camp[id]) then
 				seen[id], found = true, true
 			end
 		end
@@ -929,6 +976,9 @@ local function ReadCookingWindow()
 	if found then
 		OneCastCharDB.cookRecipes = seen
 		stale = true
+		if ns.Camp then
+			ns.Camp.PaintPage()
+		end
 	end
 end
 

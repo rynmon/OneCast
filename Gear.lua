@@ -49,32 +49,6 @@ local function ItemLevel(link)
 	return level or 0
 end
 
--- Best pole in the bags: the one used last time if it's there, else the highest item level. A
--- pole that keeps not arriving gives way to another, but is still tried if it's the only one.
-local function FindPoleInBags()
-	local best, bestScore, fallback
-	local lastID = charDB.lastPole and C_Item.GetItemInfoInstant(charDB.lastPole)
-	local chosenID = charDB.outfitPole -- picked in the wardrobe
-	for bag = 0, NUM_BAG_SLOTS or 4 do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) do
-			local link = C_Container.GetContainerItemLink(bag, slot)
-			if link and Gear.IsPole(link) then
-				local id = C_Item.GetItemInfoInstant(link)
-				if (poleMisses[id] or 0) >= MAX_MISSES then
-					fallback = fallback or link
-				else
-					local score = ItemLevel(link) + (lastID and id == lastID and 10000 or 0)
-						+ (chosenID and id == chosenID and 100000 or 0)
-					if not bestScore or score > bestScore then
-						best, bestScore = link, score
-					end
-				end
-			end
-		end
-	end
-	return best or fallback
-end
-
 -- The bag's own link for the item a saved link names, matched by item ID: a saved link goes
 -- stale (it carries the character's level), and the game may not find an item by a stale one.
 local function BagLink(link)
@@ -282,6 +256,29 @@ function Gear.Poles()
 	return list
 end
 
+-- The pole to fish with, as Gear.Poles lists it, or nil: the one picked in the wardrobe, else the biggest
+-- Fishing bonus, and between equals the one in your hand, the one used last, then the highest item
+-- level. A pole that keeps not arriving gives way to another, but is still tried if it's the only one.
+-- The cast key, the wardrobe's page and its button all go by this, so they never disagree.
+function Gear.BestPole()
+	local lastID = charDB and charDB.lastPole and C_Item.GetItemInfoInstant(charDB.lastPole)
+	local best, bestScore
+	for _, pole in ipairs(Gear.Poles()) do
+		local score = (pole.bonus or 0) * 100000 + ItemLevel(pole.link)
+			+ (pole.worn and 20000 or 0) + (lastID and pole.id == lastID and 10000 or 0)
+		if charDB and pole.id == charDB.outfitPole then
+			score = score + 1e9
+		end
+		if not pole.worn and (poleMisses[pole.id] or 0) >= MAX_MISSES then
+			score = score - 1e12
+		end
+		if not best or score > bestScore then
+			best, bestScore = pole, score
+		end
+	end
+	return best
+end
+
 -- Whether combat stops gear changing now.
 function Gear.Locked()
 	return InCombatLockdown() and true or false
@@ -396,7 +393,8 @@ function Gear.PreClick()
 	if ns.HasFishingPole() then
 		return false
 	end
-	local pole = FindPoleInBags()
+	local best = Gear.BestPole()
+	local pole = best and best.link
 	if not pole then
 		return false -- let the cast fail with the game's own "requires a fishing pole"
 	end
@@ -423,14 +421,10 @@ function Gear.WearNow()
 	restoring = false
 	CancelRestoreTimer()
 	SaveWeapons()
-	local chosen = charDB.outfitPole
-	local held = GetInventoryItemID("player", MAIN)
-	if not ns.HasFishingPole() or (chosen and held ~= chosen) then
-		local pole = FindPoleInBags()
-		if pole then
-			charDB.lastPole = pole
-			Equip(pole, MAIN)
-		end
+	local pole = Gear.BestPole()
+	if pole and not pole.worn then
+		charDB.lastPole = pole.link
+		Equip(pole.link, MAIN)
 	end
 	local forced = ns.db.fishingOutfit
 	ns.db.fishingOutfit = true -- the button wears the outfit even with the option off

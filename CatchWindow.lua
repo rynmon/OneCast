@@ -174,10 +174,15 @@ function CatchWindow.Refresh()
 		return
 	end
 	local rows = ns.Stats.SessionRows()
+	ns.Stats.EvenWorth(rows)
 	local fit = Fit()
 	offset = math.max(0, math.min(offset, #rows - fit))
 	frame.title:SetText(L["Caught this session"])
-	frame.count:SetText(#rows > 0 and (GREY .. string.format(#rows == 1 and L["%d kind|r"] or L["%d kinds|r"], #rows)) or "")
+	local kinds = 0 -- what you caught, not what was inside it
+	for _, r in ipairs(rows) do
+		kinds = kinds + (r.child and 0 or 1)
+	end
+	frame.count:SetText(kinds > 0 and (GREY .. string.format(kinds == 1 and L["%d kind|r"] or L["%d kinds|r"], kinds)) or "")
 	for i, row in ipairs(frame.rows) do
 		local r = i <= fit and rows[offset + i]
 		if r then
@@ -190,13 +195,14 @@ function CatchWindow.Refresh()
 			row.name:SetText(r.label or r.name or (L["item "] .. tostring(r.id)))
 			row.name:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
 			row.border:SetVertexColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
-			row.right:SetText(r.right or "")
+			ns.Stats.SetRight(row, r)
 			row:Show()
 		else
 			row.itemID = nil
 			row:Hide()
 		end
 	end
+	ns.Stats.AlignRows(frame.rows)
 	frame.empty:SetShown(#rows == 0)
 	local below = #rows - fit - offset
 	frame.more:SetText(below > 0 and string.format(L["%d more: scroll"], below) or "")

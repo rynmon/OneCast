@@ -1,6 +1,8 @@
 -- OneCast's changelog, shown in the What's new window (WhatsNew.lua), newest first.
 -- Each release: { version, date, sections = { { heading, { { lead, text }, ... } }, ... } }.
 -- A big release can lead with feature = { title, icon, open, text, points = { { lead, text } } }.
+-- `title`, on a release, is what the window's list says it was about, when its main feature or first
+-- change is too long or says too little: 24 letters at most.
 -- `open`, on the feature or any change, is the page its link opens: a tab's key in Hub.lua
 -- ("plan"), or a category of the options ("options:Fishing").
 -- Add a new entry at the top for every release, with the same version as the TOC.
@@ -11,6 +13,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.4.0",
 		date = "December 2026",
+		title = "Achievements, new look",
 		feature = {
 			title = "Fishing achievements",
 			icon = "Interface\\Icons\\INV_Crown_01",
@@ -25,17 +28,34 @@ ns.CHANGELOG = {
 		sections = {
 			{ "New", {
 				{ "Achievements page.", "Open it from its tab, or type /onecast achievements.", open = "achievements" },
+				{ "Fishing log.", "Your fishing, day by day: what you caught, where and for how long. It starts with this version. Open it from its tab, or type /onecast log.", open = "log" },
 				{ "What's biting now.", "A new page for the fish that keep hours, like Nightfin Snapper and Stonescale Eel: which are in, for how long, and where. It also lists what bites where you are, and each of those fish says on its collection page whether it's in. Open it from its tab, or type /onecast biting.", open = "biting" },
 				{ "Biting alerts.", "Tick a fish on that page, and a card tells you when it starts biting and when it's at its best." },
 				{ "AM/PM times.", "Show every time as 6:00 PM rather than 18:00. Turn it on in Options > General.", open = "options:General" },
 				{ "Start a character over.", "If you copied one character's saved settings to another, its catches came too and count twice. Type /onecast startover on the copy to clear them." },
 			} },
 			{ "Improved", {
+				{ "A new look on every page.", "One style throughout: what matters first, figures in line down the right, and the details when you point at something." },
+				{ "Session, Spots and Records.", "The Fishing bar shows your progress to the next point, zones rank by the gold an hour they bring you, and Records lists your past sessions, notable catches and zones.", open = "session" },
+				{ "Tackle box.", "It shows what a lure brings you, what one more should be worth where you are, and whether you need one there.", open = "tackle" },
+				{ "Wardrobe and gear guide.", "Your next upgrade leads, then what you have and where to get the rest. What wouldn't help is folded away.", open = "wardrobe" },
+				{ "Collection.", "Each fish has its own page, with your catches, its zones with a map, and its recipes. The Zones tab shows what's still to catch in each.", open = "collection" },
+				{ "Fisherman's journey.", "Fishing and Cooking have a tab each: your next rank with what it needs ticked off, and where to go now.", open = "journey" },
+				{ "Camp.", "See what a catch is worth with Uncommon or Rare Fishing on, against without, and what to do next for each craft.", open = "camp" },
+				{ "Extravaganza.", "The page follows the contest: a checklist before, the race while it runs, your result after. It also shows where the schools appear.", open = "contest" },
+				{ "Options.", "Search every setting, see which ones you've changed, put one back to its default, and pick themes from a list. Lures are under Fishing now.", open = "options" },
+				{ "What's new and Feedback.", "Search every version's notes. Feedback goes in three steps: pick, check and copy.", open = "feedback" },
+				{ "Mini bar.", "Your session's gold and gold an hour, a shorter line for the zone, and timers for your lure, fishing food and camp buff. Point at it for the rest." },
+				{ "Catch cards.", "They say what the catch is worth and where it's likeliest, in the windows' own frame." },
+				{ "Setup.", "Each step fits its window, long lists open as menus, and the last step takes you back to anything you want to change.", open = "options" },
 				{ "A tidier row of side tabs.", "They're in groups now. Journey and achievements share a tab, and so do What's new and feedback: switch between them along the top." },
 				{ "The window keeps its size.", "Every page is now as wide as the collection, except Session stats and the Tackle box, so it no longer jumps about as you change tabs." },
 				{ "Plan my session minds the clock.", "Its estimates from Classic's odds and other players' catches now follow the hour and the season.", open = "plan" },
 			} },
 			{ "Fixed", {
+				{ "Data report.", "A Hearthstone or a potion could be listed as a new fishing food. Those are gone from it.", open = "feedback" },
+				{ "Camp recipes you know.", "Fish Bowl and the others could say you hadn't learned them. Open your Cooking window once, and Camp knows.", open = "camp" },
+				{ "Your best pole.", "The cast key and the pole page could pick different poles. Both now take the one with the biggest Fishing bonus.", open = "wardrobe" },
 				{ "Nightfin Snapper and Sunscale Salmon's hours were wrong.", "OneCast said one bites only at night and the other only by day. Both bite in the morning and the evening too." },
 				{ "Extravaganza checklist.", "With no lures left in your bags, the one already on your pole was marked as a problem. Now it isn't.", open = "contest" },
 			} },
@@ -62,7 +82,7 @@ ns.CHANGELOG = {
 				{ "Cooking ranks.", "See where to learn each Cooking rank, what it needs and the fish recipes that get you there.", open = "journey" },
 				{ "Pool catches counted apart.", "Your stats compare what you catch from pools with open water, and the gold an hour from each. Point at a pool before you cast, so OneCast knows it's one.", open = "session" },
 				{ "What the water's worth.", "A pool's tooltip shows what a catch there is worth, and the world map shows a zone's gold an hour." },
-				{ "Old price reminder.", "With Auctionator, OneCast shows when you last scanned, and reminds you at the auction house after three days. You can turn the reminder off.", open = "options:Fishing" },
+				{ "Old price reminder.", "With Auctionator, OneCast shows when you last scanned, and reminds you at the auction house after three days. You can turn the reminder off.", open = "options:Loot and selling" },
 				{ "Suggest a better translation.", "If OneCast isn't in English for you, the Feedback page has a form for wording that could be better.", open = "feedback" },
 			} },
 			{ "Changed", {
@@ -129,6 +149,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.2.6",
 		date = "27 November 2026",
+		title = "Borrowed fishing key",
 		sections = {
 			{ "New", {
 				{ "A fishing key that's only borrowed.", "An optional key that casts and reels only while your pole is on. Pick any key you already use: when you put your weapons back on or get into a fight, it goes back to its usual job. Choose Space, for example, and it fishes with your pole on and jumps the rest of the time. Find it in Options > Fishing, under your cast key. Thanks to Amenitra for the idea!" },
@@ -138,6 +159,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.2.5",
 		date = "27 November 2026",
+		title = "Luremaster in Journey",
 		sections = {
 			{ "New", {
 				{ "Luremaster in your journey.", "The Fisherman's journey has a Luremaster card under the ranks: whether you've learned it in the Legacy system's Professions tree, your rank and chance, and how many extra fish it's given you." },
@@ -152,6 +174,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.2.4",
 		date = "26 November 2026",
+		title = "Controller auto loot",
 		sections = {
 			{ "Fixed", {
 				{ "Auto loot on a controller.", "In the gamepad interface, a catch opened a loot window even with auto loot on. OneCast now takes the catch for you whenever auto loot is on, whether the game's setting or Auto loot while fishing." },
@@ -161,6 +184,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.2.3",
 		date = "26 November 2026",
+		title = "Clams with the cast key",
 		sections = {
 			{ "Reported by user_8699sa1cm7z8eqgy", {
 				{ "Open clams with the cast key.", "A new option (Options, Fishing, Loot and bags) opens a clam, bloated fish or unlocked crate you fished up with your next press of the cast key, before it casts again. It leaves them alone while your bags are full or a loot window is open, so it never stops you fishing." },
@@ -176,6 +200,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.2.2",
 		date = "25 November 2026",
+		title = "Stats when you cast",
 		sections = {
 			{ "Reported by Wiggles Lightblossom", {
 				{ "Open stats when you cast.", "The stats window (or the mini bar) now opens on every cast. Closing it only hides it until your next cast, instead of keeping it shut until you took a 2-minute break from fishing." },
@@ -348,6 +373,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.0.5",
 		date = "20 November 2026",
+		title = "Hide the interface",
 		sections = {
 			{ "Reported by TionTales", {
 				{ "Hide the interface while fishing.", "The game's interface fades while your line is out. Off by default." },
@@ -387,6 +413,7 @@ ns.CHANGELOG = {
 	{
 		version = "1.0.1",
 		date = "17 November 2026",
+		title = "Stats with your pole",
 		sections = {
 			{ "New", {
 				{ "Open stats with your pole.", "Optional: the stats open whenever you equip a pole." },
@@ -595,6 +622,7 @@ ns.CHANGELOG = {
 	{
 		version = "0.7.4",
 		date = "10 November 2026",
+		title = "Raw Sagefish",
 		sections = {
 			{ "Reported by pysznyhanys", {
 				{ "Raw Sagefish in Silverpine Forest.", "And Orgrimmar confirmed at 75." },

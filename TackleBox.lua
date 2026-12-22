@@ -22,12 +22,15 @@ local WARN_LEFT = 30       -- seconds left when the button starts to pulse
 -- Window layout, matching the stats window's.
 local WINDOW_WIDTH, ROW_HEIGHT = 340, 22
 local HEADER_HEIGHT, SECTION_GAP = 28, 8 -- a 24 header and 4 under it; 8 between sections
-local INSET_TOP, INSET_BOTTOM = 60, 28 -- the frame around the inset (see CreateShell)
+local HEIGHT = ns.UI.PAGE_HEIGHT - 92 -- inside the frame
+local EAT_WIDTH = 56
+local GREY, GREEN, RED, SEP = "|cff9d9d9d", "|cff20ff20", "|cffff4040", "|cff9d9d9d  ·  |r"
 local COUNT_WIDTH, MINUTES_WIDTH, BONUS_WIDTH = 30, 26, 32
 
 local button, window
 local DockEat, UndockEat -- below: the Eat button in and out of the window around fights
 local inCombat = false
+local openMissing -- the lures you don't have are listed one by one
 
 local function CharDB()
 	return OneCastCharDB
@@ -180,7 +183,10 @@ end
 
 local function RowTooltip(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	if self.lure then
+	if self.missing then
+		GameTooltip:SetText(self.name:GetText(), 1, 0.82, 0)
+		GameTooltip:AddLine(openMissing and L["Click: hide them"] or L["Click: list them"], 0.6, 0.8, 1, true)
+	elseif self.lure then
 		GameTooltip:SetItemByID(self.lure.id)
 		if not Lure.SkillOK(self.lure) then
 			GameTooltip:AddLine(string.format(L["Needs %d Fishing."], self.lure.req), 1, 0.3, 0.3)
@@ -195,8 +201,8 @@ end
 local function CreateRow(parent, index, y)
 	local row = CreateFrame("Button", nil, parent)
 	row:SetHeight(ROW_HEIGHT)
-	row:SetPoint("TOPLEFT", 10, y)
-	row:SetPoint("TOPRIGHT", -10, y)
+	row:SetPoint("TOPLEFT", 10, -y)
+	row:SetPoint("TOPRIGHT", -14, -y) -- clear of the scroll bar
 	ns.UI.RowBackground(row, index)
 	row.selected = row:CreateTexture(nil, "BACKGROUND", nil, 1)
 	row.selected:SetAllPoints()
@@ -242,6 +248,16 @@ local function CreateRow(parent, index, y)
 
 	row:SetScript("OnEnter", RowTooltip)
 	row:SetScript("OnLeave", GameTooltip_Hide)
+	row:SetScript("OnClick", function(self)
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		if self.missing then
+			openMissing = not openMissing
+			GameTooltip:Hide()
+			TackleBox.RedrawWindow()
+		else
+			Lure.SetOption("lureChoice", self.value)
+		end
+	end)
 	return row
 end
 
@@ -271,8 +287,64 @@ local function CreateCheck(parent, index, y, label, tooltip, key)
 	return check
 end
 
--- One line under the title: what's on the pole, or what would go on.
-local function StatusText()
+-- A row of the list: a choice ({ value, lure, title, icon, tip }), or the ones you don't have in one.
+local function PaintRow(row, entry)
+	row.value, row.lure, row.title, row.tip, row.missing = entry.value, entry.lure, entry.title, entry.tip, entry.missing
+	local chosen = entry.value ~= nil and entry.value == Lure.Choice()
+	row.selected:SetShown(chosen)
+	row.check:SetShown(chosen)
+	-- "Best" names the one it would pick, across the whole row: its numbers are on that lure's own row.
+	local lure = entry.lure
+	local usable = not entry.missing and (not entry.lure or Lure.Count(entry.lure) > 0 and Lure.SkillOK(entry.lure))
+	row.icon:SetTexture(entry.lure and Lure.Icon(entry.lure) or entry.icon)
+	row.icon:SetDesaturated(not usable and not entry.missing)
+	row.icon:SetAlpha((usable or entry.missing) and 1 or 0.6)
+	row.name:SetPoint("RIGHT", lure and row.bonus or row, lure and "LEFT" or "RIGHT", lure and -4 or -6, 0)
+	row.border:SetAlpha(entry.missing and 0 or 1)
+	row.name:SetText(entry.lure and Lure.Name(entry.lure) or entry.title)
+	if entry.missing then
+		row.name:SetTextColor(0.72, 0.66, 0.55)
+	else
+		row.name:SetTextColor(usable and 1 or 0.55, usable and 1 or 0.55, usable and 1 or 0.55)
+	end
+	row.count:SetTextColor(usable and 1 or 0.55, usable and 1 or 0.55, usable and 1 or 0.55)
+	row.bonus:SetText(lure and "+" .. lure.bonus or "")
+	row.bonus:SetAlpha(usable and 1 or 0.6)
+	row.minutes:SetText(lure and lure.minutes .. "m" or "")
+	row.count:SetText(lure and "x" .. Lure.Count(lure) or "")
+end
+
+-- The choices: none, the best, the lures in your bags (and your choice, even when you're out of it),
+-- and the rest folded into one row.
+local function LureEntries()
+	local best
+	for _, lure in ipairs(Lure.LIST) do
+		if Lure.Count(lure) > 0 and Lure.SkillOK(lure) and (not best or lure.bonus > best.bonus) then
+			best = lure
+		end
+	end
+	local list = {
+		{ value = Lure.NONE, title = L["No lure"], icon = TACKLE_ICON, tip = L["Nothing is spent. Fish with your own skill."] },
+		{ value = Lure.BEST, title = best and string.format(L["Best: %s"], Lure.Name(best)) or L["Best I can use"],
+			icon = "Interface\\Icons\\INV_Misc_Fish_68",
+			tip = L["The highest bonus your skill allows, from what's in your bags. This can spend your rarest lures."] },
+	}
+	local missing = {}
+	for _, lure in ipairs(Lure.LIST) do
+		local have = Lure.Count(lure) > 0 or lure.id == Lure.Choice()
+		table.insert(have and list or missing, { value = lure.id, lure = lure })
+	end
+	if #missing > 0 then
+		list[#list + 1] = { missing = true, title = string.format(L["%d you don't have"], #missing), icon = "Interface\\Icons\\INV_Misc_Bag_08" }
+		for _, entry in ipairs(openMissing and missing or {}) do
+			list[#list + 1] = entry
+		end
+	end
+	return list
+end
+
+-- What's on the pole and for how long, or what would go on.
+local function PoleText()
 	local casting = Lure.IsCasting()
 	if casting then
 		return string.format(L["|cffffd100Applying %s...|r"], Lure.Name(casting))
@@ -280,19 +352,45 @@ local function StatusText()
 	local left = Lure.Left()
 	if left > 0 then
 		local shown = Lure.Shown()
-		return string.format(L["|cff20ff20%s on your pole|r  |cffffffff%s left|r"], shown and Lure.Name(shown) or L["A lure"],
-			Lure.Clock(left))
+		return (shown and Lure.Name(shown) or L["A lure"]) .. SEP
+			.. (left < 60 and RED or GREEN) .. string.format(L["%s left"], Lure.Clock(left)) .. "|r"
 	end
 	local lure, reason, about = Lure.Selected()
 	if lure then
-		return "|cffffd100" .. Lure.Name(lure) .. L[" ready to apply|r"]
+		return string.format(L["%s ready"], Lure.Name(lure))
 	elseif reason == "none" then
-		return L["|cff9d9d9dNo lure on your pole.|r"]
+		return GREY .. L["no lure"] .. "|r"
 	end
-	return "|cffff2020" .. Lure.ReasonText(reason, about) .. "|r"
+	return RED .. Lure.ReasonText(reason, about) .. "|r"
 end
 
--- The fishing food row: the buff on you, or the best food you have and a button to eat it.
+-- Whether you need a lure to land the fish where you are: in a few words, and in full for the tooltip.
+local function ZoneText(zone)
+	local skill = ns.Plan.SkillWithoutLure()
+	local needed = ns.Plan.Needed(zone)
+	if not (needed and skill) then
+		return GREY .. L["not known yet"] .. "|r", L["OneCast doesn't know how much Fishing this zone needs yet."]
+	end
+	local tip = string.format(L["It needs %d Fishing, and you have %d without a lure, with the pole and fishing gear OneCast puts on for you."],
+		needed, skill)
+	local short = needed - skill
+	if short <= 0 then
+		return GREEN .. L["enough Fishing without one"] .. "|r",
+			tip .. "\n\n" .. (Lure.Luremaster() and L["No fish should get away, so here a lure is only for the extra fish."]
+				or L["No fish should get away, so you don't need a lure here."])
+	end
+	local cover
+	for _, lure in ipairs(Lure.LIST) do
+		if lure.bonus >= short and Lure.Count(lure) > 0 and Lure.SkillOK(lure) and (not cover or lure.bonus < cover.bonus) then
+			cover = lure
+		end
+	end
+	return RED .. string.format(L["%d short"], short) .. "|r" .. (cover and SEP .. string.format(L["use a +%d lure"], cover.bonus) or ""),
+		tip .. "\n\n" .. (cover and string.format(L["%s would cover it."], Lure.Name(cover)) or L["No lure in your bags covers it."])
+end
+
+-- The fishing food row: the buff on you and its time left, or the best food you have, with a button to
+-- eat it; or with none, one worth getting.
 function TackleBox.RefreshFood()
 	local food = window and window.food
 	local F = ns.Food
@@ -302,122 +400,157 @@ function TackleBox.RefreshFood()
 	local bonus, left = F.Active()
 	local best = F.Best()
 	if bonus then
-		food.icon:SetTexture(C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(F.WELL_FED) or "Interface\\Icons\\INV_Misc_Fish_14")
-		food.text:SetText(string.format(L["Well Fed: |cff20ff20+%d|r Fishing%s"], bonus,
-			left and string.format(L["|cff9d9d9d  ·  %s left|r"], Lure.Clock(left)) or ""))
+		food.value:SetText(GREEN .. "+" .. bonus .. "|r" .. (left and SEP
+			.. (left < 60 and RED or GREEN) .. string.format(L["%s left"], Lure.Clock(left)) .. "|r" or ""))
 	elseif best then
-		food.icon:SetTexture(C_Item.GetItemIconByID(best[1]))
-		food.text:SetText(string.format(L["%s  |cff20ff20+%d|r|cff9d9d9d  x%d|r"], F.Name(best), best[2], F.Count(best)))
+		food.value:SetText(string.format("%s  %s+%d|r  x%d", F.Name(best), GREEN, best[2], F.Count(best)))
 	else
-		food.icon:SetTexture("Interface\\Icons\\INV_Misc_Fish_14")
-		food.text:SetText(L["|cff9d9d9dNo fishing food in your bags.|r"])
+		food.value:SetText(GREY .. string.format(L["none. %s gives +%d"], F.Name(F.LIST[1]), F.LIST[1][2]) .. "|r")
 	end
-	food.icon:SetDesaturated(not (bonus or best))
 	if not InCombatLockdown() then
 		food.eat.itemID = best and best[1] or nil
 		food.eat:SetAttribute("item", best and ("item:" .. best[1]) or nil)
-		food.eat:SetEnabled(best ~= nil)
+		food.eat:SetShown(best ~= nil and food.eat.docked == true)
 	end
+	food.value:SetPoint("RIGHT", food, "RIGHT", best and -(EAT_WIDTH + 10) or -6, 0)
+end
+
+-- What Luremaster's extra fish have come to, and what one more lure should bring where you are.
+local function PaintGains(zone)
+	local f = window
+	local chance = Lure.Luremaster()
+	f.gainsHeader.sub:SetText(chance and string.format(L["Luremaster, %d%% chance"], chance) or "")
+	for _, tile in ipairs(f.gains) do
+		tile:SetShown(chance ~= nil)
+	end
+	f.gainNote:SetPoint("TOPLEFT", f.gainsHeader, "BOTTOMLEFT", 4, chance and -(4 + 44 + 6) or -8)
+	if not chance then
+		f.gainNote:SetText(string.format(L["|cff9d9d9dLuremaster, in the Legacy tree, gives up to a %d%% chance "]
+			.. L["of an extra fish while a lure is on.|r"], Lure.LUREMASTER_MAX))
+		return
+	end
+	local life = CharDB().lifetime and CharDB().lifetime.luremaster
+	local lured, extra = life and life.lured or 0, life and life.extra or 0
+	f.gains[1].value:SetText(extra)
+	f.gains[1].tooltip = L["The extra fish Luremaster has given this character, all time."]
+	f.gains[2].value:SetText(lured > 0 and string.format("+%.0f%%", extra / lured * 100) or "-")
+	f.gains[2].tooltip = string.format(L["%d extra fish from your %d catches with a lure on."], extra, lured)
+	local lure = Lure.Shown() or Lure.Selected()
+	local fish, worth
+	if lure and zone then
+		fish, worth = Lure.ExtraFrom(lure, zone)
+	end
+	f.gains[3].value:SetText(worth and worth > 0 and GREY .. "~|r" .. ns.Stats.ShortGold(math.floor(worth + 0.5)) or "-")
+	f.gains[3].tooltip = L["About what the extra fish from one lure are worth where you are, at your pace."]
+	if not fish then
+		f.gainNote:SetText(L["Choose a lure to see what one would bring you."])
+		return
+	end
+	local note = string.format(L["One %s: about %.0f extra fish here."], Lure.Name(lure), fish)
+	local price, source = ns.Stats.PriceInfo(lure.id)
+	if lure.worn or lure.conjured then
+		note = note .. " " .. L["It costs you nothing."]
+	elseif source and price and price > 0 then
+		note = note .. " " .. string.format(L["It costs %s at auction."], ns.Stats.ShortGold(price))
+	end
+	f.gainNote:SetText(note)
+end
+
+-- The rows that count down, twice a second.
+local function RedrawLive()
+	window.pole.value:SetText(PoleText())
+	TackleBox.RefreshFood()
 end
 
 local function RedrawWindow()
 	if not window or not window:IsShown() then
 		return
 	end
-	window.status:SetText(StatusText())
-	local chance = Lure.Luremaster and Lure.Luremaster()
-	if chance then
-		local life = OneCastCharDB and OneCastCharDB.lifetime and OneCastCharDB.lifetime.luremaster
-		window.luremaster:SetText(string.format(L["|cffffd100Luremaster|r  %d%% chance of an extra fish while a lure is on%s"],
-			chance, life and string.format(L["|cff9d9d9d  ·  +%d so far|r"], life.extra) or ""))
-	else
-		window.luremaster:SetText(string.format(L["|cff9d9d9dLuremaster, in the Legacy tree, gives up to a %d%% chance "]
-			.. L["of an extra fish while a lure is on.|r"], Lure.LUREMASTER_MAX))
-	end
-	local choice = Lure.Choice()
-	for _, row in ipairs(window.rows) do
-		local chosen = row.value == choice
-		row.selected:SetShown(chosen)
-		row.check:SetShown(chosen)
-		if row.lure then
-			local count = Lure.Count(row.lure)
-			local usable = count > 0 and Lure.SkillOK(row.lure)
-			row.icon:SetDesaturated(not usable)
-			row.icon:SetAlpha(usable and 1 or 0.6)
-			row.name:SetText(Lure.Name(row.lure))
-			if usable then
-				row.name:SetTextColor(1, 1, 1)
-				row.count:SetTextColor(1, 1, 1)
-			else
-				row.name:SetTextColor(0.55, 0.55, 0.55)
-				row.count:SetTextColor(0.55, 0.55, 0.55)
-			end
-			row.bonus:SetText("+" .. row.lure.bonus)
-			row.minutes:SetText(row.lure.minutes .. "m")
-			row.count:SetText("x" .. count)
-		end
-	end
-	TackleBox.RefreshFood()
+	local zone = ns.Stats.CurrentZone()
+	RedrawLive()
+	local text, tip = ZoneText(zone)
+	window.zone.label:SetText(zone or L["Here"])
+	window.zone.value:SetText(text)
+	window.zone.extra = { tip = function(tooltip)
+		tooltip:SetText(zone or L["Here"], 1, 0.82, 0)
+		tooltip:AddLine(tip, 1, 1, 1, true)
+	end }
+	PaintGains(zone)
+	window.lures:SetEntries(LureEntries())
 	window.autoLure:SetChecked(CharDB().autoLure)
 	window.conjuredFirst:SetChecked(CharDB().conjuredFirst)
-	window.hint:SetText(CharDB().conjuredFirst and L["Conjured lures go on first, then your choice."]
-		or L["Your choice is never swapped for another lure."])
 	window.tackleBox:SetChecked(ns.db.tackleBox)
-
-	local rates = ns.Stats and ns.Stats.LureRates and ns.Stats.LureRates() or {}
-	window.rateWith.value:SetText(rates.with and string.format("%.0f", rates.with) or "-")
-	window.rateWithout.value:SetText(rates.without and string.format("%.0f", rates.without) or "-")
-	if rates.with and rates.without and rates.without > 0 then
-		local gain = (rates.with - rates.without) / rates.without * 100
-		window.rateGain.value:SetText(string.format("%s%+.0f%%|r", gain >= 0 and "|cff20ff20" or "|cffff2020", gain))
-	else
-		window.rateGain.value:SetText("-")
-	end
 end
+TackleBox.RedrawWindow = RedrawWindow
 
 local function CreateWindow()
 	local UI = ns.UI
 	local f, inset = UI.CreatePage("OneCastTackleWindow", L["Tackle box"], TACKLE_ICON, WINDOW_WIDTH)
 
-	-- Where the stats window has its tabs: right of the portrait, above the inset.
-	f.status = f:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.status:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 62, 6)
-	f.status:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
-	f.status:SetJustifyH("LEFT")
-	f.status:SetWordWrap(false)
-
+	-- What's on now, first: the lure and the food with their time left, and whether you need a lure here.
 	local y = -SECTION_GAP
+	UI.SectionHeader(inset, y).text:SetText(L["On now"])
+	y = y - HEADER_HEIGHT
+	f.pole = UI.StatRow(inset, 1, y)
+	f.pole:SetHeight(ROW_HEIGHT)
+	f.pole.label:SetText(L["On your pole"])
+	y = y - ROW_HEIGHT
+	-- Fishing food: the Well Fed buff's bonus and time left, or the best fishing food in your bags,
+	-- with a button that eats it (the game's secure item button: set out of combat only).
+	local food = UI.StatRow(inset, 2, y)
+	food:SetHeight(ROW_HEIGHT)
+	food.label:SetText(L["Fishing food"])
+	-- The Eat button is secure, and a window holding a secure button is protected: in combat the
+	-- game won't let it open, close or switch tabs (ADDON_ACTION_BLOCKED, 23 November 2026). So it
+	-- sits in the window only out of combat (DockEat), and steps out of it as a fight starts.
+	food.eat = CreateFrame("Button", "OneCastEatFoodButton", UIParent, "SecureActionButtonTemplate,UIPanelButtonTemplate")
+	food.eat:Hide()
+	food.eat:SetSize(EAT_WIDTH, ROW_HEIGHT - 2)
+	food.eat:SetText(L["Eat"])
+	-- Its attributes wait for the end of a fight when the window is first opened in one (DockEat).
+	if not InCombatLockdown() then
+		food.eat:SetAttribute("type", "item")
+	end
+	-- As the lure buttons: the press and the release, since the game uses the item on whichever
+	-- "Cast on key down" (ActionButtonUseKeyDown) says. Only the release, it does nothing with that on.
+	food.eat:RegisterForClicks("AnyUp", "AnyDown")
+	food.eat:SetScript("OnEnter", function(self)
+		if self.itemID then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:SetItemByID(self.itemID)
+			GameTooltip:Show()
+		end
+	end)
+	food.eat:SetScript("OnLeave", GameTooltip_Hide)
+	f.food = food
+	y = y - ROW_HEIGHT
+	f.zone = UI.StatRow(inset, 3, y)
+	f.zone:SetHeight(ROW_HEIGHT)
+	y = y - ROW_HEIGHT - SECTION_GAP
+
+	f.gainsHeader = UI.SectionHeader(inset, y)
+	f.gainsHeader.text:SetText(L["What lures bring you"])
+	f.gainsHeader.sub = UI.Text(f.gainsHeader, "OneCastFontDisableSmall")
+	f.gainsHeader.sub:SetPoint("RIGHT", -10, 0)
+	y = y - HEADER_HEIGHT
+	f.gains = {}
+	for i, caption in ipairs({ L["extra so far"], L["more per catch"], L["worth per lure"] }) do
+		f.gains[i] = UI.StatTile(inset, i, y)
+		f.gains[i].caption:SetText(caption)
+	end
+	f.gainNote = UI.Text(inset)
+	f.gainNote:SetTextColor(0.72, 0.66, 0.55)
+	f.gainNote:SetWidth(WINDOW_WIDTH - 20 - 28)
+	f.gainNote:SetWordWrap(true) -- two lines if it needs them, never cut short
+	y = y - 44 - 34 - SECTION_GAP
+
+	-- The options, set once and left: at the bottom, with the lures between.
+	local bottom = -(HEIGHT - 10 - 3 * ROW_HEIGHT - HEADER_HEIGHT)
 	UI.SectionHeader(inset, y).text:SetText(L["Lure to use"])
 	y = y - HEADER_HEIGHT
+	f.lures = UI.ScrollList(inset, -y, y - bottom - SECTION_GAP, ROW_HEIGHT, CreateRow, PaintRow)
 
-	local entries = {
-		{ value = Lure.NONE, title = L["No lure"], icon = TACKLE_ICON,
-			tip = L["Nothing is spent. Fish with your own skill."] },
-		{ value = Lure.BEST, title = L["Best I can use"], icon = "Interface\\Icons\\INV_Misc_Fish_68",
-			tip = L["The highest bonus your skill allows, from what's in your bags. This can spend your rarest lures."] },
-	}
-	for _, lure in ipairs(Lure.LIST) do
-		entries[#entries + 1] = { value = lure.id, lure = lure }
-	end
-	f.rows = {}
-	for i, entry in ipairs(entries) do
-		local row = CreateRow(inset, i, y)
-		row.value, row.lure, row.title, row.tip = entry.value, entry.lure, entry.title, entry.tip
-		if entry.lure then
-			row.icon:SetTexture(Lure.Icon(entry.lure))
-		else
-			row.icon:SetTexture(entry.icon)
-			row.name:SetText(entry.title)
-		end
-		row:SetScript("OnClick", function(self)
-			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-			Lure.SetOption("lureChoice", self.value)
-		end)
-		f.rows[i] = row
-		y = y - ROW_HEIGHT
-	end
-
-	y = y - SECTION_GAP
+	y = bottom
 	UI.SectionHeader(inset, y).text:SetText(L["Options"])
 	y = y - HEADER_HEIGHT
 	f.conjuredFirst = CreateCheck(inset, 1, y, L["Use conjured lures first"],
@@ -431,102 +564,36 @@ local function CreateWindow()
 	f.tackleBox = CreateCheck(inset, 3, y, L["Show the tackle box button"],
 		L["Show the button while a fishing pole is in your main hand. With it hidden, /onecast tackle opens this window."],
 		"tackleBox")
-	y = y - ROW_HEIGHT
-
-	y = y - SECTION_GAP
-	UI.SectionHeader(inset, y).text:SetText(L["Fish per hour"])
-	y = y - HEADER_HEIGHT
-	-- Headline tiles, as on the stats window: with a lure, without, and what the lure adds.
-	f.rateWith = UI.StatTile(inset, 1, y)
-	f.rateWith.caption:SetText(L["with a lure"])
-	f.rateWith.tooltip = L["Your fish per hour while a lure is on, on this character. Shows after 5 minutes of fishing with one."]
-	f.rateWithout = UI.StatTile(inset, 2, y)
-	f.rateWithout.caption:SetText(L["without a lure"])
-	f.rateWithout.tooltip = L["Your fish per hour with no lure on, on this character. Shows after 5 minutes of fishing without one."]
-	f.rateGain = UI.StatTile(inset, 3, y)
-	f.rateGain.caption:SetText(L["a lure adds"])
-	f.rateGain.tooltip = L["How many more fish per hour a lure brings you, as a share of your rate without one."]
-	y = y - 44
-	-- Luremaster: what it gives you, or where to get it.
-	f.luremaster = inset:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	f.luremaster:SetPoint("TOPLEFT", 14, y - 6)
-	f.luremaster:SetPoint("RIGHT", -14, 0)
-	f.luremaster:SetJustifyH("LEFT")
-	f.luremaster:SetWordWrap(true) -- two lines if it needs them, never cut short
-	y = y - 36
-
-	-- Fishing food: the Well Fed buff's bonus and time left, or the best fishing food in your bags,
-	-- with a button that eats it (the game's secure item button: set out of combat only).
-	y = y - SECTION_GAP
-	UI.SectionHeader(inset, y).text:SetText(L["Fishing food"])
-	y = y - HEADER_HEIGHT
-	local food = CreateFrame("Frame", nil, inset)
-	food:SetPoint("TOPLEFT", 10, y)
-	food:SetPoint("TOPRIGHT", -10, y)
-	food:SetHeight(32)
-	food.icon = food:CreateTexture(nil, "ARTWORK")
-	food.icon:SetSize(26, 26)
-	food.icon:SetPoint("LEFT", 2, 0)
-	food.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	-- The Eat button is secure, and a window holding a secure button is protected: in combat the
-	-- game won't let it open, close or switch tabs (ADDON_ACTION_BLOCKED, 23 November 2026). So it
-	-- sits in the window only out of combat (DockEat), and steps out of it as a fight starts.
-	food.eat = CreateFrame("Button", "OneCastEatFoodButton", UIParent, "SecureActionButtonTemplate,UIPanelButtonTemplate")
-	food.eat:Hide()
-	food.eat:SetSize(64, 22)
-	food.eat:SetText(L["Eat"])
-	-- Its attributes wait for the end of a fight when the window is first opened in one (DockEat).
-	if not InCombatLockdown() then
-		food.eat:SetAttribute("type", "item")
-	end
-	-- As the lure buttons: the press and the release, since the game uses the item on whichever
-	-- "Cast on key down" (ActionButtonUseKeyDown) says. Only the release, it does nothing with that on.
-	food.eat:RegisterForClicks("AnyUp", "AnyDown")
-	food.eat:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		if self.itemID then
-			GameTooltip:SetItemByID(self.itemID)
-		else
-			GameTooltip:SetText(L["Eat"])
-			GameTooltip:AddLine(L["No fishing food in your bags."], 1, 1, 1, true)
-		end
-		GameTooltip:Show()
-	end)
-	food.eat:SetScript("OnLeave", GameTooltip_Hide)
-	-- Two lines if it needs them, never cut short.
-	food.text = food:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
-	food.text:SetPoint("LEFT", food.icon, "RIGHT", 8, 0)
-	food.text:SetPoint("RIGHT", food, "RIGHT", -(2 + 64 + 8), 0) -- clear of the Eat button, docked or not
-	food.text:SetJustifyH("LEFT")
-	food.text:SetWordWrap(true)
-	f.food = food
-	y = y - 32
 
 	-- The bottom bar's Options button, as on the stats window.
 	local options = UI.IconButton(f, "Options", L["Options"], function()
 		ns.Hub.ShowOptions()
 	end)
 	options:SetPoint("BOTTOMRIGHT", -22, 3)
-	local hint = f:CreateFontString(nil, "OVERLAY", "OneCastFontDisableSmall")
-	hint:SetPoint("LEFT", f, "BOTTOMLEFT", 12, 15)
-	hint:SetPoint("RIGHT", options, "LEFT", -6, 0)
-	hint:SetJustifyH("LEFT")
-	hint:SetWordWrap(false)
-	f.hint = hint
 
-	f:SetSize(WINDOW_WIDTH, math.max(ns.UI.PAGE_HEIGHT, INSET_TOP - y + 8 + INSET_BOTTOM))
-	f:SetScript("OnShow", function(self)
-		RedrawWindow()
-	end)
+	f:SetScript("OnShow", RedrawWindow)
 	local elapsed = 0
-	f:SetScript("OnUpdate", function(self, delta)
+	f:SetScript("OnUpdate", function(_, delta)
 		elapsed = elapsed + delta
 		if elapsed >= TICK then
 			elapsed = 0
-			self.status:SetText(StatusText())
-			TackleBox.RefreshFood()
+			RedrawLive()
 		end
 	end)
+	-- Another zone, and prices and names that arrive late: one redraw for however many come together.
+	local waiting = false
+	f:SetScript("OnEvent", function(self, _, _, success)
+		if waiting or success == false or not self:IsShown() then
+			return
+		end
+		waiting = true
+		C_Timer.After(0.3, function()
+			waiting = false
+			RedrawWindow()
+		end)
+	end)
+	f:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	f:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 	f:Hide()
 	ns.Hub.Attach("tackle", f)
 	return f
@@ -577,11 +644,11 @@ DockEat = function()
 	local eat = window and window.food and window.food.eat
 	if eat and not InCombatLockdown() then
 		eat:SetAttribute("type", "item")
-		TackleBox.RefreshFood() -- its item, if the window was made in a fight
 		eat:SetParent(window.food)
 		eat:ClearAllPoints()
 		eat:SetPoint("RIGHT", -2, 0)
-		eat:Show()
+		eat.docked = true
+		TackleBox.RefreshFood() -- its item, and whether there's any to eat
 	end
 end
 
@@ -591,6 +658,7 @@ UndockEat = function()
 		eat:Hide()
 		eat:ClearAllPoints()
 		eat:SetParent(UIParent)
+		eat.docked = nil
 	end
 end
 

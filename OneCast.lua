@@ -157,9 +157,9 @@ local OPTIONS = ns.Retranslate({
 		tooltip = L["While you have a conjured lure (Camper's Lure, \"Secret\" Bait), the best of them goes on before your chosen lure, so the lures you bought last longer. When they run out, your choice takes over. Never with No lure. Set for each character."] },
 	{ cmd = "lurevendor", key = "lureVendorHint", label = L["Low lure hint at vendors"],
 		tooltip = L["At a vendor selling your chosen lure, say so in chat if you have fewer than 5. Buying stays up to you."] },
-	{ cmd = "autoclose", key = "closeOnDone", label = L["Close stats when you stop fishing"],
+	{ cmd = "autoclose", key = "closeOnDone", label = L["Close stats when your weapons go back on"],
 		tooltip = L["When your weapons go back on, close the stats window, if it opened by itself when you cast. A window you opened yourself stays open."] },
-	{ cmd = "doneclose", key = "doneCloses", label = L["Done fishing closes the stats window"],
+	{ cmd = "doneclose", key = "doneCloses", label = L["Close stats when you press Done fishing"],
 		tooltip = L["When you press Done fishing, close the stats window (or the mini bar) as well as putting your weapons and gear back on. Off, it stays open, even if it opened by itself when you cast."] },
 	{ cmd = "escclose", key = "escapeCloses", label = L["Escape closes OneCast windows"],
 		tooltip = L["Escape closes OneCast's windows, newest first, once the game's own windows (bags, map) are closed, and then opens the game menu as usual. Off, OneCast's windows stay open through Escape and close with their X."] },
@@ -240,30 +240,33 @@ local OPTION_PAGES = {
 	{ name = "Fishing",
 		{ "Casting", "castKey", "poleKey", "doubleClick", "softInteract" },
 		{ "Pole and gear", "autoEquip", "fishingOutfit", "restoreDelay", "restoreOnCombat" },
+		{ "Lures", "lureChoice", "conjuredFirst", "autoLure", "tackleBox", "lureVendorHint" },
+	},
+	{ name = "Loot and selling",
 		{ "Loot and bags", "autoLootFishing", "fastLoot", "openWithCast", "autoLootHint", "bagWarning" },
 		{ "Selling and prices", "junkMode", "auctionSource", "scanReminder" },
-	},
-	{ name = "Lures",
-		{ "Your lure", "lureChoice", "conjuredFirst", "autoLure" },
-		{ "Tackle box", "tackleBox", "lureVendorHint" },
 	},
 	{ name = "While fishing",
 		{ "Your bobber", "bobberMarker", "bobberStyle", "beamColor", "bobberHeight" },
 		{ "Sound", "soundBoost", "quietOthers", "quietLevel" },
-		{ "Immersion", "cleanView", "fadeStats" },
+		{ "Immersion", "cleanView" },
 	},
 	{ name = "Controller",
 		{ "Fishing button", "padFishing", "padButton", "padStart", "padWindow" },
-		{ "Feedback", "padHints", "padRumble" },
+		{ "Prompts and rumble", "padHints", "padRumble" },
 	},
 	{ name = "Accessibility",
-		{ "Text and buttons", "largerText", "rowShading", "glyphSize" },
-		{ "Motion", "reduceMotion" },
+		{ "Text and buttons", "largerText", "rowShading", "glyphSize", "collectionTicks" },
+		{ "Motion", "reduceMotion", "themeEffects" },
+	},
+	{ name = "Side tabs",
+		{ "The tabs", "tabSide", "tabBadges" },
+		{ "Tabs to show", "tabs" }, -- a row for each: Hub.lua
 	},
 	{ name = "Stats and sessions",
 		{ "Opening", "openOnCast", "openOnPole", "statsMini" },
 		{ "Closing", "closeOnDone", "doneCloses", "escapeCloses" },
-		{ "The window", "catchWindow", "lockWindow" },
+		{ "The window", "catchWindow", "fadeStats", "lockWindow" },
 		{ "Sessions", "sessionStart", "sessionBreak", "sessionSummary", "cookHints" },
 	},
 	{ name = "Alerts",
@@ -567,8 +570,8 @@ local CHOICES = ns.Retranslate({
 -- The options on the main page, before OPTION_PAGES, for the window's Options page.
 -- l10n: keys (page and section names are keys: Hub.lua translates them as it shows them)
 local OPTION_MAIN = {
-	{ "Look", "theme", "themeEffects", "tabSide", "statsScale", "collectionTicks" },
-	{ "General", "setup", "language", "clock12", "minimapButton", "tabBadges", "loginMessage" },
+	{ "Look", "theme", "statsScale" },
+	{ "General", "setup", "language", "clock12", "minimapButton", "loginMessage" },
 	{ "Tooltips and map", "catchTooltip", "poolTooltip", "mapStrip", "rememberPools" },
 }
 -- l10n: end
@@ -1243,6 +1246,7 @@ local PAGES = ns.Retranslate({
 	{ L["Fishing collection"], function() ns.Book.Toggle() end, function() ns.Book.Show() end },
 	{ L["Fisherman's journey"], function() ns.Journey.Show() end },
 	{ L["Fishing achievements"], function() ns.Achievements.ShowPage() end },
+	{ L["Fishing log"], function() ns.Log.ShowPage() end },
 	{ L["Camp"], function() ns.Camp.ShowPage() end },
 	{ L["Fishing Extravaganza"], function() ns.Extravaganza.ShowPage() end },
 	{ L["Feedback"], function() ns.Feedback.Toggle() end, function() ns.Feedback.Show() end },
@@ -1887,6 +1891,9 @@ SlashCmdList.ONECAST = function(msg)
 	elseif cmd == "achievements" then
 		ns.Achievements.ShowPage()
 		return
+	elseif cmd == "log" then
+		ns.Log.ShowPage()
+		return
 	elseif cmd == "plan" then
 		ns.Plan.ShowPage()
 		return
@@ -1950,6 +1957,7 @@ SlashCmdList.ONECAST = function(msg)
 	Print(L["/onecast wardrobe - choose what you wear to fish"])
 	Print(L["/onecast journey - the Fishing ranks, and where to learn the next"])
 	Print(L["/onecast achievements - fishing achievements, for all your characters together"])
+	Print(L["/onecast log - your fishing, day by day: catches, zones, time and gold"])
 	Print(L["/onecast plan - where to fish for gold, Cooking, Fishing or new catches"])
 	Print(L["/onecast biting - which fish are biting at this hour, and for how long"])
 	Print(L["/onecast route - a route round this zone's fishing pools, on or off (/onecast route next skips a place)"])

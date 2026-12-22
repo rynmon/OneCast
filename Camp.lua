@@ -24,7 +24,7 @@ ns.Camp = Camp
 Camp.CRAFTS = ns.Retranslate({
 	{ key = "bowl", name = "Fish Bowl", recipe = 1229745, item = 279967, skill = 20,
 		reagents = { { 6291, 1, "Raw Brilliant Smallfish" }, { 3371, 1, "Empty Vial" } },
-		effect = L["+8% to all stats for you and anyone sitting nearby, for an hour."],
+		effect = L["+8% to all stats for an hour"],
 		does = L["Placed by a campfire, it gives you and everyone sitting nearby +8% to all stats for an hour. It doesn't stack with Blessing of Kings."] },
 	{ key = "rack", name = "Fishing Rack", recipe = 1262990, item = 279965, skill = 140,
 		blueprint = 273141, blueprintName = "Blueprint: Fishing Rack", buff = 1280341, buffName = "Uncommon Fishing",
@@ -32,15 +32,15 @@ Camp.CRAFTS = ns.Retranslate({
 		blueprintKnown = { name = "Gelihast", npc = 6243 }, -- confirmed: a drop from it isn't news
 		blueprintShort = L["Gelihast, Blackfathom Deeps"],
 		blueprintWhere = { zone = "Ashenvale", x = 0.145, y = 0.142, label = L["Blackfathom Deeps, for Gelihast's Blueprint"] },
-		effect = L["Uncommon Fishing for an hour: extra rewards while you fish, and the Fish Bowl's stats."],
+		effect = L["Extra rewards for an hour, +8% stats"],
 		reagents = { { 4470, 2, "Simple Wood" }, { 8925, 1, "Crystal Vial" }, { 8365, 2, "Raw Mithril Head Trout" } },
 		does = L["Placed by a campfire, it gives Uncommon Fishing for an hour: extra rewards while you fish. It also provides lures and the Fish Bowl's +8% stats, and can replace a Fish Bowl."] },
 	{ key = "hut", name = "Fishing Hut", recipe = 1262998, item = 279966, skill = 300,
 		blueprint = 273119, blueprintName = "Blueprint: Fishing Hut", buff = 1280342, buffName = "Rare Fishing",
 		blueprintFrom = L["reported to drop from Jammal'an the Prophet in the Sunken Temple (one player's report, not yet confirmed). Other players can trade it to you."],
-		blueprintShort = L["Jammal'an the Prophet, Sunken Temple (unconfirmed)"],
+		blueprintShort = L["Jammal'an, Sunken Temple (unconfirmed)"],
 		blueprintWhere = { zone = "Swamp of Sorrows", x = 0.695, y = 0.536, label = L["The Sunken Temple, for Jammal'an's Blueprint"] },
-		effect = L["Rare Fishing for an hour: greater extra rewards while you fish, and the Fish Bowl's stats."],
+		effect = L["Better rewards for an hour, +8% stats"],
 		reagents = { { 4470, 5, "Simple Wood" }, { 14048, 2, "Bolt of Runecloth" }, { 273295, 1, "Seasonal Fish Steaks" } },
 		-- What Rare Fishing brought up in 84 catches in Stranglethorn Vale (23 November 2026): ore,
 		-- bars, herbs, hides, vials and Dream Dust beside the fish, and a trunk about one catch in three.
@@ -50,10 +50,10 @@ Camp.CRAFTS = ns.Retranslate({
 -- Cooking recipes: a campfire holds this many features. Basic comes with Cooking; the others are
 -- learned from blueprints that drop (Forever's client data and Wowhead, 16 November 2026).
 Camp.CAMPFIRES = ns.Retranslate({
-	{ name = "Basic Campfire", recipe = 1229737, holds = 3, from = L["Learned with Cooking."] },
-	{ name = "Journeyman Campfire", recipe = 1283400, holds = 5, blueprint = 273087,
+	{ name = "Basic Campfire", recipe = 1229737, holds = 3, withCooking = true, short = L["Comes with Cooking"], from = L["Learned with Cooking."] },
+	{ name = "Journeyman Campfire", recipe = 1283400, holds = 5, blueprint = 273087, short = L["Blueprint: Lord Serpentis, Wailing Caverns"],
 		from = L["Learned from Blueprint: Journeyman Campfire (Cooking 90), dropped by Lord Serpentis in Wailing Caverns, about 1 kill in 17. Made with Star Wood."] },
-	{ name = "Expert Campfire", recipe = 1291341, holds = 10, blueprint = 273101,
+	{ name = "Expert Campfire", recipe = 1291341, holds = 10, blueprint = 273101, short = L["Blueprint: Slavecrusher Grox"],
 		from = L["Learned from Blueprint: Expert Campfire (Cooking 200), dropped by Slavecrusher Grox, about 1 kill in 23. Made with Thick Logs."] },
 })
 -- A buff's or campfire's name in the game's language, else the English one kept here.
@@ -67,9 +67,17 @@ Camp.COOLDOWN_MINUTES = 60 -- shared by every camp feature
 
 Camp.Count = ns.ItemCount
 
--- True if the recipe is learned, false if not, nil if the game can't say.
-function Camp.Known(craft)
-	return ns.KnowsSpell(craft.recipe)
+-- Every camp recipe, for Cooking.lua to remember those your Fishing and Cooking windows show as learned.
+Camp.RECIPES = {}
+for _, list in ipairs({ Camp.CRAFTS, Camp.CAMPFIRES }) do
+	for _, entry in ipairs(list) do
+		Camp.RECIPES[entry.recipe] = true
+	end
+end
+
+-- Whether a craft or a campfire is learned, as far as the game or those windows have said.
+function Camp.Known(entry)
+	return ns.Cooking.Known(entry.recipe) or entry.withCooking and (ns.Cooking.Skill() or 0) > 0 or false
 end
 
 -- The camp fishing buff on you now, if any: the craft that gives it and seconds left. The
@@ -185,6 +193,14 @@ function Camp.OnLootReady()
 	end
 end
 
+-- The buff's name and seconds left, for the mini bar. Nil with none on.
+function Camp.BuffLeft()
+	local craft, left = Camp.ActiveBuff()
+	if craft then
+		return SpellName(craft.buff, craft.buffName), left
+	end
+end
+
 -- "Rare Fishing  ·  42m", for the stats window and minimap tooltip, or nil with no buff on.
 function Camp.StatusText()
 	local craft, left = Camp.ActiveBuff()
@@ -251,17 +267,114 @@ events:SetScript("OnEvent", function(_, event)
 	end
 end)
 
+-- What the buffs are worth ----------------------------------------------------------------------
+
+local ENOUGH = 50 -- catches on each side before the comparison is more than a rough guide
+
+-- What one of an item is worth today: a trunk, what yours have held on average.
+local function Worth(id)
+	local life = OneCastCharDB.lifetime
+	local item = life and life.items and life.items[id]
+	local count = item and item.count or 0
+	if count > 0 then
+		return (ns.Stats.CatchWorth(life, id, count) or 0) / count
+	end
+	return ns.Stats.ItemPrice(id) or 0
+end
+
+local function WorthOf(items)
+	local worth = 0
+	for id, n in pairs(items) do
+		worth = worth + Worth(id) * n
+	end
+	return worth
+end
+
+-- Everything caught with either buff on, as one record.
+local function AllRecords()
+	local all = { catches = 0, items = {}, zones = {} }
+	for _, craft in ipairs(Camp.CRAFTS) do
+		local r = craft.buff and Camp.Record(craft.key)
+		if r then
+			all.catches = all.catches + r.catches
+			for id, n in pairs(r.items) do
+				all.items[id] = (all.items[id] or 0) + n
+			end
+			for zone, n in pairs(r.zones) do
+				all.zones[zone] = (all.zones[zone] or 0) + n
+			end
+		end
+	end
+	return all
+end
+
+-- The catches with a buff on against those without, in the same zones: { catches, each }, twice. The
+-- second is nil with nothing to compare.
+function Camp.Compare(all)
+	all = all or AllRecords()
+	if all.catches == 0 then
+		return nil
+	end
+	local with = { catches = all.catches, each = WorthOf(all.items) / all.catches }
+	local catches, items = 0, {}
+	for zone in pairs(all.zones) do
+		local z = OneCastCharDB.zoneStats and OneCastCharDB.zoneStats[zone]
+		if z then
+			catches = catches + (z.catches or 0)
+			for id, item in pairs(z.items or {}) do
+				items[id] = (items[id] or 0) + (item.count or 0)
+			end
+		end
+	end
+	catches = catches - all.catches
+	if catches <= 0 then
+		return with
+	end
+	for id, n in pairs(all.items) do
+		items[id] = math.max(0, (items[id] or 0) - n)
+	end
+	return with, { catches = catches, each = WorthOf(items) / catches }
+end
+
+-- Whether a buff brought it in and nothing else has: not a fish or a trunk, and never caught without
+-- one, in enough catches without to say so.
+local function IsExtra(id, all)
+	local life = OneCastCharDB.lifetime
+	local item = life and life.items and life.items[id]
+	return life ~= nil and (life.catches or 0) - all.catches >= ENOUGH and not ns.Collection.IsFish(id)
+		and (item and item.count or 0) <= all.items[id]
+end
+
+-- What the materials cost at auction, the names of those with no price there, and whether one of
+-- them isn't a vial, which vendors sell for next to nothing: then it costs more than that.
+local VIALS = { [3371] = true, [8925] = true }
+local function Cost(craft)
+	local cost, unpriced, more = 0, {}, false
+	for _, r in ipairs(craft.reagents) do
+		local price, source = ns.Stats.PriceInfo(r[1])
+		if source and price and price > 0 then
+			cost = cost + price * r[2]
+		else
+			unpriced[#unpriced + 1] = ns.ItemName(r[1], r[3])
+			more = more or not VIALS[r[1]]
+		end
+	end
+	return cost > 0 and cost or nil, unpriced, more
+end
+
 -- The Camp page --------------------------------------------------------------------------------
--- One of the window's pages, built from the same parts as the stats and the journey: on the left
--- each fishing craft as a card (what it does, what it's made from against your bags, where its
--- Blueprint comes from), on the right the buff on you now, how camps work, the campfires, and
--- what the buffs have brought in. Every string grows to fit: nothing is cut short.
+-- The buff on you now and what to do next across the top; then on the left each fishing craft (what
+-- it does, what it's made from against your bags, where its Blueprint comes from), and on the right
+-- whether the buffs pay off, what they've brought in, and the campfires.
 
 local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
-local GREY, GOOD, BAD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffff4040", "|cffffd100"
+local TILE, NEXT, FIRE = 44, 24, 32
+local TOP = GAP + TILE + 6 + NEXT + GAP -- the columns, under the tiles and the next step
+local GREY, SOFT, GOOD, BAD, GOLD = "|cff9d9d9d", "|cffb8a88c", "|cff20ff20", "|cffff4040", "|cffffd100"
+local UNKNOWN_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local page
 
-local Text = ns.UI.Text
+local Text, Icon, Place, PlaceHeader = ns.UI.Text, ns.UI.Icon, ns.UI.Place, ns.UI.PlaceHeader
 
 -- A link in chat on Shift-click, the item's own tooltip on hover with `extra` lines after it.
 local function ItemHover(region, itemID, extra)
@@ -283,52 +396,151 @@ local function ItemHover(region, itemID, extra)
 	end)
 end
 
-local Icon = ns.UI.Icon
+-- The map at the entrance of the dungeon a craft's Blueprint drops in.
+local function ShowBlueprint(craft)
+	local where = craft.blueprintWhere
+	if not where or IsModifiedClick and IsModifiedClick("CHATLINK") then
+		return
+	end
+	local mapID = ns.Book and ns.Book.ZoneMapID and ns.Book.ZoneMapID(where.zone)
+	if mapID then
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		ns.UI.ShowOnMap(mapID, where.x, where.y, where.label)
+	else
+		ns.Print(L["the game has no map for "] .. where.zone .. ".")
+	end
+end
+
+local function BlueprintTooltip(tip, craft)
+	tip:AddLine(" ")
+	tip:AddLine(L["It "] .. craft.blueprintFrom, 1, 1, 1, true)
+	if craft.blueprintWhere then
+		tip:AddLine(L["Click: a waypoint at the dungeon's entrance in "] .. craft.blueprintWhere.zone, 0.6, 0.8, 1)
+	end
+end
+
+-- What a craft still needs, as "2 Simple Wood, 1 Crystal Vial", or nil with all of it in your bags.
+local function Short(craft)
+	local short = {}
+	for _, r in ipairs(craft.reagents) do
+		local left = r[2] - Camp.Count(r[1])
+		if left > 0 then
+			short[#short + 1] = left .. " " .. ns.ItemName(r[1], r[3])
+		end
+	end
+	return #short > 0 and table.concat(short, ", ") or nil
+end
+
+-- The next step towards a fishing buff, the nearest first and the Hut before the Rack: what to say,
+-- its craft, and whether it's to go and get the Blueprint.
+local function NextStep()
+	local hut, rack
+	for _, craft in ipairs(Camp.CRAFTS) do
+		if craft.key == "hut" then
+			hut = craft
+		elseif craft.key == "rack" then
+			rack = craft
+		end
+	end
+	local rank = ns.Stats.FishingSkill() or 0
+	local best = { hut, rack }
+	local function Name(craft)
+		return ns.ItemName(craft.item, craft.name)
+	end
+	for _, craft in ipairs(best) do
+		if Camp.Count(craft.item) > 0 then
+			local on = Camp.ActiveBuff()
+			if on then
+				return string.format(L["Your next %s is ready for when %s runs out."], Name(craft), SpellName(on.buff, on.buffName)), craft
+			end
+			return string.format(L["Place your %s by a campfire and sit there for a minute."], Name(craft)), craft
+		end
+	end
+	for _, craft in ipairs(best) do
+		if Camp.Known(craft) and not Short(craft) then
+			return string.format(L["You have what it takes to make a %s."], Name(craft)), craft
+		end
+	end
+	for _, craft in ipairs(best) do
+		if not Camp.Known(craft) and Camp.Count(craft.blueprint) > 0 then
+			if rank >= craft.skill then
+				return string.format(L["Learn to make a %s: its Blueprint is in your bags."], Name(craft)), craft
+			end
+			return string.format(L["Reach %d Fishing to learn the Blueprint in your bags."], craft.skill), craft
+		end
+	end
+	for _, craft in ipairs(best) do
+		if Camp.Known(craft) then
+			return string.format(L["For a %s you still need: %s."], Name(craft), Short(craft)), craft
+		end
+	end
+	if rank < rack.skill then
+		return string.format(L["Reach %d Fishing for the %s."], rack.skill, Name(rack)), rack
+	end
+	return string.format(L["Get the %s's Blueprint: %s."], Name(rack), rack.blueprintShort), rack, true
+end
 
 -- A craft's card: built once, filled and sized by PaintCraft.
 local function CraftCard(parent, craft)
 	local c = ns.UI.Card(parent)
 	c.craft = craft
 	c.icon = Icon(c, 34)
-	c.icon:SetPoint("TOPLEFT", 12, -8)
+	c.icon:SetPoint("TOPLEFT", 12, -6)
 	c.made = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
 	c.made:SetPoint("BOTTOMRIGHT", c.icon, "BOTTOMRIGHT", 1, 1)
 	c.status = Text(c)
-	c.status:SetPoint("TOPRIGHT", -PAD, -10)
+	c.status:SetPoint("TOPRIGHT", -PAD - 6, -8)
 	c.status:SetJustifyH("RIGHT")
 	c.name = Text(c, "GameFontNormal")
 	c.name:SetPoint("TOPLEFT", c.icon, "TOPRIGHT", 10, -1)
+	c.name:SetPoint("RIGHT", c.status, "LEFT", -6, 0)
+	c.name:SetWordWrap(false)
+	c.cost = Text(c)
+	c.cost:SetPoint("TOPRIGHT", -PAD - 6, -25)
+	c.cost:SetJustifyH("RIGHT")
 	c.effect = Text(c)
-	c.effect:SetTextColor(0.78, 0.78, 0.78)
-	c.effect:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -4)
-	c.effect:SetPoint("RIGHT", -PAD, 0)
-	c.effect:SetWordWrap(true)
+	c.effect:SetPoint("TOPLEFT", 56, -25)
+	c.effect:SetPoint("RIGHT", c.cost, "LEFT", -6, 0)
+	c.effect:SetWordWrap(false)
 	ItemHover(c, craft.item, function(tip)
 		tip:AddLine(" ")
 		tip:AddLine(craft.does, 1, 1, 1, true)
-		local known = Camp.Known(craft)
-		if known then
+		if Camp.Known(craft) then
 			tip:AddLine(L["You've learned to make it."], 0.12, 1, 0)
-		elseif known == false then
+		else
 			tip:AddLine(L["You haven't learned to make it yet."], 1, 0.3, 0.3)
+			tip:AddLine(L["If you have, open your Fishing recipes once: that's where OneCast sees it."], 0.6, 0.6, 0.6, true)
+		end
+		local cost, unpriced = Cost(craft)
+		if cost then
+			tip:AddLine(" ")
+			tip:AddDoubleLine(L["Materials, at auction"], ns.Stats.ShortGold(cost), 1, 0.82, 0, 1, 1, 1)
+			if #unpriced > 0 then
+				tip:AddLine(string.format(L["Not priced there: %s."], table.concat(unpriced, ", ")), 0.6, 0.6, 0.6, true)
+			end
 		end
 	end)
-	-- What it's made from: a shaded row each, have/need at the right.
+	-- What it's made from: a shaded row each, what you have against what it takes at the right.
 	c.reagents = {}
 	for j, r in ipairs(craft.reagents) do
 		local row = CreateFrame("Frame", nil, c)
-		row:SetHeight(20)
 		ns.UI.RowBackground(row, j)
 		row.icon = Icon(row, 16)
 		row.icon:SetPoint("LEFT", 4, 0)
-		row.name = Text(row)
-		row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
 		row.need = Text(row)
 		row.need:SetPoint("RIGHT", -6, 0)
 		row.need:SetJustifyH("RIGHT")
+		row.name = Text(row)
+		row.name:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+		row.name:SetPoint("RIGHT", row.need, "LEFT", -6, 0)
+		row.name:SetWordWrap(false)
 		row.reagent = r
 		ItemHover(row, r[1], function(tip)
 			tip:AddLine(string.format(L["You have %d, and it takes %d."], Camp.Count(r[1]), r[2]), 1, 1, 1)
+			local price, source = ns.Stats.PriceInfo(r[1])
+			if source and price and price > 0 then
+				tip:AddLine(string.format(L["%s each at auction."], ns.Stats.ShortGold(price)), 1, 1, 1)
+			end
 		end)
 		c.reagents[j] = row
 	end
@@ -336,243 +548,198 @@ local function CraftCard(parent, craft)
 	if craft.blueprint then
 		local bp = CreateFrame("Button", nil, c)
 		bp.text = Text(bp)
-		bp.text:SetPoint("TOPLEFT", 4, -3)
+		bp.text:SetPoint("LEFT", 4, 0)
 		bp.text:SetPoint("RIGHT", -4, 0)
-		bp.text:SetWordWrap(true)
+		bp.text:SetWordWrap(false)
 		bp:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		local where = craft.blueprintWhere
 		ItemHover(bp, craft.blueprint, function(tip)
-			tip:AddLine(" ")
-			tip:AddLine(L["It "] .. craft.blueprintFrom, 1, 1, 1, true)
-			if where then
-				tip:AddLine(L["Click: a waypoint at the dungeon's entrance in "] .. where.zone, 0.6, 0.8, 1)
-			end
+			BlueprintTooltip(tip, craft)
 		end)
 		bp:SetScript("OnClick", function()
-			if IsModifiedClick and IsModifiedClick("CHATLINK") then
-				return
-			end
-			local mapID = where and ns.Book and ns.Book.ZoneMapID and ns.Book.ZoneMapID(where.zone)
-			if mapID then
-				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-				ns.UI.ShowOnMap(mapID, where.x, where.y, where.label)
-			elseif where then
-				ns.Print(L["the game has no map for "] .. where.zone .. ".")
-			end
+			ShowBlueprint(craft)
 		end)
 		c.blueprint = bp
 	end
 	return c
 end
 
--- Fills a craft's card and returns its height.
-local function PaintCraft(c, width)
-	local craft = c.craft
-	local rank = ns.Stats.FishingSkill()
-	local known = Camp.Known(craft)
-	local hasBlueprint = craft.blueprint and Camp.Count(craft.blueprint) > 0
-	local status
-	if known then
-		status = GOOD .. L["Learned|r"]
-	elseif hasBlueprint then
-		status = GOLD .. L["Blueprint in your bags|r"]
-	elseif rank and rank < craft.skill then
-		status = BAD .. string.format(L["Needs %d Fishing|r"], craft.skill)
-	else
-		status = GREY .. L["Not learned yet|r"]
+-- Learned, or what stands in the way: of a craft, or a campfire (which has no `skill` of Fishing's).
+local function Status(entry)
+	local rank, skill = ns.Stats.FishingSkill(), entry.skill
+	if Camp.Known(entry) then
+		return GOOD .. L["Learned|r"]
+	elseif entry.blueprint and Camp.Count(entry.blueprint) > 0 then
+		return GOLD .. L["Blueprint in your bags|r"]
+	elseif skill and rank and rank < skill then
+		return BAD .. string.format(L["Needs %d Fishing|r"], skill)
 	end
-	c.icon:SetTexture(C_Item.GetItemIconByID(craft.item) or "Interface\\Icons\\INV_Misc_QuestionMark")
+	return GREY .. L["Not learned yet|r"]
+end
+
+-- Fills a craft's card and returns its height.
+local function PaintCraft(c)
+	local craft = c.craft
+	c.icon:SetTexture(C_Item.GetItemIconByID(craft.item) or UNKNOWN_ICON)
 	local made = Camp.Count(craft.item)
 	c.made:SetText(made > 0 and made or "")
 	c.name:SetText(ns.ItemName(craft.item, craft.name))
-	c.status:SetText(status)
-	c.effect:SetText(craft.effect or craft.does)
-	c.effect:SetWidth(width - 12 - 34 - 10 - PAD)
-	local y = 8 + math.max(34, (c.name:GetStringHeight() or 13) + 4 + (c.effect:GetStringHeight() or 12)) + 8
+	c.status:SetText(Status(craft))
+	c.effect:SetText(SOFT .. craft.effect .. "|r")
+	local cost, _, more = Cost(craft)
+	c.cost:SetText(cost and SOFT .. L["to make"] .. "|r " .. GOLD .. "~" .. ns.Stats.ShortGold(cost) .. (more and "+" or "") .. "|r" or "")
+	local y = 46
 	for _, row in ipairs(c.reagents) do
 		local r = row.reagent
 		local have = Camp.Count(r[1])
-		row.icon:SetTexture(C_Item.GetItemIconByID(r[1]) or "Interface\\Icons\\INV_Misc_QuestionMark")
+		row.icon:SetTexture(C_Item.GetItemIconByID(r[1]) or UNKNOWN_ICON)
 		row.name:SetText(ns.ItemName(r[1], r[3]))
-		row.need:SetText((have >= r[2] and GOOD or BAD) .. math.min(have, r[2]) .. "/" .. r[2] .. "|r")
+		row.need:SetText((have < r[2] and BAD or "|cffffffff") .. have .. "|r" .. GREY .. " / " .. r[2] .. "|r")
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 56, -y)
+		row:SetPoint("TOPLEFT", 52, -y)
 		row:SetPoint("TOPRIGHT", -PAD, -y)
+		row:SetHeight(20)
 		y = y + 20
 	end
 	local bp = c.blueprint
 	if bp then
-		local show = craft.blueprintFrom and not known and not hasBlueprint
+		local show = not Camp.Known(craft) and Camp.Count(craft.blueprint) == 0
 		bp:SetShown(show)
 		if show then
-			bp.text:SetWidth(width - 56 - PAD - 8)
-			bp.text:SetText(GOLD .. L["Blueprint:|r "] .. (craft.blueprintShort or craft.blueprintFrom))
-			local h = (bp.text:GetStringHeight() or 12) + 6
+			bp.text:SetText(GOLD .. L["Blueprint:|r "] .. craft.blueprintShort)
 			bp:ClearAllPoints()
-			bp:SetPoint("TOPLEFT", 56, -y - 4)
-			bp:SetPoint("TOPRIGHT", -PAD, -y - 4)
-			bp:SetHeight(h)
-			y = y + 4 + h
+			bp:SetPoint("TOPLEFT", 52, -y)
+			bp:SetPoint("TOPRIGHT", -PAD, -y)
+			bp:SetHeight(20)
+			y = y + 20
 		end
 	end
-	return y + 8
+	return y + 6
 end
 
--- A line of the right column: a shaded row with its text, as tall as the text needs.
-local function InfoRow(parent, index)
-	local row = CreateFrame("Frame", nil, parent)
-	ns.UI.RowBackground(row, index)
-	row.text = Text(row)
-	row.text:SetPoint("TOPLEFT", PAD, -4)
-	row.text:SetPoint("RIGHT", -PAD, 0)
-	row.text:SetWordWrap(true)
+-- The time the buff has left, on its own tile: the page counts it down between paints.
+local function PaintTime()
+	local left = page.ends and page.ends - GetTime()
+	page.tiles[2].value:SetText(left and left > 0 and ns.Stats.FormatDuration(left) or GREY .. "-|r")
+end
+
+local function PaintTiles(all)
+	local tiles = page.tiles
+	local craft, left = Camp.ActiveBuff()
+	page.ends = left and GetTime() + left
+	tiles[1].value:SetText(craft and SpellName(craft.buff, craft.buffName) or GREY .. L["None"] .. "|r")
+	tiles[1].buff = craft and craft.buff
+	PaintTime()
+	local learned = 0
+	for _, c in ipairs(Camp.CRAFTS) do
+		learned = learned + (Camp.Known(c) and 1 or 0)
+	end
+	tiles[3].value:SetText(string.format(L["%d of %d"], learned, #Camp.CRAFTS))
+	tiles[4].value:SetText(all.catches)
+end
+
+-- A row of the comparison: which catches, how many, and what one is worth.
+local function PaintSide(row, label, side)
+	row.label:SetText(label)
+	row.catches:SetText(side and SOFT .. string.format(side.catches == 1 and L["%d catch"] or L["%d catches"], side.catches) .. "|r" or "")
+	local worth = side and ns.Stats.ShortGold(side.each)
+	row.value:SetText(not side and GREY .. "-|r" or side.catches < ENOUGH and GREY .. "~" .. worth .. "|r" or GOLD .. worth .. "|r")
+end
+
+local function PaintCompare(all)
+	local with, without = Camp.Compare(all)
+	PaintSide(page.sides[1], L["With a camp buff"], with)
+	PaintSide(page.sides[2], L["Without, same zones"], without)
+	local text = ""
+	if with and without and without.each > 0 then
+		local gain = math.floor((with.each / without.each - 1) * 100 + 0.5)
+		text = string.format("%+d%%", gain)
+		if with.catches < ENOUGH or without.catches < ENOUGH then
+			text = GREY .. "~" .. text .. "|r"
+		elseif gain ~= 0 then
+			text = (gain > 0 and GOOD or BAD) .. text .. "|r"
+		end
+	end
+	page.gain:SetText(text)
+end
+
+-- What each buff has brought in, the Hut's first, with each item's share of it.
+local function CatchEntries(all)
+	local entries = {}
+	for i = #Camp.CRAFTS, 1, -1 do
+		local craft = Camp.CRAFTS[i]
+		local r = craft.buff and Camp.Record(craft.key)
+		if r and r.catches > 0 then
+			entries[#entries + 1] = { header = SpellName(craft.buff, craft.buffName),
+				sub = SOFT .. string.format(r.catches == 1 and L["%d catch"] or L["%d catches"], r.catches) .. "|r" }
+			local items, total = {}, 0
+			for id, n in pairs(r.items) do
+				items[#items + 1] = { key = id, count = n, extra = IsExtra(id, all) }
+				total = total + n
+			end
+			table.sort(items, function(a, b)
+				if a.count ~= b.count then
+					return a.count > b.count
+				end
+				return a.key < b.key
+			end)
+			for _, item in ipairs(items) do
+				item.share = item.count / total
+				entries[#entries + 1] = item
+			end
+		end
+	end
+	return entries
+end
+
+local function CreateCatchRow(list, i, y)
+	local row = ns.Log.CreateCatchRow(list, i, y)
+	row:HookScript("OnEnter", function(self)
+		if self.extra then
+			GameTooltip:AddLine(L["An extra: you've only ever caught it with a camp buff on."], 1, 0.82, 0, true)
+			GameTooltip:Show()
+		end
+	end)
 	return row
 end
 
-local Place = ns.UI.Place
-
-local PlaceHeader = ns.UI.PlaceHeader
+local function PaintCatchRow(row, entry)
+	ns.Log.PaintCatchRow(row, entry)
+	row.extra = entry.extra
+	if entry.extra then
+		row.name:SetText(row.itemName .. "  " .. GOLD .. L["extra"] .. "|r")
+	end
+end
 
 function Camp.PaintPage()
 	local f = page
 	if not (f and f:IsShown()) then
 		return
 	end
-	local width = f.left:GetWidth()
-	width = (width and width > 0 and width or (PAGE_WIDTH - 10) / 2) - 2 * EDGE
+	local all = AllRecords()
+	PaintTiles(all)
 
-	-- Left: the crafts.
-	local learned = 0
-	for _, craft in ipairs(Camp.CRAFTS) do
-		learned = learned + (Camp.Known(craft) and 1 or 0)
-	end
-	f.craftsHeader.text:SetText(string.format(L["Camp features  %s(%d of %d learned)|r"], GREY, learned, #Camp.CRAFTS))
-	local y = PlaceHeader(f.craftsHeader, GAP)
+	local text, craft, blueprint = NextStep()
+	f.next.text:SetText(GOLD .. L["Next:"] .. "|r " .. text)
+	f.next.icon:SetTexture(C_Item.GetItemIconByID(craft.item) or UNKNOWN_ICON)
+	f.next.craft, f.next.blueprint = craft, blueprint
+
+	local y = PlaceHeader(f.craftsHeader, TOP)
 	for _, c in ipairs(f.crafts) do
-		local h = PaintCraft(c, width)
+		local h = PaintCraft(c)
 		Place(c, f.left, y, h)
 		y = y + h + 6
 	end
 
-	-- Right: the buff on you now.
-	local Rt = f.right
-	y = PlaceHeader(f.nowHeader, GAP)
-	local craft, timeLeft = Camp.ActiveBuff()
-	local now = f.now
-	if craft then
-		now.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(craft.buff))
-			or C_Item.GetItemIconByID(craft.item))
-		now.icon:SetDesaturated(false)
-		now.title:SetText(GOOD .. SpellName(craft.buff, craft.buffName) .. "|r")
-		now.sub:SetText((timeLeft and string.format(L["%d more minutes, "], math.ceil(timeLeft / 60)) or "")
-			.. L["from a "] .. ns.ItemName(craft.item, craft.name) .. ".")
-	else
-		now.icon:SetTexture(C_Item.GetItemIconByID(Camp.CRAFTS[#Camp.CRAFTS].item))
-		now.icon:SetDesaturated(true)
-		now.title:SetText(L["No camp buff on"])
-		now.sub:SetText(L["Sit by a campfire with a Fishing Rack or Fishing Hut to get one."])
-	end
-	now.buff = craft and craft.buff
-	now.sub:SetWidth(width - 12 - 34 - 10 - PAD)
-	local h = 8 + math.max(34, (now.title:GetStringHeight() or 13) + 4 + (now.sub:GetStringHeight() or 12)) + 8
-	Place(now, Rt, y, h)
-	y = y + h + 8
+	PaintCompare(all)
+	f.catch:SetEntries(CatchEntries(all))
+	f.nothing:SetShown(all.catches == 0)
 
-	-- How camps work: a fact a row.
-	y = PlaceHeader(f.howHeader, y)
-	local facts = {
-		L["Build a campfire with Cooking, then place features beside it."],
-		string.format(L["Sit nearby for %d seconds: each feature's buff lasts an hour."], Camp.SIT_SECONDS),
-		string.format(L["Features stand %d minutes and share a %d-minute cooldown."], Camp.FEATURE_MINUTES, Camp.COOLDOWN_MINUTES),
-	}
-	for i, row in ipairs(f.how) do
-		row.text:SetText(facts[i])
-		row.text:SetWidth(width - 2 * PAD)
-		local rh = math.max(20, (row.text:GetStringHeight() or 12) + 8)
-		Place(row, Rt, y, rh)
-		y = y + rh
-	end
-	y = y + 8
-
-	-- The campfires.
-	y = PlaceHeader(f.firesHeader, y)
 	for _, row in ipairs(f.fires) do
 		local fire = row.fire
 		row.icon:SetTexture((C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(fire.recipe))
 			or "Interface\\Icons\\Spell_Fire_Fire")
 		row.name:SetText(SpellName(fire.recipe, fire.name))
-		row.holds:SetText(GREY .. L["holds|r "] .. fire.holds)
-		Place(row, Rt, y, 22)
-		y = y + 22
-	end
-	y = y + 8
-
-	-- What the buffs have brought in.
-	y = PlaceHeader(f.caughtHeader, y)
-	for _, chip in ipairs(f.chips) do
-		chip:Hide()
-	end
-	local used, any = 0, false
-	for i, c in ipairs(Camp.CRAFTS) do
-		local row = f.records[i]
-		local r = c.buff and Camp.Record(c.key)
-		local show = r and r.catches > 0
-		if row then
-			row:SetShown(show or false)
-		end
-		if show then
-			any = true
-			row.label:SetText(GOLD .. SpellName(c.buff, c.buffName) .. "|r")
-			row.value:SetText(string.format(r.catches == 1 and L["%d catch"] or L["%d catches"], r.catches))
-			Place(row, Rt, y, 20)
-			y = y + 22
-			local items = {}
-			for id, n in pairs(r.items) do
-				items[#items + 1] = { id = id, n = n }
-			end
-			table.sort(items, function(a, b)
-				return a.n > b.n
-			end)
-			local x = EDGE + 4
-			for _, item in ipairs(items) do
-				used = used + 1
-				local chip = f.chips[used]
-				if not chip then
-					chip = CreateFrame("Frame", nil, Rt)
-					chip:SetSize(26, 26)
-					chip.icon = Icon(chip, 26)
-					chip.icon:SetAllPoints()
-					chip.count = chip:CreateFontString(nil, "OVERLAY", "GameFontHighlightOutline")
-					chip.count:SetPoint("BOTTOMRIGHT", 1, 1)
-					chip:EnableMouse(true)
-					chip:SetScript("OnEnter", function(self)
-						GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-						GameTooltip:SetItemByID(self.id)
-						GameTooltip:AddLine(string.format(L["%d caught with %s on."], self.n, self.buffName), 1, 1, 1)
-						GameTooltip:Show()
-					end)
-					chip:SetScript("OnLeave", GameTooltip_Hide)
-					f.chips[used] = chip
-				end
-				if x + 26 > EDGE + width then
-					x, y = EDGE + 4, y + 30
-				end
-				chip.icon:SetTexture(C_Item.GetItemIconByID(item.id) or "Interface\\Icons\\INV_Misc_QuestionMark")
-				chip.count:SetText(item.n)
-				chip:ClearAllPoints()
-				chip:SetPoint("TOPLEFT", Rt, "TOPLEFT", x, -y)
-				chip:Show()
-				chip.id, chip.n, chip.buffName = item.id, item.n, SpellName(c.buff, c.buffName)
-				x = x + 30
-			end
-			y = y + 34
-		end
-	end
-	f.nothing:SetShown(not any)
-	if not any then
-		f.nothing:SetWidth(width - 8)
-		f.nothing:ClearAllPoints()
-		f.nothing:SetPoint("TOPLEFT", Rt, "TOPLEFT", EDGE + 4, -y)
+		row.status:SetText(Status(fire))
 	end
 end
 
@@ -582,6 +749,61 @@ local function CreatePage()
 		C_Item.GetItemIconByID(279966) or "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth")
 	page = f
 
+	f.tiles = {}
+	local width = math.floor((PAGE_WIDTH - 10 - 2 * EDGE - 15) / 4)
+	for i, caption in ipairs({ L["buff on you"], L["time left"], L["features learned"], L["catches with a buff"] }) do
+		local tile = UI.StatTile(inset, i, -GAP)
+		tile:SetWidth(width)
+		tile:ClearAllPoints()
+		tile:SetPoint("TOPLEFT", EDGE + (i - 1) * (width + 5), -GAP)
+		tile.value:SetWidth(width - 10)
+		tile.caption:SetWidth(width - 10)
+		tile.caption:SetText(caption)
+		f.tiles[i] = tile
+	end
+	f.tiles[1]:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		if self.buff then
+			GameTooltip:SetSpellByID(self.buff)
+		else
+			GameTooltip:SetText(L["No camp buff on"])
+			GameTooltip:AddLine(L["Sit by a campfire with a Fishing Rack or Fishing Hut to get one."], 1, 1, 1, true)
+		end
+		GameTooltip:Show()
+	end)
+	f.tiles[2].tooltip = string.format(L["Sit nearby for %d seconds: each feature's buff lasts an hour."], Camp.SIT_SECONDS)
+	f.tiles[3].tooltip = L["The Fish Bowl, the Fishing Rack and the Fishing Hut."]
+	f.tiles[4].tooltip = L["This character's, with Uncommon or Rare Fishing on."]
+
+	local step = CreateFrame("Button", nil, inset)
+	UI.RowBackground(step, 1)
+	Place(step, inset, GAP + TILE + 6, NEXT)
+	step:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	step.icon = Icon(step, 18)
+	step.icon:SetPoint("LEFT", 6, 0)
+	step.text = Text(step)
+	step.text:SetPoint("LEFT", step.icon, "RIGHT", 8, 0)
+	step.text:SetPoint("RIGHT", -PAD, 0)
+	step.text:SetWordWrap(false)
+	step:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetItemByID(self.blueprint and self.craft.blueprint or self.craft.item)
+		if self.blueprint then
+			BlueprintTooltip(GameTooltip, self.craft)
+		else
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddLine(self.craft.does, 1, 1, 1, true)
+		end
+		GameTooltip:Show()
+	end)
+	step:SetScript("OnLeave", GameTooltip_Hide)
+	step:SetScript("OnClick", function(self)
+		if self.blueprint then
+			ShowBlueprint(self.craft)
+		end
+	end)
+	f.next = step
+
 	-- Two columns, each with its own headers.
 	f.left = CreateFrame("Frame", nil, inset)
 	f.left:SetPoint("TOPLEFT")
@@ -590,89 +812,131 @@ local function CreatePage()
 	f.right:SetPoint("TOPLEFT", inset, "TOP", 0, 0)
 	f.right:SetPoint("BOTTOMRIGHT")
 
-	f.craftsHeader = UI.SectionHeader(f.left, -GAP)
+	f.craftsHeader = UI.SectionHeader(f.left, -TOP)
+	f.craftsHeader.text:SetText(L["Camp features"])
+	local how = UI.HeaderButton(f.craftsHeader)
+	how:SetPoint("RIGHT", -4, 0)
+	how:SetLabel(nil, L["How camps work"])
+	how:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetText(L["How camps work"])
+		GameTooltip:AddLine(L["Build a campfire with Cooking, then place features beside it."], 1, 1, 1, true)
+		GameTooltip:AddLine(string.format(L["Sit nearby for %d seconds: each feature's buff lasts an hour."], Camp.SIT_SECONDS), 1, 1, 1, true)
+		GameTooltip:AddLine(string.format(L["Features stand %d minutes and share a %d-minute cooldown."],
+			Camp.FEATURE_MINUTES, Camp.COOLDOWN_MINUTES), 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	how:SetScript("OnLeave", GameTooltip_Hide)
+	f.how = how
 	f.crafts = {}
 	for i, craft in ipairs(Camp.CRAFTS) do
 		f.crafts[i] = CraftCard(f.left, craft)
 	end
 
-	f.nowHeader = UI.SectionHeader(f.right, -GAP)
-	f.nowHeader.text:SetText(L["Right now"])
-	local now = UI.Card(f.right)
-	now.icon = Icon(now, 34)
-	now.icon:SetPoint("TOPLEFT", 12, -8)
-	now.title = Text(now, "GameFontHighlight")
-	now.title:SetPoint("TOPLEFT", now.icon, "TOPRIGHT", 10, -1)
-	now.sub = Text(now)
-	now.sub:SetTextColor(0.78, 0.78, 0.78)
-	now.sub:SetPoint("TOPLEFT", now.title, "BOTTOMLEFT", 0, -4)
-	now.sub:SetWordWrap(true)
-	now:EnableMouse(true)
-	now:SetScript("OnEnter", function(self)
-		if self.buff then
+	-- Whether the buffs pay off.
+	local header = UI.SectionHeader(f.right, -TOP)
+	header.text:SetText(L["Worth of a catch"])
+	f.gain = header:CreateFontString(nil, "OVERLAY", "OneCastFontHighlightSmall")
+	f.gain:SetPoint("RIGHT", -10, 0)
+	local y = PlaceHeader(header, TOP)
+	f.sides = {}
+	for i = 1, 2 do
+		local row = CreateFrame("Frame", nil, f.right)
+		UI.RowBackground(row, i)
+		Place(row, f.right, y, 22)
+		row.value = Text(row)
+		row.value:SetPoint("RIGHT", -PAD, 0)
+		row.value:SetJustifyH("RIGHT")
+		row.catches = Text(row)
+		row.catches:SetPoint("RIGHT", -80, 0)
+		row.catches:SetJustifyH("RIGHT")
+		row.label = Text(row)
+		row.label:SetPoint("LEFT", PAD, 0)
+		row.label:SetPoint("RIGHT", row.catches, "LEFT", -6, 0)
+		row.label:SetWordWrap(false)
+		row:EnableMouse(true)
+		row:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetSpellByID(self.buff)
+			GameTooltip:SetText(L["Worth of a catch"])
+			GameTooltip:AddLine(L["Your catches with Uncommon or Rare Fishing on, against those without in the same zones. At today's prices, with a trunk worth what yours have held."], 1, 1, 1, true)
+			GameTooltip:AddLine(string.format(L["A rough guide until there are %d catches of each."], ENOUGH), 0.6, 0.6, 0.6, true)
 			GameTooltip:Show()
-		end
-	end)
-	now:SetScript("OnLeave", GameTooltip_Hide)
-	f.now = now
-
-	f.howHeader = UI.SectionHeader(f.right, -GAP)
-	f.howHeader.text:SetText(L["How camps work"])
-	f.how = {}
-	for i = 1, 3 do
-		f.how[i] = InfoRow(f.right, i)
+		end)
+		row:SetScript("OnLeave", GameTooltip_Hide)
+		f.sides[i] = row
+		y = y + 22
 	end
 
-	f.firesHeader = UI.SectionHeader(f.right, -GAP)
-	f.firesHeader.text:SetText(L["Campfires"])
+	-- What they've brought in, down to the campfires at the foot.
+	local fires = UI.PAGE_HEIGHT - 88 - GAP - #Camp.CAMPFIRES * FIRE - 28
+	header = UI.SectionHeader(f.right, 0)
+	header.text:SetText(L["Caught with the buffs"])
+	y = PlaceHeader(header, y + GAP)
+	f.catch = UI.ScrollList(f.right, y, fires - GAP - y, UI.ITEM_HEIGHT, CreateCatchRow, PaintCatchRow)
+	f.nothing = Text(f.right)
+	f.nothing:SetTextColor(0.66, 0.66, 0.66)
+	f.nothing:SetWordWrap(true)
+	f.nothing:SetPoint("TOPLEFT", EDGE + 4, -y - 6)
+	f.nothing:SetPoint("RIGHT", -EDGE - 4, 0)
+	f.nothing:SetText(L["Nothing yet. What you catch with Uncommon or Rare Fishing on shows here, to see what "]
+		.. L["their extra rewards really are."])
+
+	header = UI.SectionHeader(f.right, 0)
+	header.text:SetText(L["Campfires"])
+	y = PlaceHeader(header, fires)
 	f.fires = {}
 	for i, fire in ipairs(Camp.CAMPFIRES) do
 		local row = CreateFrame("Frame", nil, f.right)
 		UI.RowBackground(row, i)
+		Place(row, f.right, y + (i - 1) * FIRE, FIRE)
 		row.fire = fire
-		row.icon = Icon(row, 18)
-		row.icon:SetPoint("LEFT", 4, 0)
+		row.icon = Icon(row, 22)
+		row.icon:SetPoint("LEFT", 5, 0)
+		row.status = Text(row)
+		row.status:SetPoint("TOPRIGHT", -PAD, -4)
+		row.status:SetJustifyH("RIGHT")
 		row.name = Text(row)
-		row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+		row.name:SetPoint("TOPLEFT", 36, -4)
+		row.name:SetPoint("RIGHT", row.status, "LEFT", -6, 0)
+		row.name:SetWordWrap(false)
 		row.holds = Text(row)
-		row.holds:SetPoint("RIGHT", -PAD, 0)
+		row.holds:SetPoint("BOTTOMRIGHT", -PAD, 4)
 		row.holds:SetJustifyH("RIGHT")
+		row.holds:SetText(SOFT .. L["holds|r "] .. fire.holds)
+		row.from = Text(row)
+		row.from:SetPoint("BOTTOMLEFT", 36, 4)
+		row.from:SetPoint("RIGHT", row.holds, "LEFT", -6, 0)
+		row.from:SetWordWrap(false)
+		row.from:SetText(SOFT .. fire.short .. "|r")
 		row:EnableMouse(true)
 		row:SetScript("OnEnter", function(self)
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 			GameTooltip:SetSpellByID(fire.recipe)
 			GameTooltip:AddLine(string.format(L["A Cooking recipe. Holds up to %d camp features."], fire.holds), 1, 1, 1, true)
 			GameTooltip:AddLine(fire.from, 1, 0.82, 0, true)
+			if not Camp.Known(fire) then
+				GameTooltip:AddLine(L["If you have it, open your Cooking window once: that's where OneCast sees it."], 0.6, 0.6, 0.6, true)
+			end
 			GameTooltip:Show()
 		end)
 		row:SetScript("OnLeave", GameTooltip_Hide)
 		f.fires[i] = row
 	end
 
-	f.caughtHeader = UI.SectionHeader(f.right, -GAP)
-	f.caughtHeader.text:SetText(L["Caught with the buffs"])
-	f.records, f.chips = {}, {}
-	for i, craft in ipairs(Camp.CRAFTS) do
-		if craft.buff then
-			local row = CreateFrame("Frame", nil, f.right)
-			UI.RowBackground(row, 1)
-			row.label = Text(row)
-			row.label:SetPoint("LEFT", PAD, 0)
-			row.value = Text(row)
-			row.value:SetPoint("RIGHT", -PAD, 0)
-			row.value:SetJustifyH("RIGHT")
-			row:Hide()
-			f.records[i] = row
+	-- The buff's time runs down while you look.
+	local since = 0
+	f:SetScript("OnUpdate", function(_, elapsed)
+		since = since + elapsed
+		if since < 1 or not f.ends then
+			return
 		end
-	end
-	f.nothing = Text(f.right)
-	f.nothing:SetTextColor(0.66, 0.66, 0.66)
-	f.nothing:SetWordWrap(true)
-	f.nothing:SetText(L["Nothing yet. What you catch with Uncommon or Rare Fishing on shows here, to see what "]
-		.. L["their extra rewards really are."])
-
+		since = 0
+		if f.ends <= GetTime() then
+			Camp.PaintPage()
+		else
+			PaintTime()
+		end
+	end)
 	f:SetScript("OnShow", Camp.PaintPage)
 	f:Hide()
 	ns.Hub.Attach("camp", f)

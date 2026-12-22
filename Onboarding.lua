@@ -203,9 +203,10 @@ end
 
 -- `labels.pole`: the button sets the key while your pole is on instead, and a right-click clears it.
 function Onboarding.CaptureButton(parent, width, height, onChange, labels)
-	local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-	b:SetSize(width, height)
 	labels = labels or {}
+	-- `labels.gold`: bronze, as Options' other controls are.
+	local b = labels.gold and ns.UI.GoldButton(parent, width, height) or CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+	b:SetSize(width, height)
 	b.pole = labels.pole
 	-- Not "AnyUp": a side or middle mouse button chosen as the key would end the capture on its
 	-- press, then start another on its release.

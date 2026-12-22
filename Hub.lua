@@ -181,6 +181,8 @@ local PAGES = ns.Retranslate({
 		open = function() ns.Journey.Show() end },
 	{ key = "achievements", hint = "/onecast achievements", label = L["Fishing achievements"], icon = "Interface\\Icons\\INV_Crown_01",
 		open = function() ns.Achievements.ShowPage() end },
+	{ key = "log", hint = "/onecast log", label = L["Fishing log"], icon = "Interface\\Icons\\INV_Misc_Book_11",
+		open = function() ns.Log.ShowPage() end },
 	{ key = "camp", hint = "/onecast camp", label = L["Camp"], item = 279966, icon = "Interface\\Icons\\INV_Misc_Bag_EnchantedRunecloth",
 		open = function() ns.Camp.ShowPage() end },
 	{ key = "contest", hint = "/onecast contest", label = L["Fishing Extravaganza"], item = 19807, icon = "Interface\\Icons\\INV_Misc_Fish_18",
@@ -198,8 +200,8 @@ for _, def in ipairs(PAGES) do
 	pagesByKey[def.key] = def
 end
 
--- The side tabs, top to bottom: the pages each holds, and whether a new group starts with it. Two
--- pages on one tab (its label and icon its own) have tabs of their own along their tops.
+-- The side tabs, top to bottom: the pages each holds, and whether a new group starts with it. Pages
+-- that share a tab (its label and icon its own) have tabs of their own along their tops.
 local TABS = ns.Retranslate({
 	{ key = "session", pages = { "session" } },
 	{ key = "plan", pages = { "plan" } },
@@ -207,7 +209,7 @@ local TABS = ns.Retranslate({
 	{ key = "tackle", pages = { "tackle" }, group = true },
 	{ key = "wardrobe", pages = { "wardrobe" } },
 	{ key = "collection", pages = { "collection" }, group = true },
-	{ key = "progress", pages = { "journey", "achievements" }, label = L["Journey and achievements"] },
+	{ key = "progress", pages = { "journey", "achievements", "log" }, label = L["Journey, achievements and log"] },
 	{ key = "camp", pages = { "camp" }, group = true },
 	{ key = "contest", pages = { "contest" } },
 	{ key = "about", pages = { "news", "feedback" }, label = L["What's new and feedback"], group = true },
@@ -290,7 +292,7 @@ function Hub.UpdateBadges()
 	end
 end
 
--- Open a side tab: its one page; or of two, the one last open. A version you haven't read comes
+-- Open a side tab: its one page; or of several, the one last open. A version you haven't read comes
 -- first, as its dot goes once you've seen it (Feedback's stays until you share your report).
 local function OpenTab(tab)
 	local page = ns.db and ns.db.tabPage and ns.db.tabPage[tab.key]
@@ -443,8 +445,9 @@ local function TabMenu(tab)
 		entries[#entries + 1] = { L["Hide this tab"], function()
 			ns.db.hiddenTabs = ns.db.hiddenTabs or {}
 			ns.db.hiddenTabs[tab.key] = true
-			ns.Print(tab.label .. L[" tab hidden. Right-click any tab to bring it back."])
+			ns.Print(tab.label .. L[" tab hidden. Bring it back in Options > Side tabs."])
 			Hub.LayoutTabs()
+			Hub.RefreshOptions()
 		end }
 	end
 	local hidden = HiddenCount()
@@ -452,6 +455,7 @@ local function TabMenu(tab)
 		entries[#entries + 1] = { string.format(L["Show hidden tabs (%d)"], hidden), function()
 			ns.db.hiddenTabs = nil
 			Hub.LayoutTabs()
+			Hub.RefreshOptions()
 		end }
 	end
 	if #entries > 0 and ns.UI and ns.UI.ShowMenu then
@@ -836,10 +840,13 @@ local INDENT = 16 -- settings that belong to the one above
 -- Every label starts where a checkbox's does, and every value sits in the same place with its
 -- arrows, so the rows line up down the page.
 local LABEL_LEFT = 2 + ROW + 4 -- after a checkbox: its inset, its size, a gap
-local VALUE_WIDTH = 120 -- the least a choice's value gets: a longer choice widens it (FitValue)
+local VALUE_WIDTH = 140 -- the least a choice's value gets: a longer choice widens it (FitValue)
 -- The arrows' whole width, so a slider starts where a row's first arrow does.
 local CONTROL_WIDTH = 2 + 22 + 2 + VALUE_WIDTH + 2 + 22
-local SLIDER_VALUE_WIDTH = 52 -- "2h 30m" whole
+local MENU_FROM = 6 -- choices: a list this long is picked from a menu, a shorter one stepped through
+local MIN_LETTERS = 2 -- to search for
+local REST = 0.1 -- seconds the mouse rests on a row before Details follows it, so it can cross others
+local CHANGED_ROWS = 6 -- of a page's changed settings, at the foot of Details, before they scroll
 -- Settings that change the window itself apply when the slider is let go, not while dragging:
 -- the window scale would otherwise resize the page under the mouse.
 local APPLY_ON_RELEASE = { statsScale = true }
@@ -850,7 +857,15 @@ local function Setting(key)
 	return ns.optionSettings and ns.optionSettings[key]
 end
 
+-- The side tabs as settings: "tab:" and the tab's key, ticked while it shows.
+local function TabOf(key)
+	return key:match("^tab:(.+)$")
+end
+
 local function OptionValue(key, char)
+	if TabOf(key) then
+		return not TabHidden(TabOf(key))
+	end
 	local setting = Setting(key)
 	if setting then
 		return setting:GetValue()
@@ -860,6 +875,12 @@ local function OptionValue(key, char)
 end
 
 local function SetOption(key, value)
+	if TabOf(key) then
+		ns.db.hiddenTabs = ns.db.hiddenTabs or {}
+		ns.db.hiddenTabs[TabOf(key)] = not value or nil
+		Hub.LayoutTabs()
+		return
+	end
 	local setting = Setting(key)
 	if setting then
 		setting:SetValue(value)
@@ -868,19 +889,34 @@ local function SetOption(key, value)
 	end
 end
 
+-- A setting's default (`spec`: its entry in OPTIONS or OPTION_CHOICES), and whether it's been changed.
+local function DefaultOf(key, spec)
+	if TabOf(key) then
+		return true
+	end
+	return (spec.char and ns.CHAR_DEFAULTS or ns.DEFAULTS or {})[key]
+end
+
+local function IsChanged(key, spec)
+	local default = DefaultOf(key, spec)
+	return default ~= nil and OptionValue(key, spec.char) ~= default
+end
+
 -- The page in three parts: categories down the left, the chosen one's settings in the middle
--- (one compact row each, white labels, gold section headers), and on the right, on parchment,
--- whatever setting the mouse is over: its full description, its value and its chat command.
-local NAV_WIDTH, DETAIL_WIDTH, PANE_GAP = 168, 250, 12
+-- (one compact row each, white labels, gold section headers), and on the right, whatever setting
+-- the mouse is over: its full description, its value, its default and its chat command, over the
+-- page's changed settings. A search over the categories gathers matching rows from every page.
+local NAV_WIDTH, DETAIL_WIDTH, PANE_GAP = 168, 226, 12
 local LIST_WIDTH = OPTIONS_WIDTH - 10 - 2 * EDGE - NAV_WIDTH - DETAIL_WIDTH - 2 * PANE_GAP
 local NAV_ROW = 34
 local CATEGORY = {
 	General = { icon = "Interface\\Icons\\INV_Misc_Gear_01", blurb = L["How OneCast looks, and what it shows where."] },
-	Fishing = { icon = "Interface\\Icons\\Trade_Fishing", blurb = L["How you cast and reel, your pole and fishing gear, and what happens to what you catch."] },
-	Lures = { item = 6533, icon = "Interface\\Icons\\INV_Misc_Orb_03", blurb = L["Which lure OneCast uses on this character, and the tackle box button."] },
+	Fishing = { icon = "Interface\\Icons\\Trade_Fishing", blurb = L["How you cast and reel, your pole and fishing gear, and your lures."] },
+["Loot and selling"] = { icon = "Interface\\Icons\\INV_Misc_Bag_10", blurb = L["What happens to your catch: looting it, room for it, and what it's worth or sells for."] },
 	["While fishing"] = { icon = "Interface\\Icons\\INV_Misc_Horn_01", blurb = L["What you see and hear with your line out: your bobber marked, the splash over everything else, and less in the way of the water."] },
 	Controller = { icon = "Interface\\Icons\\INV_Misc_EngGizmos_17", blurb = L["Fish with a controller: the button that casts and reels, the one that opens OneCast, prompts and rumble."] },
 	Accessibility = { icon = "Interface\\Icons\\INV_Misc_Spyglass_03", blurb = L["Bigger text and controller buttons, shaded rows, and calmer windows with less moving."] },
+	["Side tabs"] = { icon = "Interface\\Icons\\INV_Misc_Note_02", blurb = L["Which of the window's tabs show, and on which side of it."] },
 	["Stats and sessions"] = { icon = "Interface\\Icons\\INV_Misc_Book_09", blurb = L["When the stats window, mini bar and catch window open and close, the window lock, and when a fishing session starts and ends."] },
 	["Alerts"] = { icon = "Interface\\Icons\\INV_Misc_Bell_01", blurb = L["How OneCast tells you about rare and wanted catches, new ones for your collection and skill-ups (cards or raid warnings, where you place them), and its reminders."] },
 }
@@ -938,14 +974,22 @@ local function CreateOptions()
 	f.status:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 62, 6)
 	f.status:SetPoint("RIGHT", inset, "RIGHT", -6, 0)
 	f.status:SetJustifyH("LEFT")
-	f.status:SetText(L["Every OneCast setting. Changes apply straight away."])
-
 	local content = inset
 	f.content = content
 
 	local byKey = {}
 	for _, opt in ipairs(ns.OPTIONS or {}) do
 		byKey[opt.key] = opt
+	end
+	-- And one for each side tab that can be hidden.
+	local tabKeys = {}
+	for _, tab in ipairs(TABS) do
+		if tab.key ~= "options" then
+			local key = "tab:" .. tab.key
+			tabKeys[#tabKeys + 1] = key
+			byKey[key] = { key = key, label = tab.label or pagesByKey[tab.pages[1]].label,
+				tooltip = L["Shows this tab beside the window. Hidden, its pages still open by their commands, key bindings and the minimap menu."] }
+		end
 	end
 	local choices = ns.OPTION_CHOICES or {}
 	local parents = ns.OPTION_PARENT or {}
@@ -961,6 +1005,10 @@ local function CreateOptions()
 	detailHeader:SetPoint("TOPLEFT")
 	detailHeader:SetPoint("TOPRIGHT")
 	detailHeader.text:SetText(L["Details"])
+	detail.reset = UI.HeaderButton(detailHeader)
+	detail.reset:SetPoint("RIGHT", -4, 0)
+	detail.reset:SetLabel(nil, L["Reset this one"])
+	detail.reset:Hide()
 	local card = UI.Card(detail)
 	card:SetPoint("TOPLEFT", 0, -HEADER - 2)
 	card:SetPoint("TOPRIGHT", 0, -HEADER - 2)
@@ -988,13 +1036,42 @@ local function CreateOptions()
 		row.text:SetWordWrap(true)
 		return row
 	end
-	detail.nowRow, detail.cmdRow = DetailRow(1), DetailRow(2)
-	detail.now, detail.cmd = detail.nowRow.text, detail.cmdRow.text
+	detail.nowRow, detail.defaultRow, detail.cmdRow = DetailRow(1), DetailRow(2), DetailRow(3)
+	detail.now, detail.default, detail.cmd = detail.nowRow.text, detail.defaultRow.text, detail.cmdRow.text
 	f.detail = detail
 
-	-- What the details show: a setting (title, text, its value now, its command), or a category.
-	-- Each part as tall as its words, one under the other.
-	local function ShowDetail(title, text, now, cmd)
+	-- At its foot: the page's changed settings. Click one to go to it.
+	local CHANGED_TOP = UI.PAGE_HEIGHT - 88 - GAP - EDGE - CHANGED_ROWS * UI.LINE_HEIGHT
+	local changedHeader = UI.SectionHeader(detail, 0)
+	changedHeader:ClearAllPoints()
+	changedHeader:SetPoint("TOPLEFT", 0, -CHANGED_TOP + HEADER + 2)
+	changedHeader:SetPoint("TOPRIGHT", 0, -CHANGED_TOP + HEADER + 2)
+	changedHeader.text:SetText(L["Changed on this page"])
+	detail.changed = UI.ScrollList(detail, CHANGED_TOP, CHANGED_ROWS * UI.LINE_HEIGHT, UI.LINE_HEIGHT, function(list, i, y)
+		local row = UI.Lines(list, 1, function(self)
+			f.GoTo(self.line)
+		end, i)[1]
+		row:SetPoint("TOPLEFT", 0, -y)
+		row:SetPoint("TOPRIGHT", -12, -y) -- clear of the scroll bar
+		return row
+	end, function(row, line)
+		row.line = line
+		UI.SetLine(row, line.spec.label, "|cffffd100" .. line.Text(OptionValue(line.key, line.spec.char)) .. "|r", nil,
+			L["Default: "] .. line.Text(DefaultOf(line.key, line.spec)))
+		row.hint = L["Click to go to it"]
+	end)
+	detail.unchanged = UI.Text(detail)
+	detail.unchanged:SetPoint("TOPLEFT", 10, -CHANGED_TOP - 4)
+	detail.unchanged:SetTextColor(0.66, 0.66, 0.66)
+	detail.unchanged:SetText(L["Nothing. It's all at its default."])
+
+	-- What the details show: a setting (title, text, its value now, its command, and its row), or a
+	-- category. Each part as tall as its words, one under the other.
+	local function ShowDetail(title, text, now, cmd, line)
+		detail.line = line
+		local changed = line ~= nil and line.spec ~= nil and IsChanged(line.key, line.spec)
+		detail.reset:SetShown(changed)
+		detail.default:SetText(changed and ("|cffffd100" .. L["Default: "] .. "|r" .. line.Text(DefaultOf(line.key, line.spec))) or "")
 		detail.title:SetText(title or "")
 		detail.text:SetText(text or "")
 		detail.now:SetText(now and (L["|cffffd100Now:|r "] .. now) or "")
@@ -1002,7 +1079,7 @@ local function CreateOptions()
 		local h = 10 + (detail.title:GetStringHeight() or 14) + 6 + (detail.text:GetStringHeight() or 12) + 12
 		card:SetHeight(h)
 		local y = HEADER + 2 + h + 4
-		for _, row in ipairs({ detail.nowRow, detail.cmdRow }) do
+		for _, row in ipairs({ detail.nowRow, detail.defaultRow, detail.cmdRow }) do
 			local shown = (row.text:GetText() or "") ~= ""
 			row:SetShown(shown)
 			if shown then
@@ -1014,16 +1091,58 @@ local function CreateOptions()
 				y = y + rh
 			end
 		end
+		-- A long explanation takes the changed settings' place.
+		detail.crowded = y > CHANGED_TOP - HEADER - 6
+		f.PaintChanged()
 	end
 	f.ShowDetail = ShowDetail
 
-	-- The categories down the left.
+	-- The changed settings: this page's in Details, how many beside each category, and all of them on
+	-- the line over the page.
+	function f.PaintChanged()
+		local current = ns.db and ns.db.optionsPage or "General"
+		local here, counts, total = {}, {}, 0
+		for _, line in ipairs(f.rows) do
+			local changed = line.spec ~= nil and IsChanged(line.key, line.spec)
+			line.changedMark:SetShown(changed)
+			if changed then
+				counts[line.category] = (counts[line.category] or 0) + 1
+				total = total + 1
+				if line.category == current then
+					here[#here + 1] = line
+				end
+			end
+		end
+		for name, b in pairs(f.navButtons) do
+			b.count:SetText(counts[name] or "")
+		end
+		local shown = not detail.crowded and not f.query
+		changedHeader:SetShown(shown)
+		detail.changed:SetShown(shown)
+		detail.unchanged:SetShown(shown and #here == 0)
+		detail.changed:SetEntries(here)
+		f.status:SetText(total == 0 and L["Every setting is at its default."]
+			or total == 1 and L["1 setting changed from its default, marked in gold."]
+			or string.format(L["%d settings changed from their defaults, marked in gold."], total))
+	end
+
+	detail.reset:SetScript("OnClick", function()
+		local line = detail.line
+		if line and line.spec then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			SetOption(line.key, DefaultOf(line.key, line.spec))
+			f:Refresh()
+			line.Explain()
+		end
+	end)
+
+	-- The categories down the left, under a search across all of them.
 	local nav = CreateFrame("Frame", nil, content)
 	nav:SetPoint("TOPLEFT", EDGE, -GAP)
 	nav:SetPoint("BOTTOMLEFT", EDGE, EDGE)
 	nav:SetWidth(NAV_WIDTH)
 	local navBg = nav:CreateTexture(nil, "BACKGROUND")
-	navBg:SetPoint("TOPLEFT", 0, -HEADER - 2)
+	navBg:SetPoint("TOPLEFT", 0, -HEADER - 28)
 	navBg:SetPoint("BOTTOMRIGHT")
 	navBg:SetColorTexture(0, 0, 0, 0.25)
 	local navHeader = UI.SectionHeader(nav, 0)
@@ -1031,6 +1150,27 @@ local function CreateOptions()
 	navHeader:SetPoint("TOPLEFT")
 	navHeader:SetPoint("TOPRIGHT")
 	navHeader.text:SetText(L["Categories"])
+	f.search = UI.TryCreate("EditBox", "OneCastOptionsSearchBox", nav, "SearchBoxTemplate")
+		or CreateFrame("EditBox", "OneCastOptionsSearchBox", nav, "InputBoxTemplate")
+	f.search:SetHeight(20)
+	f.search:SetFontObject("OneCastFontHighlightSmall") -- not the chat font text boxes come with
+	f.search:SetAutoFocus(false)
+	f.search:SetPoint("TOPLEFT", 6, -HEADER - 3)
+	f.search:SetPoint("TOPRIGHT", 0, -HEADER - 3)
+	f.search:HookScript("OnTextChanged", function(self)
+		local text = strtrim(self:GetText() or ""):lower()
+		text = #text >= MIN_LETTERS and text or nil
+		if text ~= f.query then
+			f.Search(text)
+		end
+	end)
+	f.search:HookScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+		GameTooltip:SetText(L["Search"])
+		GameTooltip:AddLine(L["Finds settings on every page, by name or by what they do. Change them right in the results."], 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.search:HookScript("OnLeave", GameTooltip_Hide)
 	local divider = content:CreateTexture(nil, "BORDER")
 	divider:SetColorTexture(0.62, 0.48, 0.24, 0.5)
 	divider:SetPoint("TOPLEFT", nav, "TOPRIGHT", PANE_GAP / 2, 0)
@@ -1040,6 +1180,7 @@ local function CreateOptions()
 	local pages = {}
 	f.rows, f.checks, f.choiceRows, f.pages, f.navButtons, f.pageHeights = {}, {}, {}, {}, {}, {}
 	local page, y, index -- the page being built, where its next row goes, and the row's index
+	local category, sectionName -- and what they're called
 
 	local function Line(key)
 		index = index + 1
@@ -1059,12 +1200,21 @@ local function CreateOptions()
 		end
 		hover:Hide()
 		line.hover = hover
+		-- Changed from its default: a gold bar at its left edge.
+		line.changedMark = line:CreateTexture(nil, "BORDER")
+		line.changedMark:SetPoint("TOPLEFT")
+		line.changedMark:SetPoint("BOTTOMLEFT")
+		line.changedMark:SetWidth(2)
+		line.changedMark:SetColorTexture(1, 0.82, 0, 0.95)
+		line.changedMark:Hide()
 		line.key, line.parent = key, parents[key]
+		line.category, line.section, line.home, line.top = category, sectionName, page, y
 		f.rows[#f.rows + 1] = line
 		y = y - ROW
 		return line
 	end
 
+	local waiting -- the row the mouse is on, until it's rested there
 	local function Hover(line, title, text, now, cmd)
 		line.hover:Show()
 		-- Chosen without the mouse (a controller): scrolled into view. Not under the mouse, or a
@@ -1073,9 +1223,21 @@ local function CreateOptions()
 		if holder and holder.Reveal and not line:IsMouseOver() then
 			holder.Reveal(line)
 		end
-		ShowDetail(title, text, now, cmd)
+		-- The mouse on its way to Details crosses other rows: it has to rest on one to change them.
+		if detail.line and detail.line ~= line and line:IsMouseOver() then
+			waiting = line
+			C_Timer.After(REST, function()
+				if waiting == line and line:IsVisible() and line:IsMouseOver() then
+					ShowDetail(title, text, now, cmd, line)
+				end
+			end)
+			return
+		end
+		waiting = nil
+		ShowDetail(title, text, now, cmd, line)
 	end
 	local function Unhover(line)
+		waiting = nil
 		if line and line.hover then
 			line.hover:Hide()
 		end
@@ -1094,21 +1256,28 @@ local function CreateOptions()
 		check.label:SetWordWrap(false)
 		check.label:SetText(opt.label)
 		check.opt = opt
+		line.spec = opt
+		line.Text = function(v)
+			return v and L["on"] or L["off"]
+		end
 		-- The AM/PM option's own words name both ways, so they stay as written.
 		local function Tooltip()
 			return opt.key == "clock12" and opt.tooltip or ns.Clock(opt.tooltip)
 		end
 		local function Now()
-			return OptionValue(opt.key, opt.char) and L["on"] or L["off"]
+			return line.Text(OptionValue(opt.key, opt.char))
 		end
 		check:SetScript("OnClick", function(self)
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			SetOption(opt.key, self:GetChecked() and true or false)
 			f:Refresh() -- settings that belong to this one follow it
-			ShowDetail(opt.label, Tooltip(), Now(), opt.cmd)
+			ShowDetail(opt.label, Tooltip(), Now(), opt.cmd, line)
 		end)
 		local function Enter()
 			Hover(line, opt.label, Tooltip(), Now(), opt.cmd)
+		end
+		line.Explain = function()
+			ShowDetail(opt.label, Tooltip(), Now(), opt.cmd, line)
 		end
 		check:SetScript("OnEnter", Enter)
 		check:SetScript("OnLeave", function() Unhover(line) end)
@@ -1152,6 +1321,9 @@ local function CreateOptions()
 		text:SetJustifyH("LEFT")
 		text:SetWordWrap(false)
 		text:SetText(label)
+		captureOptions = captureOptions or {}
+		captureOptions.gold = true
+		line.words = label .. " " .. tip
 		local button = ns.Onboarding.CaptureButton(line, CONTROL_WIDTH, ROW - 2, function()
 			f:Refresh()
 		end, captureOptions)
@@ -1198,8 +1370,8 @@ local function CreateOptions()
 		text:SetJustifyH("LEFT")
 		text:SetWordWrap(false)
 		text:SetText(label)
-		local button = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
-		button:SetSize(CONTROL_WIDTH, ROW - 2)
+		line.words = label .. " " .. tip
+		local button = UI.GoldButton(line, CONTROL_WIDTH, ROW - 2)
 		button:SetPoint("RIGHT", -2, 0)
 		button:SetText(buttonText)
 		button:SetScript("OnClick", function()
@@ -1251,6 +1423,7 @@ local function CreateOptions()
 	local function PreviewRow()
 		local line = Line("alertPreview")
 		line:EnableMouse(true)
+		line.words = L["Preview"] .. " " .. PREVIEW_TIP
 		local buttons = {
 			{ L["New catch"], function() ns.Mini.PreviewNewCatch() end },
 			{ L["Catch alert"], function() ns.Mini.PreviewCatchAlert() end },
@@ -1272,8 +1445,7 @@ local function CreateOptions()
 		local right = -2
 		for i = #buttons, 1, -1 do
 			local spec = buttons[i]
-			local b = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
-			b:SetSize(width, ROW - 2)
+			local b = UI.GoldButton(line, width, ROW - 2)
 			b:SetPoint("RIGHT", right, 0)
 			b:SetText(spec[1])
 			b:SetScript("OnClick", function()
@@ -1293,6 +1465,76 @@ local function CreateOptions()
 		end
 		line.Update = function() end
 		line.SetActive = function() end
+		return line
+	end
+
+	-- A setting picked from a long list: its value on a field that opens a menu of them.
+	local function MenuRow(key, spec)
+		local line = Line(key)
+		line:EnableMouse(true)
+		line.spec = spec
+		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		text:SetPoint("LEFT", LABEL_LEFT, 0)
+		text:SetPoint("RIGHT", -(CONTROL_WIDTH + 8), 0)
+		text:SetJustifyH("LEFT")
+		text:SetWordWrap(false)
+		text:SetText(spec.label)
+		local field = UI.MenuField(line, CONTROL_WIDTH, ROW - 2)
+		field:SetPoint("RIGHT", -2, 0)
+		line.field = field
+		line.Text = function(v)
+			for _, choice in ipairs(spec.list()) do
+				if choice[1] == v then
+					return choice[2]
+				end
+			end
+			return tostring(v)
+		end
+		line.Explain = function()
+			ShowDetail(spec.label, spec.tooltip, line.Text(OptionValue(key, spec.char)), nil, line)
+		end
+		local function Enter()
+			Hover(line, spec.label, spec.tooltip, line.Text(OptionValue(key, spec.char)))
+		end
+		local function Open()
+			if not field:IsEnabled() then
+				return
+			end
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			local entries, now = {}, OptionValue(key, spec.char)
+			for _, choice in ipairs(spec.list()) do
+				local tick = choice[1] == now and "  |TInterface\\Buttons\\UI-CheckBox-Check:16:16|t" or ""
+				entries[#entries + 1] = { choice[2] .. tick, function()
+					if choice[1] ~= OptionValue(key, spec.char) then
+						SetOption(key, choice[1])
+					end
+					f:Refresh()
+					line.Explain()
+				end }
+			end
+			UI.ShowMenu(spec.label, entries)
+		end
+		line.Open = Open
+		field:SetScript("OnClick", Open)
+		field:SetScript("OnEnter", Enter)
+		field:SetScript("OnLeave", function() Unhover(line) end)
+		line:SetScript("OnEnter", Enter)
+		line:SetScript("OnLeave", Unhover)
+		line:SetScript("OnMouseUp", function(_, button)
+			if button == "LeftButton" then
+				Open()
+			end
+		end)
+		if ns.Controller then
+			ns.Controller.NoStop(line) -- the field's the stop
+		end
+		line.Update = function()
+			field:SetText(line.Text(OptionValue(key, spec.char)))
+		end
+		line.SetActive = function(_, on)
+			field:SetEnabled(on)
+			text:SetAlpha(on and 1 or 0.45)
+		end
 		return line
 	end
 
@@ -1331,6 +1573,10 @@ local function CreateOptions()
 			end
 			return spec.format and spec.format(v) or tostring(v)
 		end
+		line.spec, line.Text = spec, Show
+		line.Explain = function()
+			ShowDetail(spec.label, PadHint(spec.tooltip), Show(Current()), nil, line)
+		end
 		local function Enter()
 			Hover(line, spec.label, PadHint(spec.tooltip), Show(Current()))
 		end
@@ -1351,7 +1597,7 @@ local function CreateOptions()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			SetOption(key, v)
 			f:Refresh() -- settings that belong to one of its choices follow it (Break length)
-			Enter()
+			line.Explain()
 		end
 		prevButton:SetScript("OnClick", function()
 			Step(-1)
@@ -1399,7 +1645,8 @@ local function CreateOptions()
 		return line
 	end
 
-	-- A setting with a range, as a slider like the game's options use, its value after it.
+	-- A setting with a range, as a slider like the game's options use, between the same arrows as a
+	-- choice's, its value after it.
 	local function SliderRow(key, spec)
 		local line = Line(key)
 		line:EnableMouse(true)
@@ -1407,20 +1654,19 @@ local function CreateOptions()
 		text:SetPoint("LEFT", LABEL_LEFT, 0)
 		text:SetText(spec.label)
 		local value = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		value:SetPoint("RIGHT", -2, 0)
-		value:SetWidth(SLIDER_VALUE_WIDTH)
 		value:SetJustifyH("RIGHT")
 		value:SetWordWrap(false)
 		local slider = UI.TryCreate("Slider", nil, line, "MinimalSliderTemplate")
 			or UI.TryCreate("Slider", nil, line, "UISliderTemplate")
 			or CreateFrame("Slider", nil, line)
 		slider:SetOrientation("HORIZONTAL")
-		local down = ns.UI.PageButton(line, "Prev", 18)
+		local down = ns.UI.PageButton(line, "Prev", 22)
 		down:SetPoint("LEFT", line, "RIGHT", -CONTROL_WIDTH, 0)
-		local up = ns.UI.PageButton(line, "Next", 18)
-		up:SetPoint("RIGHT", value, "LEFT", -4, 0)
+		local up = ns.UI.PageButton(line, "Next", 22)
+		up:SetPoint("RIGHT", -2, 0)
+		value:SetPoint("RIGHT", up, "LEFT", -4, 0)
 		slider:SetPoint("LEFT", down, "RIGHT", 4, 0)
-		slider:SetPoint("RIGHT", up, "LEFT", -4, 0)
+		slider:SetPoint("RIGHT", value, "LEFT", -4, 0)
 		line.down, line.up = down, up
 		slider:SetHeight(18)
 		slider:SetMinMaxValues(spec.min, spec.max)
@@ -1433,6 +1679,19 @@ local function CreateOptions()
 
 		local function Show(v)
 			return spec.format and spec.format(v) or tostring(v)
+		end
+		-- Room for the longest it can say, and the slider has the rest.
+		local widest = 0
+		for v = spec.min, spec.max, spec.step do
+			value:SetText(Show(v))
+			widest = math.max(widest, math.ceil(value:GetStringWidth() or 0))
+		end
+		value:SetWidth(widest + 4)
+		line.spec, line.Text = spec, function(v)
+			return Show(tonumber(v) or spec.min)
+		end
+		line.Explain = function()
+			ShowDetail(spec.label, PadHint(spec.tooltip), Show(tonumber(OptionValue(key, spec.char)) or spec.min), nil, line)
 		end
 		local function Snap(v)
 			return math.floor((v - spec.min) / spec.step + 0.5) * spec.step + spec.min
@@ -1449,12 +1708,15 @@ local function CreateOptions()
 			value:SetText(Show(v))
 			if userInput ~= false and not APPLY_ON_RELEASE[key] then
 				SetOption(key, v)
+				f.PaintChanged()
 			end
 		end)
 		slider:HookScript("OnMouseUp", function(self)
 			if APPLY_ON_RELEASE[key] then
 				SetOption(key, Snap(self:GetValue()))
 			end
+			f.PaintChanged()
+			line.Explain()
 		end)
 		local function Step(by)
 			local v = Snap((tonumber(OptionValue(key, spec.char)) or spec.min) + by * spec.step)
@@ -1462,7 +1724,7 @@ local function CreateOptions()
 			PlaySound(SOUNDKIT.U_CHAT_SCROLL_BUTTON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			SetOption(key, v)
 			line.Update()
-			Enter()
+			line.Explain()
 		end
 		down:SetScript("OnClick", function()
 			Step(-1)
@@ -1507,7 +1769,8 @@ local function CreateOptions()
 		header:ClearAllPoints()
 		header:SetPoint("TOPLEFT", 0, y)
 		header:SetWidth(LIST_WIDTH)
-		header.text:SetText(L[section[1]]) -- the names are English keys (OPTION_PAGES), shown translated
+		sectionName = L[section[1]]
+		header.text:SetText(sectionName) -- the names are English keys (OPTION_PAGES), shown translated
 		y = y - HEADER - 2
 		index = 0
 		for i = 2, #section do
@@ -1515,7 +1778,8 @@ local function CreateOptions()
 			if ownRows[key] then
 				ownRows[key]()
 			elseif choices[key] then
-				local Row = choices[key].list and ChoiceRow or SliderRow
+				local list = choices[key].list
+				local Row = not list and SliderRow or #list() >= MENU_FROM and MenuRow or ChoiceRow
 				Row(key, choices[key])
 			elseif byKey[key] then
 				CheckRow(byKey[key])
@@ -1531,12 +1795,16 @@ local function CreateOptions()
 	for _, p in ipairs(ns.OPTION_PAGES or {}) do
 		local sections = {}
 		for _, section in ipairs(p) do
-			sections[#sections + 1] = section
+			sections[#sections + 1] = section[2] == "tabs" and { section[1], unpack(tabKeys) } or section
 		end
 		categories[#categories + 1] = { name = p.name, sections = sections }
 	end
 
+	local results -- the page a search's rows are gathered on
 	local function Select(name)
+		if f.query then
+			f.Search(nil)
+		end
 		for _, cat in ipairs(categories) do
 			local on = cat.name == name
 			pages[cat.name]:SetShown(on)
@@ -1551,6 +1819,15 @@ local function CreateOptions()
 		ShowDetail(L[name], info.blurb and L[info.blurb] or "", nil, nil)
 	end
 	f.Select = Select
+
+	-- To a setting's row, on its own page, and what it does.
+	function f.GoTo(line)
+		if f.query or (ns.db and ns.db.optionsPage) ~= line.category then
+			Select(line.category)
+		end
+		line.home.holder.Reveal(line)
+		line.Explain()
+	end
 
 	-- Each category's page scrolls, when its settings are more than the window holds: the wheel,
 	-- a slim bar in the gap before the details, and a row chosen with a controller brought into
@@ -1604,7 +1881,102 @@ local function CreateOptions()
 		return holder
 	end
 
+	-- A search: every row with the words in its name (or its section's or page's) under its page's
+	-- name, then those that only mention them in what they do. They're the pages' own rows, borrowed:
+	-- they go back when it ends. nil ends it.
+	local headers = {}
+	function f.Search(query)
+		for _, line in ipairs(f.rows) do
+			if line:GetParent() ~= line.home then
+				line:SetParent(line.home)
+				line:ClearAllPoints()
+				line:SetPoint("TOPLEFT", line.indent, line.top)
+			end
+		end
+		f.query = query
+		f.resetButton:SetEnabled(query == nil)
+		if not query then
+			results:Hide()
+			if (f.search:GetText() or "") ~= "" then
+				f.search:SetText("")
+				f.search:ClearFocus()
+			end
+			Select(ns.db and ns.db.optionsPage or "General")
+			return
+		end
+		-- Not in OneCast's own name, which most explanations have: "cast" would find nearly all.
+		local function Has(text)
+			return text ~= nil and text:lower():gsub("onecast", ""):find(query, 1, true) ~= nil
+		end
+		local named, mentioned = {}, {}
+		for _, line in ipairs(f.rows) do
+			local spec = line.spec
+			if spec and (Has(spec.label) or Has(spec.cmd)) or Has(line.words) or Has(line.section) or Has(L[line.category]) then
+				named[#named + 1] = line
+			elseif spec and Has(spec.tooltip) then
+				mentioned[#mentioned + 1] = line
+			end
+		end
+		for _, header in ipairs(headers) do
+			header:Hide()
+		end
+		local down, used = 0, 0
+		local function Header(text)
+			used = used + 1
+			local header = headers[used]
+			if not header then
+				header = UI.SectionHeader(results.child, 0)
+				header:SetWidth(LIST_WIDTH)
+				headers[used] = header
+			end
+			header:ClearAllPoints()
+			header:SetPoint("TOPLEFT", 0, -down)
+			header:SetWidth(LIST_WIDTH)
+			header.text:SetText(text)
+			header:Show()
+			down = down + HEADER + 2
+		end
+		local function List(lines)
+			for _, line in ipairs(lines) do
+				line:SetParent(results.child)
+				line:ClearAllPoints()
+				line:SetPoint("TOPLEFT", line.indent, -down)
+				down = down + ROW
+			end
+			down = down + GAP + 4
+		end
+		local group = {}
+		for i, line in ipairs(named) do
+			group[#group + 1] = line
+			if not named[i + 1] or named[i + 1].category ~= line.category then
+				Header(L[line.category])
+				List(group)
+				group = {}
+			end
+		end
+		if #mentioned > 0 then
+			Header(L["Mentioned in what they do"])
+			List(mentioned)
+		end
+		results.child:SetHeight(math.max(1, down))
+		for _, holder in ipairs(f.pages) do
+			holder:Hide()
+		end
+		for _, b in ipairs(f.navList) do
+			b.selected:Hide()
+			b.selectedEdge:Hide()
+			b.label:SetFontObject("GameFontNormal")
+		end
+		results:Show()
+		results.ScrollTo(0)
+		local found = #named + #mentioned
+		ShowDetail(L["Search"], found == 0 and L["No setting has that in it. Try another word."]
+			or found == 1 and L["1 setting found. Point at it to see what it does."]
+			or string.format(L["%d settings found. Point at one to see what it does."], found))
+	end
+
 	for i, cat in ipairs(categories) do
+		category = cat.name
 		local holder = ScrollingPage()
 		page = holder.child
 		page.holder = holder
@@ -1620,8 +1992,8 @@ local function CreateOptions()
 		local info = CATEGORY[cat.name] or {}
 		local b = CreateFrame("Button", nil, nav)
 		b:SetHeight(NAV_ROW)
-		b:SetPoint("TOPLEFT", 4, -HEADER - 6 - (i - 1) * (NAV_ROW + 2))
-		b:SetPoint("TOPRIGHT", -4, -HEADER - 6 - (i - 1) * (NAV_ROW + 2))
+		b:SetPoint("TOPLEFT", 4, -HEADER - 32 - (i - 1) * (NAV_ROW + 2))
+		b:SetPoint("TOPRIGHT", -4, -HEADER - 32 - (i - 1) * (NAV_ROW + 2))
 		b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 		-- Chosen: a gold wash with the window's bar down its left, as What's new's versions.
 		b.selected = b:CreateTexture(nil, "BACKGROUND")
@@ -1641,9 +2013,12 @@ local function CreateOptions()
 		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 		b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
-		b.label:SetPoint("RIGHT", -4, 0)
+		b.label:SetPoint("RIGHT", -22, 0)
 		b.label:SetJustifyH("LEFT")
 		b.label:SetText(L[cat.name])
+		b.label:SetWordWrap(false)
+		b.count = b:CreateFontString(nil, "OVERLAY", "OneCastFontNormalSmall") -- of its settings, changed
+		b.count:SetPoint("RIGHT", -8, 0)
 		b:SetScript("OnClick", function()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			Select(cat.name)
@@ -1653,6 +2028,9 @@ local function CreateOptions()
 		f.navList[i] = b
 		b.category = cat.name
 	end
+	results = ScrollingPage()
+	results.child.holder = results
+	f.results = results
 	-- For a controller's bumpers: the categories, and the one on show.
 	f.gamepadTabs = function()
 		local current = ns.db and ns.db.optionsPage or "General"
@@ -1693,12 +2071,9 @@ local function CreateOptions()
 					for i = 2, #section do
 						local key = section[i]
 						local spec = choices[key] or byKey[key]
-						if spec and not ownRows[key] then
-							local default = (spec.char and ns.CHAR_DEFAULTS or ns.DEFAULTS or {})[key]
-							if default ~= nil and OptionValue(key, spec.char) ~= default then
-								SetOption(key, default)
-								count = count + 1
-							end
+						if spec and not ownRows[key] and IsChanged(key, spec) then
+							SetOption(key, DefaultOf(key, spec))
+							count = count + 1
 						end
 					end
 				end
@@ -1711,6 +2086,7 @@ local function CreateOptions()
 	local reset = ns.UI.GoldButton(f, 140, 22)
 	reset:SetPoint("LEFT", keys, "RIGHT", 8, 0)
 	reset:SetText(L["Reset page"])
+	f.resetButton = reset
 	reset:SetScript("OnClick", function()
 		local name = ns.db and ns.db.optionsPage or "General"
 		StaticPopup_Show("ONECAST_RESET_PAGE", L[name], nil, name)
@@ -1737,9 +2113,19 @@ local function CreateOptions()
 				line:SetActive(OptionValue(line.parent) and true or false)
 			end
 		end
+		self.PaintChanged()
 	end
 	f:SetScript("OnShow", function(self)
 		self:Refresh()
+	end)
+	f:HookScript("OnHide", function()
+		local menu = _G.OneCastItemMenu
+		if menu then
+			menu:Hide() -- a list of choices left open
+		end
+		if f.query then
+			f.Search(nil)
+		end
 	end)
 	local first = ns.db and ns.db.optionsPage
 	Select(pages[first or ""] and first or categories[1].name)
@@ -1761,6 +2147,13 @@ StaticPopupDialogs["ONECAST_RESET_PAGE"] = ns.Retranslate({
 	whileDead = true,
 	hideOnEscape = true,
 })
+
+-- A setting changed outside the page: its row follows, if it's on show.
+function Hub.RefreshOptions()
+	if optionsFrame and optionsFrame:IsShown() then
+		optionsFrame:Refresh()
+	end
+end
 
 -- `category`, if given, is the one to show ("Fishing", "Controller").
 function Hub.ShowOptions(category)

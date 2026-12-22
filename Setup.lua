@@ -12,7 +12,11 @@ local Setup = {}
 ns.Setup = Setup
 
 local MAX_SHOWN = 3 -- times it comes up by itself at login, unfinished, before it leaves you be
-local WIDTH, HEIGHT = 600, 610
+local WIDTH, HEIGHT = 600, 610 -- the tallest a step needs; each has the height of what's on it (Fit)
+local CHROME = 60 + 28 -- the title and steps above the inset, and the buttons under it
+local MENU_FROM = 6 -- choices: a list this long is picked from a menu, as on the Options page
+local MENUS = { theme = true, language = true } -- and these whatever their length
+local ON_RELEASE = { statsScale = true } -- it resizes the window the slider's on: set once let go
 local EDGE = 22 -- the inset's margin
 local ROW = 26
 local INNER = WIDTH - 10 - 2 * EDGE -- a row's width
@@ -115,20 +119,41 @@ local function CheckRow(parent, index, opt)
 	return line
 end
 
--- A setting with a value, or a range: the page arrows either side of it. The name steps it on
--- too (right-click back), and with a controller, left and right on the name change it.
+-- A setting with a value: a menu for a long list, a slider for a range, else the page arrows either
+-- side of it, as on the Options page. With a controller, left and right on its name change any of them.
+local CONTROL = 220 -- the control's width, at the row's right
 local function ChoiceRow(parent, index, key, spec)
 	local line = RowFrame(parent, index)
 	line.key = key
-	local nextButton = ns.UI.PageButton(line, "Next", 22)
-	nextButton:SetPoint("RIGHT", -2, 0)
-	local value = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	value:SetPoint("RIGHT", nextButton, "LEFT", -2, 0)
-	value:SetWidth(170)
-	value:SetJustifyH("CENTER")
-	value:SetWordWrap(false)
-	local prevButton = ns.UI.PageButton(line, "Prev", 22)
-	prevButton:SetPoint("RIGHT", value, "LEFT", -2, 0)
+	local menu = spec.list and (MENUS[key] or #spec.list() >= MENU_FROM)
+	local value, field, slider, prevButton, nextButton
+	if menu then
+		field = ns.UI.MenuField(line, CONTROL, ROW - 2)
+		field:SetPoint("RIGHT", -2, 0)
+	else
+		nextButton = ns.UI.PageButton(line, "Next", 22)
+		nextButton:SetPoint("RIGHT", -2, 0)
+		prevButton = ns.UI.PageButton(line, "Prev", 22)
+		prevButton:SetPoint("LEFT", line, "RIGHT", -CONTROL - 2, 0)
+		value = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		value:SetWordWrap(false)
+		value:SetPoint("RIGHT", nextButton, "LEFT", -4, 0)
+		if spec.list then
+			value:SetPoint("LEFT", prevButton, "RIGHT", 4, 0)
+			value:SetJustifyH("CENTER")
+		else
+			value:SetJustifyH("RIGHT")
+			slider = ns.UI.TryCreate("Slider", nil, line, "MinimalSliderTemplate") or CreateFrame("Slider", nil, line)
+			slider:SetOrientation("HORIZONTAL")
+			slider:SetHeight(18)
+			slider:SetMinMaxValues(spec.min, spec.max)
+			slider:SetValueStep(spec.step)
+			slider:SetObeyStepOnDrag(true)
+			slider:SetPoint("LEFT", prevButton, "RIGHT", 4, 0)
+			slider:SetPoint("RIGHT", value, "LEFT", -6, 0)
+		end
+	end
+	line.field, line.slider = field, slider
 	-- With a controller, the stop is a small square at the left, in line with the checkboxes:
 	-- the game's cursor only goes up and down to what's above or below it.
 	local name = CreateFrame("Button", nil, line)
@@ -137,8 +162,8 @@ local function ChoiceRow(parent, index, key, spec)
 	name:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	line:EnableMouse(true)
 	local label = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	label:SetPoint("LEFT", ROW + 6, 0)
-	label:SetPoint("RIGHT", prevButton, "LEFT", -6, 0)
+	label:SetPoint("LEFT", ROW + 8, 0)
+	label:SetPoint("RIGHT", field or prevButton, "LEFT", -6, 0)
 	label:SetJustifyH("LEFT")
 	label:SetWordWrap(false)
 	label:SetText(spec.label)
@@ -174,34 +199,107 @@ local function ChoiceRow(parent, index, key, spec)
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 		SetValue(key, v)
 	end
-	prevButton:SetScript("OnClick", function() Step(-1) end)
-	nextButton:SetScript("OnClick", function() Step(1) end)
-	name:SetScript("OnClick", function(_, button) Step(button == "RightButton" and -1 or 1) end)
-	line:SetScript("OnMouseUp", function(_, button)
-		if name:IsEnabled() and (button == "LeftButton" or button == "RightButton") then
+	local function Open()
+		if not field:IsEnabled() then
+			return
+		end
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		local entries, now = {}, Value(key)
+		for _, choice in ipairs(spec.list()) do
+			local tick = choice[1] == now and "  |TInterface\\Buttons\\UI-CheckBox-Check:16:16|t" or ""
+			entries[#entries + 1] = { choice[2] .. tick, function()
+				if choice[1] ~= Value(key) then
+					SetValue(key, choice[1])
+				end
+			end }
+		end
+		ns.UI.ShowMenu(spec.label, entries)
+	end
+	line.Open = menu and Open
+	-- A click on the row does what the control does; a slider's is left to the slider.
+	local function Click(_, button)
+		if not name:IsEnabled() or button ~= "LeftButton" and button ~= "RightButton" then
+			return
+		elseif menu then
+			Open()
+		else
 			Step(button == "RightButton" and -1 or 1)
 		end
-	end)
-	for _, b in ipairs({ line, name, prevButton, nextButton }) do
-		Tip(b, spec.label, spec.tooltip)
+	end
+	name:SetScript("OnClick", Click)
+	if not slider then
+		line:SetScript("OnMouseUp", Click)
+	end
+	local controls = { name, field or prevButton, nextButton }
+	if menu then
+		field:SetScript("OnClick", Open)
+	else
+		prevButton:SetScript("OnClick", function() Step(-1) end)
+		nextButton:SetScript("OnClick", function() Step(1) end)
+	end
+	local updating = false
+	if slider then
+		-- Room for the longest it can say, and the slider has the rest.
+		local widest = 0
+		for v = spec.min, spec.max, spec.step do
+			value:SetText(Show(v))
+			widest = math.max(widest, math.ceil(value:GetStringWidth() or 0))
+		end
+		value:SetWidth(widest + 4)
+		local function Snap(v)
+			return math.floor((v - spec.min) / spec.step + 0.5) * spec.step + spec.min
+		end
+		slider:SetScript("OnValueChanged", function(_, v)
+			if updating then
+				return
+			end
+			value:SetText(Show(Snap(v)))
+			if not ON_RELEASE[key] and Snap(v) ~= Value(key) then
+				SetValue(key, Snap(v))
+			end
+		end)
+		slider:HookScript("OnMouseUp", function(self)
+			if ON_RELEASE[key] then
+				SetValue(key, Snap(self:GetValue()))
+			end
+		end)
+		controls[#controls + 1] = slider
+	end
+	Tip(line, spec.label, spec.tooltip)
+	for _, b in ipairs(controls) do
+		if b ~= slider then
+			Tip(b, spec.label, spec.tooltip)
+		end
 	end
 	local C = ns.Controller
 	if C then
 		name.padAdjust = true
 		C.Adjust(name, function() Step(-1) end, function() Step(1) end)
 		C.NoStop(line)
-		C.NoStop(prevButton)
-		C.NoStop(nextButton)
+		for i = 2, #controls do
+			C.NoStop(controls[i])
+		end
 	end
 	function line.Update()
-		value:SetText(Show(Value(key)))
+		local v = Value(key)
+		if slider then
+			updating = true
+			slider:SetValue(tonumber(v) or spec.min)
+			updating = false
+		end
+		(field or value):SetText(Show(v))
 	end
 	function line.SetActive(_, on)
-		for _, b in ipairs({ name, prevButton, nextButton }) do
+		for _, b in ipairs(controls) do
 			b:SetEnabled(on)
 		end
 		label:SetAlpha(on and 1 or 0.45)
-		value:SetAlpha(on and 1 or 0.45)
+		if value then
+			value:SetAlpha(on and 1 or 0.45)
+		end
+		if slider then
+			slider:SetAlpha(on and 1 or 0.45)
+		end
 	end
 	return line
 end
@@ -215,7 +313,8 @@ local function KeyRow(parent, index, title, tooltip, labels)
 	label:SetJustifyH("LEFT")
 	label:SetWordWrap(false)
 	label:SetText(title)
-	local button = ns.Onboarding.CaptureButton(line, 220, ROW - 2, RefreshAll, labels)
+	labels.gold = true
+	local button = ns.Onboarding.CaptureButton(line, CONTROL, ROW - 2, RefreshAll, labels)
 	button:SetPoint("RIGHT", -2, 0)
 	label:SetPoint("RIGHT", button, "LEFT", -6, 0)
 	-- With a controller, the stop is a key at the left, in line with the other rows': A presses
@@ -387,6 +486,13 @@ local function LureIcon()
 	return C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(6533) or "Interface\\Icons\\INV_Misc_Orb_03"
 end
 
+-- A picture in a line of text stands on the line: lowered, its middle is level with the words'.
+local function Level(text)
+	return (text:gsub("|A:([^:|]+):(%d+):(%d+)|a", function(atlas, h, w)
+		return string.format("|A:%s:%s:%s:0:-%d|a", atlas, h, w, math.floor((h - 12) / 2 + 0.5))
+	end))
+end
+
 -- A controller's button, as it'll fish: drawn, and what it does.
 local function PadText()
 	local C = ns.Controller
@@ -397,36 +503,57 @@ local function PadText()
 		return GREY .. L["No controller button fishes. Tick the box above to choose one."] .. "|r"
 	end
 	local button = Value("padButton") or "PAD1"
-	local lines = { L["With your fishing pole on, "] .. C.Glyph(button, 24) .. L[" casts and reels. No key needed."] }
+	local lines = { L["With your fishing pole on, "] .. Level(C.Glyph(button, 22)) .. L[" casts and reels. No key needed."] }
 	local start = C.StartLabel and C.StartLabel(Value("padStart"))
 	if start and start ~= L["Off"] then
-		lines[#lines + 1] = L["No pole on? "] .. start .. L[" puts it on."]
+		lines[#lines + 1] = L["No pole on? "] .. Level(start) .. L[" puts it on."]
 	end
 	return table.concat(lines, "\n")
 end
 
--- What's set, for the last step: { icon, name, value } a line, and whether there's a way to cast.
+-- A listed setting's choice, in words.
+local function Choice(key)
+	local spec = ns.OPTION_CHOICES and ns.OPTION_CHOICES[key]
+	for _, choice in ipairs(spec and spec.list and spec.list() or {}) do
+		if choice[1] == Value(key) then
+			return choice[2]
+		end
+	end
+end
+
+-- What's set, for the last step: { icon, name, value, step it's set on } a line, and whether there's a way to cast.
 local function Summary()
 	local lines = {}
 	local key = ns.Onboarding.KeyText()
 	lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Key_03", L["Cast and reel key"],
-		key and (WHITE .. key .. "|r") or (GREY .. L["not bound"] .. "|r") }
+		key and (WHITE .. key .. "|r") or (GREY .. L["not bound"] .. "|r"), 2 }
 	local pole = ns.Onboarding.PoleKeyText()
 	if pole then
-		lines[#lines + 1] = { "Interface\\Icons\\INV_Fishingpole_02", L["Key while your pole is on"], WHITE .. pole .. "|r" }
+		lines[#lines + 1] = { "Interface\\Icons\\INV_Fishingpole_02", L["Key while your pole is on"], WHITE .. pole .. "|r", 2 }
 	end
 	if Value("doubleClick") then
-		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Gear_01", L["Mouse"], L["Double right-click to cast"] }
+		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Gear_01", L["Mouse"], L["Double right-click to cast"], 2 }
 	end
 	local C = ns.Controller
 	if C and C.Glyph and Value("padFishing") then
 		local button = Value("padButton") or "PAD1"
 		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_EngGizmos_17", L["Controller"],
-			C.Glyph(button, 18) .. GREY .. L[" casts and reels with your pole on"] .. "|r" }
+			Level(C.Glyph(button, 18)) .. GREY .. L[" casts and reels with your pole on"] .. "|r", 3 }
+	end
+	local lure = Choice("lureChoice")
+	if lure then
+		local none = Value("lureChoice") == (ns.Lure and ns.Lure.NONE)
+		lines[#lines + 1] = { LureIcon(), L["Lure"], (none and GREY or WHITE) .. lure .. "|r"
+			.. (not none and Value("autoLure") and GREY .. L[", put on by the cast key"] .. "|r" or ""), 4 }
+	end
+	local delay = Value("autoEquip") and tonumber(Value("restoreDelay"))
+	if delay then
+		lines[#lines + 1] = { "Interface\\Icons\\INV_Sword_04", L["Weapons back on"],
+			delay == 0 and L["When you put them on"] or string.format(L["%d seconds after your last cast"], delay), 4 }
 	end
 	local theme = ns.Theme and ns.Theme.LIST and ns.Theme.LIST[Value("theme") or ""]
 	if theme then
-		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Gem_Variety_01", L["Theme"], theme.label }
+		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Gem_Variety_01", L["Theme"], theme.label, 5 }
 	end
 	local canCast = key or pole or Value("doubleClick") or (C and Value("padFishing") and C.Active and C.Active())
 	return lines, canCast
@@ -475,6 +602,7 @@ local STEPS = {
 			holder:SetPoint("TOPLEFT", 0, y)
 			holder:SetSize(INNER, 96)
 			local big = ns.Onboarding.CaptureButton(holder, 340, 44, RefreshAll, {
+				gold = true,
 				unbound = L["Click, then press a key"],
 				bound = function(text) return L["Your key: "] .. WHITE .. text .. "|r  " .. GREY .. L["(change)|r"] end,
 			})
@@ -503,13 +631,14 @@ local STEPS = {
 		after = function(page, y)
 			local panel = Panel(page)
 			panel:SetPoint("TOPLEFT", 0, y - 14)
-			panel:SetSize(INNER, 60)
+			panel:SetSize(INNER, 68)
 			local s = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 			s:SetPoint("LEFT", 14, 0)
 			s:SetPoint("RIGHT", -14, 0)
 			s:SetJustifyH("LEFT")
 			s:SetSpacing(6)
 			page.padText = s
+			return y - 14 - 68
 		end },
 	{ icon = "Interface\\Icons\\INV_Fishingpole_02",
 		subtitle = function()
@@ -533,10 +662,10 @@ local STEPS = {
 			local panel = Panel(page)
 			panel:SetPoint("TOPLEFT", 0, y)
 			panel:SetWidth(INNER)
-			page.summary = panel
+			page.summary, page.top = panel, -y
 			panel.lines = {}
-			for i = 1, 5 do
-				local line = CreateFrame("Frame", nil, panel)
+			for i = 1, 7 do
+				local line = CreateFrame("Button", nil, panel)
 				line:SetHeight(30)
 				line:SetPoint("TOPLEFT", 2, -6 - (i - 1) * 30)
 				line:SetPoint("RIGHT", -2, 0)
@@ -552,7 +681,16 @@ local STEPS = {
 				line.name:SetWordWrap(false)
 				line.value = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 				line.value:SetPoint("LEFT", line.name, "RIGHT", 8, 0)
-				line.value:SetPoint("RIGHT", -10, 0)
+				line.change = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+				line.change:SetPoint("RIGHT", -12, 0)
+				line.change:SetTextColor(0.72, 0.66, 0.55)
+				line.change:SetText(L["Change"])
+				line.value:SetPoint("RIGHT", line.change, "LEFT", -8, 0)
+				line:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+				line:SetScript("OnClick", function(self)
+					PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+					Setup.Show(self.step)
+				end)
 				line.value:SetJustifyH("LEFT")
 				line.value:SetWordWrap(false)
 				panel.lines[i] = line
@@ -570,14 +708,24 @@ local STEPS = {
 			note:SetTextColor(0.62, 0.62, 0.62)
 			note:SetText(L["Run this setup again any time from Options > General, or with /onecast setup."])
 			page.note = note
-			local open = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-			open:SetSize(200, 26)
-			open:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -12)
-			open:SetText(L["Open OneCast's options"])
-			open:SetScript("OnClick", function()
-				Setup.Finish()
-				ns.Hub.ShowOptions()
-			end)
+			-- Where to next: a third of the row each, and the setup's done.
+			local gap = 8
+			local width = math.floor((INNER - 2 * gap) / 3)
+			page.next = {}
+			for i, to in ipairs({
+				{ L["Plan my session"], function() ns.Plan.ShowPage() end },
+				{ L["Fishing collection"], function() ns.Book.Show() end },
+				{ L["Options"], function() ns.Hub.ShowOptions() end },
+			}) do
+				local b = ns.UI.GoldButton(page, width, 26)
+				b:SetPoint("TOPLEFT", note, "BOTTOMLEFT", (i - 1) * (width + gap), -14)
+				b:SetText(to[1])
+				b:SetScript("OnClick", function()
+					Setup.Finish()
+					to[2]()
+				end)
+				page.next[i] = b
+			end
 			return y
 		end },
 }
@@ -590,8 +738,7 @@ local function ButtonsRow(parent, index, title, tooltip, buttons)
 	-- and down to what's above or below it. The name after them, in grey.
 	local made, left = {}, 2
 	for i, spec in ipairs(buttons) do
-		local b = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
-		b:SetSize(100, ROW - 2)
+		local b = ns.UI.GoldButton(line, 100, ROW - 2)
 		b:SetPoint("LEFT", left, 0)
 		b:SetText(spec[1])
 		b:SetScript("OnClick", function()
@@ -688,9 +835,7 @@ local function BuildStep(f, i, def)
 			end
 		end
 	end
-	if def.after then
-		def.after(page, y)
-	end
+	page.need = -(def.after and def.after(page, y) or y)
 	return page
 end
 
@@ -770,7 +915,9 @@ local function CreateWindow()
 	local UI = ns.UI
 	local f, inset = UI.CreatePage("OneCastSetup", L["OneCast setup"], "Interface\\Icons\\Trade_Fishing", WIDTH, HEIGHT)
 	f.inset = inset
-	f:SetPoint("CENTER", 0, 30)
+	-- By its foot, where the tallest step's would be: Back and Next stay put as the steps change.
+	f:ClearAllPoints()
+	f:SetPoint("BOTTOM", UIParent, "CENTER", 0, 30 - HEIGHT / 2)
 	UI.EscapeCloses(f)
 
 	-- A faint gold glow down from the top of the page. On a frame of its own: the theme repaints
@@ -791,18 +938,16 @@ local function CreateWindow()
 	end
 	Tracker(f)
 
-	f.back = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	f.back:SetSize(120, 24)
-	f.back:SetPoint("BOTTOMLEFT", 8, 3)
+	f.back = UI.GoldButton(f, 120, 22)
+	f.back:SetPoint("BOTTOMLEFT", 8, 4)
 	f.back:SetText(L["Back"])
 	f.back:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 		Setup.Show(step - 1)
 	end)
 
-	f.later = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-	f.later:SetSize(120, 24)
-	f.later:SetPoint("BOTTOM", 0, 3)
+	f.later = UI.GoldButton(f, 120, 22)
+	f.later:SetPoint("BOTTOM", 0, 4)
 	f.later:SetText(L["Later"])
 	f.later:SetScript("OnClick", function()
 		f:Hide()
@@ -819,6 +964,19 @@ local function CreateWindow()
 		else
 			Setup.Show(step + 1)
 		end
+	end)
+
+	-- As tall as its step, its foot where it is now, wherever it's been dragged.
+	function f:Fit(need)
+		local left, bottom = self:GetLeft(), self:GetBottom()
+		if self.dragged and left and bottom then
+			self:ClearAllPoints()
+			self:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
+		end
+		self:SetHeight(math.min(HEIGHT + 60, math.ceil(need) + CHROME + EDGE + 16))
+	end
+	f:HookScript("OnDragStart", function(self)
+		self.dragged = true
 	end)
 
 	-- Every row of the step on show: its value, and greyed out while what it belongs to is off.
@@ -850,13 +1008,17 @@ local function CreateWindow()
 					line.icon:SetTexture(entry[1])
 					line.name:SetText(entry[2])
 					line.value:SetText(entry[3])
+					line.step = entry[4]
 				end
 			end
 			page.summary:SetHeight(12 + #lines * 30)
 			page.warning:SetShown(not canCast)
 			page.note:ClearAllPoints()
 			page.note:SetPoint("TOPLEFT", canCast and page.summary or page.warning, "BOTTOMLEFT", 0, -16)
+			page.need = page.top + 12 + #lines * 30 + (canCast and 0 or 12 + (page.warning:GetStringHeight() or 14))
+				+ 16 + (page.note:GetStringHeight() or 12) + 14 + 26
 		end
+		self:Fit(page.need)
 		self:PaintTracker()
 		self.back:SetEnabled(step > 1)
 		self.next:SetText(step >= #STEPS and L["Finish"] or L["Next"])

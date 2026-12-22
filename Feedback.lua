@@ -18,10 +18,12 @@ Feedback.LINKS = {
 		translation = "https://github.com/rynmon/OneCast/issues/new?template=translation.yml" },
 }
 local MAX_LETTERS = 2000
-local LINK_ROW, LINK_WIDTH = 28, 480 -- wide enough for the longest address, whole
+local LINK_ROW, LINK_LABEL = 26, 90 -- a link's row, and its name before the address
 
-local PAGE_WIDTH, EDGE, GAP, PAD = ns.UI.PAGE_WIDTH, 10, 8, 10
+local EDGE, GAP, PAD = 10, 8, 10
 local HEADER = 24
+local PICK = GAP + HEADER + 6 + 24 -- step 1, across the top
+local FOUND_TOP = GAP + HEADER + 48 -- the finds, under what they're for
 local GREY, GOOD, GOLD = "|cff9d9d9d", "|cff20ff20", "|cffffd100"
 local page
 
@@ -30,15 +32,21 @@ local KINDS = ns.Retranslate({
 		hint = L["What you did, what you expected, and what happened instead."] },
 	idea = { label = L["Idea"], title = L["Feature request"], ask = L["What would you like?"],
 		hint = L["What it would do for you, and where in OneCast it would go."] },
-	data = { label = L["Data report"], ask = L["What you've found"],
-		hint = L["Nobody knows Forever's real fishing levels and loot. Your catches can tell: share them. The last line, the code, is all OneCast needs. No names."] },
+	data = { label = L["Data report"], ask = L["Check what you've found"],
+		hint = L["Nobody knows Forever's real fishing levels and loot, but your catches can tell. Point at a find for why it helps. No names are sent."] },
 	translation = { label = L["Translation"], title = L["Better translation"], ask = L["What should it say?"],
 		hint = L["The words as you see them now, and how you'd put them. One phrase or as many as you like."] },
 })
 local KIND_ORDER = { "bug", "idea", "data", "translation" }
-local KIND_WIDTH, KIND_STEP = 127, 134 -- three in the column: 10 + 2 * 134 + 127 = 405 of 415
-local KIND_ROW = 26 -- a second row for the fourth, in a language with a translation
-local FOUND_ROWS = 40 -- findings shown at most; the report itself holds them all
+
+-- Why each kind of find is worth sending, in a few words, by the start of its key; the whole of it is
+-- in its tooltip.
+local WHY = ns.Retranslate({
+	level = L["Level unknown"], above = L["Needs more skill?"], below = L["Needs less skill?"],
+	fish = L["New fish"], item = L["New catch"], confirm = L["Now seen in Forever"], place = L["Where it bites"],
+	lure = L["New lure"], food = L["New fishing food"], drop = L["Where it drops"], camp = L["What it brings"],
+	["journey:rank"] = L["Where it's taught"], ["journey:spell"] = L["Where it's taught"], ["journey:gear"] = L["New gear"],
+})
 
 -- OneCast is showing a translation, so there's one to improve.
 function Feedback.Translated()
@@ -201,7 +209,9 @@ local function LinkFor(link)
 end
 
 ---------------------------------------------------------------------------------------------
--- The page: write it on the left; the text to copy and where to paste it on the right.
+-- The page, in three steps: pick what to send along the top, write or check it on the left, and copy
+-- it on the right, with where to paste it. The addresses come first there: what you copy last is what
+-- gets pasted.
 
 local Text = ns.UI.Text
 
@@ -250,6 +260,16 @@ local function Box(parent)
 	return box
 end
 
+-- Runs `copied` when Ctrl+C (Cmd+C on a Mac) is pressed in a box: the game copies by itself, and says
+-- nothing of it.
+local function OnCopy(edit, copied)
+	edit:SetScript("OnKeyDown", function(_, key)
+		if (key == "C" or key == "X") and (IsControlKeyDown() or (IsMetaKeyDown and IsMetaKeyDown())) then
+			copied()
+		end
+	end)
+end
+
 -- A web address to copy: read-only, all of it selected when clicked.
 local function LinkBox(parent)
 	local box = ns.UI.TryCreate("EditBox", nil, parent, "InputBoxTemplate") or CreateFrame("EditBox", nil, parent)
@@ -264,90 +284,77 @@ local function LinkBox(parent)
 	end)
 	box:SetScript("OnEditFocusGained", function(self)
 		self:HighlightText()
-		page.status:SetText(GOLD .. L["Link selected: Ctrl+C to copy, then paste it in your browser.|r"])
+		page.Say(page.openIt, GOLD, L["Press Ctrl+C to copy the address."])
 	end)
 	box:SetScript("OnEditFocusLost", function(self)
 		self:HighlightText(0, 0)
 		self:SetCursorPosition(0)
 	end)
+	OnCopy(box, function()
+		page.Reset() -- it takes the place of a message copied before
+		page.Say(page.openIt, GOOD, L["Copied. Paste it in your browser, then do the rest."])
+	end)
+	box:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(self.url or "", 1, 1, 1) -- whole: the box may cut it short
+		GameTooltip:Show()
+	end)
+	box:SetScript("OnLeave", GameTooltip_Hide)
 	box:SetScript("OnEscapePressed", box.ClearFocus)
 	box:SetScript("OnEnterPressed", box.ClearFocus)
 	return box
 end
 
--- The data report's findings, a row each: what was found, why it's worth sending, and whether
--- the report's been copied since.
-local function FoundRow(parent, i)
-	local UI = ns.UI
-	local row = UI.Card(parent)
-	row:SetIndex(i)
-	row.title = Text(row, "OneCastFontNormalSmall")
-	row.title:SetPoint("TOPLEFT", PAD, -6)
-	row.title:SetWordWrap(true)
-	row.tag = Text(row)
-	row.tag:SetPoint("TOPRIGHT", -PAD, -6)
-	row.tag:SetJustifyH("RIGHT")
-	row.detail = Text(row)
-	row.detail:SetPoint("TOPLEFT", row.title, "BOTTOMLEFT", 0, -3)
-	row.detail:SetWordWrap(true)
-	row.detail:SetTextColor(0.85, 0.85, 0.85)
+-- A finding's row: what was found, why it's worth sending, and whether it's still to share. The rest of
+-- it is in its tooltip.
+local function CreateFound(list, i, y)
+	local row = ns.UI.Lines(list, 1, nil, i)[1]
+	row:SetHeight(ns.UI.ITEM_HEIGHT)
+	row:SetPoint("TOPLEFT", EDGE, -y)
+	row:SetPoint("TOPRIGHT", -EDGE - 4, -y) -- clear of the scroll bar
 	return row
 end
 
-local function PaintFound(f)
-	local found = ns.Report and ns.Report.Findings() or {}
+local function PaintFound(row, entry)
+	local finding = entry.finding
+	local why = WHY[finding.key:match("^journey:%a+") or finding.key:match("^%a+")] or L["New to OneCast"]
+	local detail = finding.detail or finding.text
+	ns.UI.SetLine(row, finding.title or finding.text, "|cffb8a88c" .. why .. "|r"
+		.. (entry.new and "   " .. GOOD .. L["New|r"] or ""), nil, detail)
+	row.hint = not entry.new and L["Already shared. It stays in the report."] or nil
+end
+
+local function PaintFinds(f)
 	local unshared = {}
 	for _, u in ipairs(ns.Report and ns.Report.Unshared() or {}) do
 		unshared[u.key] = true
 	end
 	-- What's new first, then what's been shared, each in the report's order.
-	local new, old = {}, {}
-	for _, finding in ipairs(found) do
-		table.insert(unshared[finding.key] and new or old, finding)
+	local entries, old = {}, {}
+	for _, finding in ipairs(ns.Report and ns.Report.Findings() or {}) do
+		table.insert(unshared[finding.key] and entries or old, { finding = finding, new = unshared[finding.key] })
 	end
-	for _, finding in ipairs(old) do
-		new[#new + 1] = finding
+	local new = #entries
+	for _, entry in ipairs(old) do
+		entries[#entries + 1] = entry
 	end
-	local width = f.foundScroll:GetWidth() or 0
-	if width < 50 then
-		width = f.foundWidth
+	f.found:SetEntries(entries)
+	f.foundEmpty:SetShown(#entries == 0)
+	f.count:SetText(#entries == 0 and "" or new > 0 and string.format(L["%d new of %d"], new, #entries)
+		or string.format(L["%s%d, all shared|r"], GREY, #entries))
+end
+
+-- What the report holds, in a line: "1 new find · 4 zones · 36 containers opened".
+local function SummaryText()
+	local new, zones, opened = ns.Report.Summary()
+	local parts = { new == 0 and L["No new finds"] or new == 1 and L["1 new find"] or string.format(L["%d new finds"], new) }
+	if zones > 0 then
+		parts[#parts + 1] = zones == 1 and L["1 zone"] or string.format(L["%d zones"], zones)
 	end
-	local y = 0
-	for i = 1, FOUND_ROWS do
-		local finding = new[i]
-		local row = f.found[i]
-		if finding then
-			if not row then
-				row = FoundRow(f.foundList, i)
-				f.found[i] = row
-			end
-			row:ClearAllPoints()
-			row:SetPoint("TOPLEFT", 0, -y)
-			row:SetWidth(width)
-			local fresh = unshared[finding.key]
-			row.tag:SetText(fresh and (GOOD .. L["New|r"]) or (GREY .. L["Shared|r"]))
-			local tagWidth = math.ceil(row.tag:GetStringWidth() or 40)
-			row.title:SetWidth(width - 2 * PAD - tagWidth - 8)
-			row.title:SetText(finding.title or finding.text)
-			row.detail:SetWidth(width - 2 * PAD)
-			row.detail:SetText(finding.detail or finding.text)
-			local h = 6 + (row.title:GetStringHeight() or 12) + 3 + (row.detail:GetStringHeight() or 12) + 7
-			row:SetHeight(math.ceil(h))
-			row:Show()
-			y = y + math.ceil(h)
-		elseif row then
-			row:Hide()
-		end
+	if opened > 0 then
+		parts[#parts + 1] = opened == 1 and L["1 container opened"] or string.format(L["%d containers opened"], opened)
 	end
-	f.foundList:SetSize(width, math.max(1, y))
-	local most = math.max(0, y - (f.foundScroll:GetHeight() or 0))
-	f.foundScroll.most = most
-	f.foundScroll:SetVerticalScroll(math.min(f.foundScroll:GetVerticalScroll() or 0, most))
-	f.foundEmpty:SetShown(#found == 0)
-	local count = #found == 0 and "" or (#found - #old > 0
-		and string.format(L["%s%d new|r%s"], GOOD, #found - #old, #old > 0 and (GREY .. string.format(L[", %d shared|r"], #old)) or "")
-		or string.format(L["%s%d, all shared|r"], GREY, #found))
-	f.letters:SetText(count)
+	return table.concat(parts, "  " .. GREY .. "·|r  ")
 end
 
 local function Paint()
@@ -370,25 +377,27 @@ local function Paint()
 			b:UnlockHighlight()
 		end
 	end
-	f.ask:SetText(kind.ask)
+	f.ask.text:SetText("2.  " .. kind.ask)
 	f.hint:SetText(kind.hint)
 	-- Writing, for a bug or an idea; the findings, for the data report.
 	for _, part in ipairs(f.writing) do
 		part:SetShown(not data)
 	end
-	f.foundScroll:SetShown(data)
+	f.found:SetShown(data)
 	f.foundEmpty:SetShown(false)
+	f.comesTo:SetText(data and ns.Report and SummaryText() or "")
+	f.copy:SetPoint("TOPLEFT", EDGE, -f.copyTop - (data and 20 or 0))
 	if data then
-		PaintFound(f)
+		f.inReport = ns.Report and ns.Report.Findings()
+		PaintFinds(f)
 	else
 		local text = DraftText(draft)
 		if f.write.edit:GetText() ~= text then
 			f.write.edit:SetText(text)
 		end
 		f.setup:SetChecked(draft.setup and true or false)
-		f.letters:SetText(LettersText(text))
+		f.count:SetText(LettersText(text))
 	end
-	f.copyHeader.text:SetText(data and L["Your report"] or L["Your message"])
 	f.copy.edit:SetText(Feedback.Text())
 	f.copy.edit:SetCursorPosition(0)
 	for _, row in ipairs(f.links) do
@@ -403,61 +412,47 @@ local function CreatePage()
 	local f, inset = UI.CreatePage("OneCastFeedbackFrame", L["Feedback"], "Interface\\Icons\\INV_Letter_15")
 	page = f
 
-	-- Two columns over a band the full width, for the links: each address shown whole.
-	local BAND = GAP + HEADER + 4 + #Feedback.LINKS * LINK_ROW + EDGE
+	-- Step 1 across the top, over two columns: 2 on the left, 3 on the right.
+	local T = CreateFrame("Frame", nil, inset)
+	T:SetPoint("TOPLEFT")
+	T:SetPoint("TOPRIGHT")
+	T:SetHeight(PICK)
 	local Left = CreateFrame("Frame", nil, inset)
-	Left:SetPoint("TOPLEFT")
-	Left:SetPoint("BOTTOMRIGHT", inset, "BOTTOM", 0, BAND)
+	Left:SetPoint("TOPLEFT", 0, -PICK)
+	Left:SetPoint("BOTTOMRIGHT", inset, "BOTTOM")
 	local R = CreateFrame("Frame", nil, inset)
-	R:SetPoint("TOPLEFT", inset, "TOP", 0, 0)
-	R:SetPoint("BOTTOMRIGHT", 0, BAND)
-	local B = CreateFrame("Frame", nil, inset)
-	B:SetPoint("BOTTOMLEFT")
-	B:SetPoint("BOTTOMRIGHT")
-	B:SetHeight(BAND)
+	R:SetPoint("TOPLEFT", inset, "TOP", 0, -PICK)
+	R:SetPoint("BOTTOMRIGHT")
 
-	-- Left: write it.
-	local header = UI.SectionHeader(Left, -GAP)
-	header.text:SetText(L["Send feedback"])
-	local intro = Text(Left)
-	intro:SetPoint("TOPLEFT", EDGE + 4, -GAP - HEADER - 8)
-	intro:SetPoint("RIGHT", -EDGE, 0)
-	intro:SetWordWrap(true)
-	intro:SetTextColor(0.78, 0.78, 0.78)
-	intro:SetText(L["Found a bug, or have an idea? Write it here, or share your data report, then copy it to CurseForge or GitHub."])
-
+	local header = UI.SectionHeader(T, -GAP)
+	header.text:SetText("1.  " .. L["Pick what to send"])
 	f.kinds = {}
-	local x = EDGE
-	local second = Feedback.Translated() and KIND_ROW or 0 -- what's under the buttons moves down for it
-	for _, key in ipairs(KIND_ORDER) do
-		local b = UI.GoldButton(Left, KIND_WIDTH, 22)
-		if key == "translation" then
-			b:SetWidth(2 * KIND_STEP + KIND_WIDTH) -- the whole row: the word is long in some languages
-			b:SetPoint("TOPLEFT", EDGE, -GAP - HEADER - 48 - KIND_ROW)
-			b:SetShown(second > 0)
-		else
-			b:SetPoint("TOPLEFT", x, -GAP - HEADER - 48)
-		end
+	local shown = #KIND_ORDER - (Feedback.Translated() and 0 or 1) -- Translation is last
+	local width = math.floor((UI.PAGE_WIDTH - 10 - 2 * EDGE - (shown - 1) * GAP) / shown)
+	for i, key in ipairs(KIND_ORDER) do
+		local b = UI.GoldButton(T, width, 22)
+		b:SetPoint("TOPLEFT", EDGE + (i - 1) * (width + GAP), -GAP - HEADER - 6)
+		b:SetShown(i <= shown)
 		b:SetText(KINDS[key].label)
 		b:SetScript("OnClick", function()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			Draft().kind = key
+			f.Reset()
 			Paint()
 		end)
 		f.kinds[key] = b
-		x = x + KIND_STEP
 	end
 
-	f.ask = Text(Left, "GameFontNormal")
-	f.ask:SetPoint("TOPLEFT", EDGE + 4, -GAP - HEADER - 84 - second)
-	f.letters = Text(Left)
-	f.letters:SetPoint("TOPRIGHT", -EDGE - 4, -GAP - HEADER - 86 - second)
-	f.letters:SetJustifyH("RIGHT")
+	-- Left: write it, or check what was found.
+	f.ask = UI.SectionHeader(Left, -GAP)
+	f.count = Text(f.ask)
+	f.count:SetPoint("RIGHT", -10, 0)
+	f.count:SetJustifyH("RIGHT")
 	f.hint = Text(Left)
-	f.hint:SetPoint("TOPLEFT", f.ask, "BOTTOMLEFT", 0, -4)
+	f.hint:SetPoint("TOPLEFT", EDGE + 4, -GAP - HEADER - 8)
 	f.hint:SetPoint("RIGHT", -EDGE, 0)
 	f.hint:SetWordWrap(true)
-	f.hint:SetTextColor(0.66, 0.66, 0.66)
+	f.hint:SetTextColor(0.72, 0.66, 0.55)
 
 	local write = Box(Left)
 	write:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", -4, -8)
@@ -466,28 +461,19 @@ local function CreatePage()
 	write.edit:SetScript("OnTextChanged", function(self, userInput)
 		if userInput then
 			SetDraftText(Draft(), self:GetText())
-			f.letters:SetText(LettersText(self:GetText()))
+			f.count:SetText(LettersText(self:GetText()))
 			f.copy.edit:SetText(Feedback.Text())
 			f.copy.edit:SetCursorPosition(0)
+			f.Reset() -- what was copied isn't what it says now
 		end
 	end)
 	f.write = write
 
-	-- The data report's findings, in place of the writing, scrolled with the wheel.
-	local scroll = CreateFrame("ScrollFrame", nil, Left)
-	scroll:SetPoint("TOPLEFT", f.hint, "BOTTOMLEFT", -4, -8)
-	scroll:SetPoint("BOTTOMRIGHT", -EDGE, EDGE)
-	local list = CreateFrame("Frame", nil, scroll)
-	scroll:SetScrollChild(list)
-	scroll:EnableMouseWheel(true)
-	scroll:SetScript("OnMouseWheel", function(self, delta)
-		self:SetVerticalScroll(math.min(self.most or 0, math.max(0, self:GetVerticalScroll() - delta * 30)))
-	end)
-	scroll:Hide()
-	f.foundScroll, f.foundList, f.found = scroll, list, {}
-	f.foundWidth = PAGE_WIDTH / 2 - 10 - 2 * EDGE
+	-- The data report's findings, in place of the writing.
+	f.found = UI.ScrollList(Left, FOUND_TOP, UI.PAGE_HEIGHT - 88 - PICK - FOUND_TOP - GAP, UI.ITEM_HEIGHT, CreateFound, PaintFound)
+	f.found:Hide()
 	f.foundEmpty = Text(Left)
-	f.foundEmpty:SetPoint("TOPLEFT", scroll, "TOPLEFT", 4, -4)
+	f.foundEmpty:SetPoint("TOPLEFT", EDGE + 4, -FOUND_TOP - 6)
 	f.foundEmpty:SetPoint("RIGHT", -EDGE, 0)
 	f.foundEmpty:SetWordWrap(true)
 	f.foundEmpty:SetTextColor(0.66, 0.66, 0.66)
@@ -500,6 +486,7 @@ local function CreatePage()
 	setup:SetPoint("BOTTOMLEFT", EDGE - 2, 34)
 	setup:SetScript("OnClick", function(self)
 		Draft().setup = self:GetChecked() and true or false
+		f.Reset()
 		Paint()
 	end)
 	f.setup = setup
@@ -511,20 +498,56 @@ local function CreatePage()
 	setupNote:SetPoint("TOPLEFT", setup, "BOTTOMLEFT", 4, -2)
 	setupNote:SetPoint("RIGHT", -EDGE, 0)
 	setupNote:SetWordWrap(true)
-	setupNote:SetTextColor(0.66, 0.66, 0.66)
+	setupNote:SetTextColor(0.72, 0.66, 0.55)
 	setupNote:SetText(L["Versions, language, Fishing, controller, changed settings and other addons. No names."])
 	table.insert(f.writing, setupNote)
 
-	-- Right: the text to copy, and where to paste it.
-	local copyHeader = UI.SectionHeader(R, -GAP)
-	copyHeader.text:SetText(L["Your message"])
-	f.copyHeader = copyHeader
-	local selectAll = UI.HeaderButton(copyHeader)
+	-- Right: where to send it, then the text to copy.
+	header = UI.SectionHeader(R, -GAP)
+	header.text:SetText("3.  " .. L["Copy it"])
+	-- A line of what to do, which says what happened once you've done it.
+	local function Step(y)
+		local line = Text(R)
+		line:SetPoint("TOPLEFT", EDGE + 4, -y)
+		line:SetPoint("RIGHT", -EDGE, 0)
+		line:SetWordWrap(false)
+		return line
+	end
+	function f.Say(line, color, text)
+		line:SetText(color .. text .. "|r")
+	end
+	local y = GAP + HEADER + 8
+	f.openIt = Step(y)
+	y = y + 18
+	f.links = {}
+	for i, link in ipairs(Feedback.LINKS) do
+		local row = CreateFrame("Frame", nil, R)
+		row:SetPoint("TOPLEFT", EDGE, -y)
+		row:SetPoint("TOPRIGHT", -EDGE, -y)
+		row:SetHeight(LINK_ROW)
+		UI.RowBackground(row, i)
+		row.label = Text(row, "OneCastFontNormalSmall")
+		row.label:SetPoint("LEFT", PAD, 0)
+		row.label:SetText(link.label)
+		row.box = LinkBox(row)
+		row.box:SetPoint("LEFT", LINK_LABEL, 0)
+		row.box:SetPoint("RIGHT", -PAD, 0)
+		row.link = link
+		f.links[i] = row
+		y = y + LINK_ROW
+	end
+	y = y + 10
+	f.copyIt = Step(y)
+	y = y + 20
+	f.comesTo = Text(R)
+	f.comesTo:SetPoint("TOPLEFT", EDGE + 4, -y)
+	f.copyTop = y
+
+	local selectAll = UI.HeaderButton(header)
 	selectAll:SetPoint("RIGHT", -4, 0)
 	selectAll:SetLabel(nil, L["Select all"])
 	local copy = Box(R)
-	copy:SetPoint("TOPLEFT", EDGE, -GAP - HEADER - 6)
-	copy:SetPoint("BOTTOMRIGHT", -EDGE, 40)
+	copy:SetPoint("BOTTOMRIGHT", -EDGE, EDGE) -- its top is Paint's: under the summary, when there's one
 	copy.edit:SetScript("OnTextChanged", function(self, userInput)
 		if userInput then
 			self:SetText(Feedback.Text())
@@ -533,15 +556,19 @@ local function CreatePage()
 	end)
 	copy.edit:SetScript("OnEditFocusGained", function(self)
 		self:HighlightText()
-		f.status:SetText(GOLD .. L["Selected: Ctrl+C to copy, then paste it at one of the links below.|r"])
-		-- Selecting the report to copy counts its findings as shared: the tab's badge goes.
-		if Draft().kind == "data" and ns.Report then
-			ns.Report.MarkShared()
-			PaintFound(f)
-		end
+		f.Say(f.copyIt, GOLD, L["Press Ctrl+C to copy it."])
 	end)
 	copy.edit:SetScript("OnEditFocusLost", function(self)
 		self:HighlightText(0, 0)
+	end)
+	OnCopy(copy.edit, function()
+		f.Say(f.copyIt, GOOD, L["Copied. Paste it on the page you opened."])
+		-- Copying the report shares its findings: the tab's badge goes.
+		if Draft().kind == "data" and ns.Report then
+			ns.Report.MarkShared(f.inReport)
+			f.comesTo:SetText(SummaryText())
+			PaintFinds(f)
+		end
 	end)
 	selectAll:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
@@ -549,35 +576,15 @@ local function CreatePage()
 		copy.edit:HighlightText()
 	end)
 	f.copy = copy
-	f.status = Text(R)
-	f.status:SetPoint("TOPLEFT", copy, "BOTTOMLEFT", 4, -6)
-	f.status:SetPoint("RIGHT", -EDGE, 0)
-	f.status:SetWordWrap(true)
-	f.status:SetText(GREY .. L["Select all, Ctrl+C, then paste it at one of the links below.|r"])
-
-	-- Along the bottom: where to paste it, a row each, the address whole on the right.
-	local pasteHeader = UI.SectionHeader(B, -GAP)
-	pasteHeader.text:SetText(L["Then paste it on"])
-	f.links = {}
-	local y = GAP + HEADER + 4
-	for i, link in ipairs(Feedback.LINKS) do
-		local row = CreateFrame("Frame", nil, B)
-		row:SetPoint("TOPLEFT", EDGE, -y)
-		row:SetPoint("TOPRIGHT", -EDGE, -y)
-		row:SetHeight(LINK_ROW)
-		UI.RowBackground(row, i)
-		row.label = Text(row, "OneCastFontNormalSmall")
-		row.label:SetPoint("LEFT", PAD, 0)
-		row.label:SetText(link.label .. ":")
-		row.box = LinkBox(row)
-		row.box:SetWidth(LINK_WIDTH)
-		row.box:SetPoint("RIGHT", -PAD, 0)
-		row.link = link
-		f.links[i] = row
-		y = y + LINK_ROW
+	function f.Reset()
+		f.Say(f.openIt, "|cffb8a88c", L["Copy an address and open it in your browser:"])
+		f.Say(f.copyIt, "|cffb8a88c", L["Then copy this, and paste it on that page:"])
 	end
 
-	f:SetScript("OnShow", Paint)
+	f:SetScript("OnShow", function()
+		f.Reset()
+		Paint()
+	end)
 	f:Hide()
 	ns.Hub.Attach("feedback", f)
 	return f

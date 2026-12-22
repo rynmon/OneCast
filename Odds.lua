@@ -169,9 +169,8 @@ Rarity = function(itemID)
 	end
 end
 
--- Each tier's colour, on dark backgrounds (tooltips) and on the book's parchment.
+-- Each tier's colour.
 ns.RARITY_COLOR = { common = "|cffffffff", uncommon = "|cff1eff00", rare = "|cff0070dd", veryrare = "|cffa335ee" }
-ns.RARITY_INK = { common = "|cff4f3219", uncommon = "|cff1f6b1f", rare = "|cff0a4f9c", veryrare = "|cff6b2a9c" }
 
 -- "1 in 2,000" for a percent per catch.
 function ns.OneIn(pct)
@@ -184,7 +183,7 @@ function ns.OneIn(pct)
 			break
 		end
 	end
-	return "1 in " .. s
+	return string.format(ns.L["1 in %s"], s)
 end
 
 -- What each fishing pool gives, per catch, by Classic's odds (CMaNGOS Classic's pool loot, 17
@@ -477,12 +476,12 @@ ns.POOL_DISPLAY = {
 		["Muddy Churning Waters"] = "Eaux troubles et agitées",
 		["Oil Spill"] = "Nappe de naphte",
 		["Oily Blackmouth School"] = "Banc abondant de bouches-noires huileux",
-		["Patch of Elemental Water"] = "Remous d\\'eau élémentaire",
+		["Patch of Elemental Water"] = "Remous d'eau élémentaire",
 		["Sagefish School"] = "Banc de sagerelles",
 		["School of Deviate Fish"] = "Banc de poissons déviants",
 		["School of Fish"] = "Banc de poissons",
 		["School of Tastyfish"] = "Banc de courbines",
-		["Stonescale Eel Swarm"] = "Banc d\\'anguilles pierre-écaille",
+		["Stonescale Eel Swarm"] = "Banc d'anguilles pierre-écaille",
 	},
 	koKR = {
 		["Firefin Snapper School"] = "(미사용)드문드문한 불지느러미퉁돔 떼",
