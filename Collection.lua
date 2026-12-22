@@ -390,7 +390,8 @@ local function AddCaughtLine(tooltip, data)
 	-- Laid out like other addons' tooltip blocks: a header, then gold labels and white values.
 	local rarity = ns.Rarity and ns.Rarity(itemID)
 	local info = Collection.Get(itemID)
-	if not rarity and info.total == 0 then
+	local collected = ns.FISH_BY_ID and ns.FISH_BY_ID[itemID]
+	if not rarity and info.total == 0 and not collected then
 		return
 	end
 	local GOLD_R, GOLD_G, GOLD_B = 1, 0.82, 0
@@ -398,9 +399,16 @@ local function AddCaughtLine(tooltip, data)
 		0.44, 0.84, 1, 1, 1, 1)
 	if rarity then
 		-- How rare it is, from Classic's loot tables, and where it's likeliest.
-		tooltip:AddDoubleLine(L["Odds (Classic)"], ns.OneIn(rarity.pct) .. L[" catches"], GOLD_R, GOLD_G, GOLD_B, 1, 1, 1)
+		tooltip:AddDoubleLine(L["Odds (Classic)"], rarity.pct >= 50 and math.floor(rarity.pct + 0.5) .. "%" or ns.OneIn(rarity.pct) .. L[" catches"], GOLD_R, GOLD_G, GOLD_B, 1, 1, 1)
 		local where = rarity.where .. (rarity.others > 0 and string.format(L[" +%d more"], rarity.others) or "")
 		tooltip:AddDoubleLine(L["Best in"], where, GOLD_R, GOLD_G, GOLD_B, 1, 1, 1)
+	end
+	-- One that keeps hours: how it bites now.
+	if ns.Biting then
+		local text, color = ns.Biting.ShortText(itemID)
+		if text then
+			tooltip:AddDoubleLine(L["Right now"], text, GOLD_R, GOLD_G, GOLD_B, color[1], color[2], color[3])
+		end
 	end
 	-- Catch to cook to sell: its best Cooking use against selling it raw.
 	-- Green when cooking pays more than selling raw.
@@ -415,9 +423,17 @@ local function AddCaughtLine(tooltip, data)
 			tooltip:AddDoubleLine(cooked, worth, GOLD_R, GOLD_G, GOLD_B, 1, 1, 1)
 		end
 	end
-	-- Which of your characters caught it, as Baganator lists where items are: the total, then each
-	-- character with its class icon, in its class colour, and its count.
+	-- How many you've caught. By more than one of your characters, or another one: which, as Baganator lists
+	-- where items are, with its class icon, in its class colour.
 	if info.total == 0 then
+		if collected then
+			tooltip:AddLine(L["Not caught yet"], 0.12, 1, 0)
+		end
+		return
+	elseif #info.chars == 1 then
+		local mine = info.chars[1].key == CharKey()
+		tooltip:AddDoubleLine(mine and L["Caught"] or L["Caught by"], (mine and "" or CharLabel(info.chars[1]) .. "  ") .. info.total,
+			GOLD_R, GOLD_G, GOLD_B, 1, 1, 1)
 		return
 	end
 	tooltip:AddDoubleLine(L["Caught by"], tostring(info.total), GOLD_R, GOLD_G, GOLD_B, 1, 1, 1)

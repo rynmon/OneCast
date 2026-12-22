@@ -106,6 +106,7 @@ local function WreckTrunk(mapID)
 	end
 	return only
 end
+Routes.WreckTrunk = WreckTrunk
 
 -- Every place on a zone's map, or on the part of it you've chosen: { { x, y, pools = { [name] = true } }, ... }.
 local function Places(mapID)
@@ -347,17 +348,19 @@ function Routes.TrunkName(id)
 	return ns.ItemName(id, fish and fish.name)
 end
 
--- A place's pools on the route, in words.
-local function SpotText(spot, trunks)
-	local names = {}
+-- A place's pools on the route, by name: { { name, kind }, ... }.
+local function PoolsAt(spot, trunks)
+	local list = {}
 	for kind in pairs(spot.pools) do
 		local name, trunk = Split(kind)
 		if trunks and trunk or not trunks and Routes.Wanted(kind) then
-			names[#names + 1] = ns.PoolName(name) .. (trunk and " (" .. Routes.TrunkName(trunk) .. ")" or "")
+			list[#list + 1] = { ns.PoolName(name) .. (trunk and " (" .. Routes.TrunkName(trunk) .. ")" or ""), kind }
 		end
 	end
-	table.sort(names)
-	return table.concat(names, ", ")
+	table.sort(list, function(a, b)
+		return a[1] < b[1]
+	end)
+	return list
 end
 
 -- The map ---------------------------------------------------------------------------------------------
@@ -369,7 +372,11 @@ local overlay
 local function DotEnter(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 	GameTooltip:SetText(L["A pool can appear here"], 1, 0.82, 0)
-	GameTooltip:AddLine(SpotText(self.spot, self.trunks), 1, 1, 1, true)
+	for _, pool in ipairs(PoolsAt(self.spot, self.trunks)) do
+		local worth = ns.Plan and Routes.PoolWorth(pool[2], ns.Plan.Price, self.mapID)
+		GameTooltip:AddDoubleLine(pool[1], worth and worth >= 1 and string.format(L["%s a catch"], ns.Stats.ShortGold(math.floor(worth + 0.5))) or " ",
+			1, 1, 1, 1, 1, 1)
+	end
 	GameTooltip:Show()
 end
 
@@ -481,7 +488,7 @@ local function Draw()
 		if spot then
 			local nextUp = i == route.at
 			local size = (nextUp and DOT * 1.6 or DOT) / zoom
-			dot.spot, dot.trunks = spot, route.trunks
+			dot.spot, dot.trunks, dot.mapID = spot, route.trunks, route.mapID
 			dot:SetSize(size, size)
 			dot.fill:SetSize(size * 0.7, size * 0.7)
 			dot:ClearAllPoints()

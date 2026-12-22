@@ -1776,12 +1776,6 @@ function Stats.MiniSession()
 	}
 end
 
--- That as one line, for the minimap tooltip: "12 fish · 85/hr · 4.2g".
-function Stats.Summary()
-	local s = Stats.MiniSession()
-	return s and s.fish .. (s.rate and "  ·  " .. s.rate or "") .. (s.gold ~= "" and "  ·  " .. s.gold or "")
-end
-
 -- Most caught first, or by `sort`: "value" (what the stack is worth), "latest" (the last you
 -- caught first) or "name". Ties go most caught, then by name.
 local function SortedItems(items, sort, totals)
@@ -2305,6 +2299,13 @@ function Stats.ZoneList(all)
 		return a.name < b.name
 	end)
 	return list
+end
+
+-- What an hour in a zone has brought you, "~" where it's a rough guide; nil before there's a rate.
+function Stats.ZoneOwnGold(zone)
+	local z = charDB and charDB.zoneStats[zone]
+	local worth = z and Rate(z.catches, z.activeTime) and Stats.WorthNow(z) or 0
+	return worth > 0 and Stats.Rough(string.format(L["%s an hour"], ShortGold(worth / z.activeTime * 3600)), z.activeTime) or nil
 end
 
 -- Where this zone comes among them, by gold an hour and by fish, with the best on hover. Nil until it has a

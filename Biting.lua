@@ -202,6 +202,14 @@ function B.NowText(id)
 	return StateText(now) .. (now.season == "part" and "  ·  " .. SeasonText(now) or "")
 end
 
+-- The same in a few words, with its colour, for an item's tooltip: "At its best until 18:00".
+function B.ShortText(id)
+	local now = BY_ID[id] and Now(BY_ID[id])
+	if now then
+		return ShortState(now), COLOUR[now.level]
+	end
+end
+
 local function Name(id)
 	return ns.ItemName(id, ns.FISH_BY_ID[id] and ns.FISH_BY_ID[id].name)
 end

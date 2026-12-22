@@ -1048,12 +1048,22 @@ function Plan.ZoneGold(zone)
 	return work.zones[zone] or nil
 end
 
--- That as short text with the icon of the better way, and as a line for each way.
+-- That as short text with the icon of the better way.
 function Plan.GoldText(zone)
 	local p = Plan.ZoneGold(zone)
-	if p then
-		return "|T" .. (p.byPools and POOLS_ICON or OPEN_ICON) .. ":14:14|t " .. string.format(L["%s an hour"], Money(p.value)), Ways(p)
+	return p and "|T" .. (p.byPools and POOLS_ICON or OPEN_ICON) .. ":14:14|t " .. string.format(L["%s an hour"], Money(p.value))
+end
+
+-- And each way as a label and its value, the better one first.
+function Plan.GoldWays(zone)
+	local p, ways = Plan.ZoneGold(zone), {}
+	if p and p.gold then
+		ways[1] = { L["Open water"], string.format(L["%s an hour"], Money(p.gold)) }
 	end
+	if p and p.poolGold then
+		table.insert(ways, p.byPools and 1 or #ways + 1, { L["Round the pools"], string.format(L["%s an hour"], Money(p.poolGold)) })
+	end
+	return ways
 end
 
 -- A zone in the list, or the name of a group of them.

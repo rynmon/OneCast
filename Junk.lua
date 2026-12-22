@@ -104,14 +104,30 @@ local function CreateButton()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(L["Sell fishing junk"])
 		GameTooltip:AddLine(L["Sells the grey junk you've fished up, and nothing else:"], 1, 1, 1, true)
-		local list = Junk.Find()
-		local names = {}
+		-- A row for each kind, the most it sells for first, then the lot.
+		local list, total = Junk.Find()
+		local kinds, byID = {}, {}
 		for _, entry in ipairs(list) do
-			names[entry.id] = (names[entry.id] or 0) + entry.count
+			local kind = byID[entry.id]
+			if not kind then
+				kind = { name = ns.ItemName(entry.id), count = 0, price = 0 }
+				byID[entry.id], kinds[#kinds + 1] = kind, kind
+			end
+			kind.count, kind.price = kind.count + entry.count, kind.price + entry.price
 		end
-		for id, count in pairs(names) do
-			GameTooltip:AddDoubleLine(ns.ItemName(id), "x" .. count, 0.62, 0.62, 0.62, 1, 1, 1)
+		table.sort(kinds, function(a, b)
+			if a.price ~= b.price then
+				return a.price > b.price
+			end
+			return a.name < b.name
+		end)
+		for _, kind in ipairs(kinds) do
+			GameTooltip:AddDoubleLine(kind.name .. " x" .. kind.count, Coins(kind.price), 0.62, 0.62, 0.62, 1, 1, 1)
 		end
+		if #kinds > 1 then
+			GameTooltip:AddDoubleLine(L["In all"], Coins(total), 1, 0.82, 0, 1, 1, 1)
+		end
+		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(L["Sell it automatically, or hide this button, under Fishing junk at vendors in OneCast's options."], 0.6, 0.6, 0.6, true)
 		GameTooltip:Show()
 	end)

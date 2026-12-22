@@ -212,10 +212,10 @@ function Pools.OnLoot(loot)
 	return fromPool
 end
 
--- What a pool gives, on its tooltip, per catch by Classic's odds: each item in its quality's
--- colour, marked if it's in the collection and no character of yours has caught it yet. A
--- trunk or rum that depends on the waters lists the ones it can be, or the one it's been here.
-local LOOT_HEADER = L["|cff9d9d9dEach catch, by Classic's odds|r"]
+-- What a pool gives, on its tooltip, under a header like the one on items: what a catch is worth, then
+-- each item in its quality's colour with Classic's odds, marked if it's in the collection and no
+-- character of yours has caught it yet. A trunk or rum that depends on the waters is the one it's been
+-- here, or just that, with the ones you still need.
 
 -- Whether this tooltip already has the lines: our own Show() fires OnShow again.
 local function HasLoot(tooltip)
@@ -223,7 +223,7 @@ local function HasLoot(tooltip)
 	for i = 2, n do
 		local fs = _G["GameTooltipTextLeft" .. i]
 		local text = fs and fs:GetText()
-		if not ns.Secret(text) and text == L[LOOT_HEADER] then
+		if not ns.Secret(text) and text == L["OneCast"] then
 			return true
 		end
 	end
@@ -234,50 +234,51 @@ local ICON = ":14:14:0:0:64:64:5:59:5:59|t "
 
 -- An item as a tooltip line's left side: its icon, its name in its quality's colour, and
 -- "not caught yet" if it's a collection catch none of your characters has.
-local function ItemText(id, indent)
+local function ItemText(id)
 	local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
 	local name = ns.ItemName(id, (fish and fish.name) or (ns.POOL_ITEM_NAMES and ns.POOL_ITEM_NAMES[id]))
 	local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
 	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
 	local icon = C_Item.GetItemIconByID(id)
 	local missing = fish and ns.Collection and not ns.Collection.HasCaught(id)
-	return (indent or "") .. (icon and ("|T" .. icon .. ICON) or "") .. (color and color.hex or "|cffffffff") .. name .. "|r"
+	return (icon and ("|T" .. icon .. ICON) or "") .. (color and color.hex or "|cffffffff") .. name .. "|r"
 		.. (missing and L["  |cff20ff20not caught yet|r"] or "")
 end
 
--- A trunk or rum on its slot's one line, with the word they share dropped (Iron Bound, Black
--- Label): grey, or green if it's a collection catch none of your characters has.
-local function ShortName(id, what)
-	local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
-	local name = ns.ItemName(id, fish and fish.name)
-	if what == "trunk" then
-		name = name:gsub(" Trunk$", "")
-	elseif what == "rum" then
-		name = name:gsub("^Rumsey Rum ", "")
+-- The trunks or rums among `ids` that none of your characters has caught, with the word they share dropped
+-- (Iron Bound, Black Label); nil if you've had them all.
+local function Needed(ids, what)
+	local names = {}
+	for _, id in ipairs(ids) do
+		local fish = ns.FISH_BY_ID and ns.FISH_BY_ID[id]
+		if fish and ns.Collection and not ns.Collection.HasCaught(id) then
+			local name = ns.ItemName(id, fish.name)
+			names[#names + 1] = what == "trunk" and name:gsub(" Trunk$", "") or name:gsub("^Rumsey Rum ", "")
+		end
 	end
-	local missing = fish and ns.Collection and not ns.Collection.HasCaught(id)
-	return (missing and "|cff20ff20" or "|cffa0a0a0") .. name .. "|r"
+	return names[1] and table.concat(names, ", ")
 end
 
 local function Percent(pct)
 	return pct >= 1 and string.format("%s%%", (string.format("%.1f", pct):gsub("%.0$", ""))) or ns.OneIn(pct)
 end
 
--- What an average catch from a pool is worth, next to one from the open water round it.
+-- What an average catch from a pool is worth, next to one from the open water round it: green when the
+-- pool's is worth more.
 local function AddWorth(tooltip, pool)
 	if not (ns.Plan and ns.Routes) then
 		return
 	end
-	local function Line(label, copper)
-		tooltip:AddDoubleLine(label, string.format(L["%s a catch"], ns.Stats.ShortGold(math.floor(copper + 0.5))), 1, 0.82, 0, 1, 1, 1)
+	local function Short(copper)
+		return ns.Stats.ShortGold(math.floor(copper + 0.5))
 	end
 	local worth = ns.Routes.PoolWorth(pool, ns.Plan.Price, (ZonePosition()))
 	if worth and worth >= 1 then
-		Line(L["Worth about"], worth)
 		local open = ns.Plan.ZoneGold(ns.Stats.CurrentZone())
-		if open and open.gold and open.rate > 0 then
-			Line(L["Open water"], open.gold / open.rate)
-		end
+		open = open and open.gold and open.rate > 0 and open.gold / open.rate or nil
+		local better = open and worth > open
+		tooltip:AddDoubleLine(L["Worth a catch"], Short(worth) .. (open and "|cff9d9d9d  ·  " .. string.format(L["open water %s"], Short(open)) .. "|r" or ""),
+			1, 0.82, 0, better and 0.12 or 1, 1, better and 0 or 1)
 	end
 end
 
@@ -291,35 +292,38 @@ local function AddPoolLoot(tooltip, name, show)
 		return
 	end
 	adding = true
-	local seen = SeenHere(ZonePosition(), pool)
-	tooltip:AddLine(L[LOOT_HEADER])
+	local mapID = ZonePosition()
+	local seen = SeenHere(mapID, pool)
+	tooltip:AddDoubleLine(L["OneCast"], L["Classic's odds"], 0.44, 0.84, 1, 0.62, 0.62, 0.62)
+	AddWorth(tooltip, pool)
 	for _, entry in ipairs(loot) do
 		if entry.ids then
-			-- A trunk or rum: the one it's been here, or the ones it can be.
+			-- A trunk or rum: the one it's been here, or the wreckage's in this zone, or the ones it can be.
 			local here = {}
 			for _, id in ipairs(entry.ids) do
 				if seen and seen[id] then
 					here[#here + 1] = id
 				end
 			end
+			local listed = entry.what == "trunk" and #here == 0 and mapID and ns.Routes and pool == "Floating Wreckage" and ns.Routes.WreckTrunk(mapID)
+			if listed then
+				here[1] = listed
+			end
 			if #here > 0 then
 				for i, id in ipairs(here) do
 					tooltip:AddDoubleLine(ItemText(id), i == 1 and Percent(entry.pct) or "", 1, 1, 1, 0.7, 0.7, 0.7)
 				end
 			else
-				tooltip:AddDoubleLine("|cffbbbbbb" .. (entry.what == "rum" and L["A rum, by the waters:"] or L["A trunk, by the waters:"]) .. "|r",
-					Percent(entry.pct), 1, 1, 1, 0.7, 0.7, 0.7)
-				local names = {}
-				for _, id in ipairs(entry.ids) do
-					names[#names + 1] = ShortName(id, entry.what)
+				tooltip:AddDoubleLine(entry.what == "rum" and L["Rum"] or L["Trunk"], Percent(entry.pct), 1, 1, 1, 0.7, 0.7, 0.7)
+				local needed = Needed(entry.ids, entry.what)
+				if needed then
+					tooltip:AddLine("    " .. string.format(L["still to catch: %s"], needed), 0.12, 1, 0, true)
 				end
-				tooltip:AddLine("    " .. table.concat(names, "|cff808080 · |r"), 0.6, 0.6, 0.6, true)
 			end
 		else
 			tooltip:AddDoubleLine(ItemText(entry[1]), Percent(entry[2]), 1, 1, 1, 0.7, 0.7, 0.7)
 		end
 	end
-	AddWorth(tooltip, pool)
 	if show then
 		tooltip:Show()
 	end

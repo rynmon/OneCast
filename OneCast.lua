@@ -1405,7 +1405,7 @@ local function SetupSettings()
 end
 
 -- The tooltip for the minimap button and the addon compartment, laid out like the game's own:
--- the name and version, then gold labels with white values, then what a click does. Rows with
+-- the name, then gold labels with white values, then what a click does. Rows with
 -- nothing to say are left out. `isMinimap` adds the clicks only the minimap button has.
 local GOLD, WHITE, GREY, GREEN, RED = { 1, 0.82, 0 }, { 1, 1, 1 }, { 0.6, 0.6, 0.6 }, { 0.12, 1, 0 }, { 1, 0.3, 0.3 }
 local HINT = { 0.6, 0.8, 1 }
@@ -1418,16 +1418,23 @@ function ns.FillTooltip(tip, isMinimap)
 	local function Hint(click, action)
 		tip:AddDoubleLine(click, action, HINT[1], HINT[2], HINT[3], WHITE[1], WHITE[2], WHITE[3])
 	end
-	tip:AddDoubleLine(L["OneCast"], "v" .. ns.VERSION, 1, 1, 1, GREY[1], GREY[2], GREY[3])
+	tip:SetText(L["OneCast"], 1, 1, 1)
 	tip:AddLine(" ")
 
 	local keys = ns.Onboarding.KeyText(true)
 	Row(L["Cast / reel"], keys or L["not bound"], keys and WHITE or RED)
-	local session = ns.Stats.Summary()
-	Row(L["Session"], session or L["nothing yet"], session and WHITE or GREY)
+	local s = ns.Stats.MiniSession()
+	Row(L["Session"], s and s.fish .. (s.rate and "  ·  " .. s.rate or "") or L["nothing yet"], s and WHITE or GREY)
+	if s and s.gold ~= "" then
+		Row(L["Gold"], s.gold .. (s.goldRate and "  ·  " .. string.format(L["%s an hour"], s.goldRate) or ""))
+	end
 	local lure, problem = ns.Lure.StatusLine()
 	if lure then
 		Row(L["Lure"], lure, problem and RED or WHITE)
+	end
+	local bonus, foodLeft = ns.Food.Active()
+	if bonus then
+		Row(L["Fishing food"], foodLeft and string.format(L["%s  ·  %s left"], "+" .. bonus, ns.Lure.Clock(foodLeft)) or "+" .. bonus)
 	end
 	local camp = ns.Camp and ns.Camp.StatusText()
 	if camp then

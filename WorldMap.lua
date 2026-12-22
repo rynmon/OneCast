@@ -57,17 +57,12 @@ local function Parts(zone)
 		return nil
 	end
 	local badge = ns.Stats.ZoneBadge(zone)
-	local gold, ways
-	if ns.Plan then
-		gold, ways = ns.Plan.GoldText(zone)
-	end
 	return {
 		zone = zone,
 		need = badge.need,
 		status = (MOOD[badge.mood] or "") .. badge.status .. "|r",
 		caught = count.total > 0 and string.format(L["%d/%d fish caught"], count.caught, count.total) or nil,
-		gold = gold, -- what an hour there's worth, by pools or open water
-		ways = ways,
+		gold = ns.Plan and ns.Plan.GoldText(zone) or nil, -- what an hour there's worth, by pools or open water
 	}
 end
 
@@ -194,7 +189,6 @@ local function Update()
 	-- own zone name.
 	card.gold:SetText(parts.gold or "")
 	card:SetHeight(HEIGHT + (parts.gold and GOLD_LINE or 0))
-	card.ways = parts.ways
 	local textWidth = math.max(card.top:GetStringWidth() or 0, card.bottom:GetStringWidth() or 0,
 		card.gold:GetStringWidth() or 0)
 	card:SetWidth(PAD + ICON_SIZE + GAP + textWidth + PAD)
@@ -203,20 +197,44 @@ local function Update()
 end
 WorldMap.Update = Update
 
+local MAX_MISSING = 8 -- named on its tooltip
+
+-- What the card hasn't room for: why the zone's hard for you, what each way of fishing it brings, and what
+-- you've still to catch there.
 local function ShowTip(self)
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
 	GameTooltip:SetText(L["Fishing"] .. (self.zone and (": " .. self.zone) or ""))
-	if self.zone and ns.Stats and ns.Stats.ZoneVerdict then
-		GameTooltip:AddLine(ns.Stats.ZoneVerdict(self.zone), 1, 1, 1, true)
-	end
-	if self.ways then
-		GameTooltip:AddLine(" ")
-		GameTooltip:AddLine(self.ways, 1, 0.82, 0)
+	local Stats, zone = ns.Stats, self.zone
+	if zone and Stats then
+		local note = Stats.ZoneBadge(zone).mood ~= "good" and Stats.ZoneVerdict(zone) or ns.Atlas and ns.Atlas.ZoneLine(zone)
+		if note then
+			GameTooltip:AddLine(note, 0.8, 0.8, 0.8, true)
+		end
+		local own, ways = Stats.ZoneOwnGold(zone), ns.Plan and ns.Plan.GoldWays(zone) or {}
+		if own or ways[1] then
+			GameTooltip:AddLine(" ")
+		end
+		for _, way in ipairs(ways) do
+			GameTooltip:AddDoubleLine(way[1], way[2], 1, 0.82, 0, 1, 1, 1)
+		end
+		if own then
+			GameTooltip:AddDoubleLine(L["What you've made there"], own, 1, 0.82, 0, 1, 1, 1)
+		end
+		local count = ns.Book and ns.Book.ZoneFishCount(zone)
+		if count and #count.missing > 0 then
+			local names = {}
+			for i = 1, math.min(MAX_MISSING, #count.missing) do
+				local fish = count.missing[i]
+				names[i] = ns.ItemName(fish.id, fish.name)
+			end
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddDoubleLine(L["Still to catch"], tostring(#count.missing), 1, 0.82, 0, 1, 1, 1)
+			GameTooltip:AddLine(table.concat(names, ", ") .. (#count.missing > MAX_MISSING and "  " .. string.format(L["+%d more"], #count.missing - MAX_MISSING) or ""),
+				1, 1, 1, true)
+		end
 	end
 	GameTooltip:AddLine(" ")
-	GameTooltip:AddLine(L["Drag: move it"], 0.6, 0.8, 1)
-	GameTooltip:AddLine(L["Ctrl + mouse wheel: size"], 0.6, 0.8, 1)
-	GameTooltip:AddLine(L["Right-click: put it back"], 0.6, 0.8, 1)
+	GameTooltip:AddLine(L["Drag to move, Ctrl + mouse wheel to size, right-click to put it back"], 0.6, 0.8, 1, true)
 	GameTooltip:Show()
 end
 
