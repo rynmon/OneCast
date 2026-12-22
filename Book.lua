@@ -346,7 +346,7 @@ local function PoolHotspot(box, n, mapID, group)
 			local pool = group.pools[1]
 			GameTooltip:SetText(pool.name)
 			GameTooltip:AddLine(L["A fishing pool you found here"] .. (pool.seen and (L[", last on "]
-				.. date("%d %B", pool.seen)) or "") .. ".", 1, 1, 1, true)
+				.. ns.Date("%d %B", pool.seen)) or "") .. ".", 1, 1, 1, true)
 		else
 			GameTooltip:SetText(string.format(L["%d fishing pools found here"], #group.pools))
 			-- Each kind once, with how many and when you last saw one.
@@ -365,7 +365,7 @@ local function PoolHotspot(box, n, mapID, group)
 			for _, name in ipairs(order) do
 				local k = kinds[name]
 				GameTooltip:AddDoubleLine(name .. (k.n > 1 and (" x" .. k.n) or ""),
-					k.seen > 0 and date("%d %b", k.seen) or "", 1, 1, 1, 0.6, 0.6, 0.6)
+					k.seen > 0 and ns.Date("%d %b", k.seen) or "", 1, 1, 1, 0.6, 0.6, 0.6)
 			end
 		end
 		GameTooltip:AddLine(L["Pools move, so they may not be there now."], 0.6, 0.6, 0.6, true)
@@ -1096,8 +1096,8 @@ local function RenderFacts(fish, info, rows)
 				ns.Clock(L["Day is 06:00-18:00 realm time. Counted from your logged catches."])))
 		end
 		if info.first then
-			Add(L["First caught"], date("%d %b %Y", info.first.time), Words(L["First caught"],
-				string.format(L["On %s by %s%s."], date("%d %B %Y", info.first.time), info.first.char or "?",
+			Add(L["First caught"], ns.Date("%d %b %Y", info.first.time), Words(L["First caught"],
+				string.format(L["On %s by %s%s."], ns.Date("%d %B %Y", info.first.time), info.first.char or "?",
 					info.first.zone and string.format(L[" in %s"], info.first.zone) or "")))
 		end
 	else

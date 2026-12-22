@@ -588,7 +588,7 @@ end
 
 -- The ranks, a row each: how each is learned is on hover.
 local function PaintRanks(lay, ranks, current)
-	lay.Section(L["Ranks"], string.format(L["%d of %d learned"], current, #ranks))
+	lay.Section(L["Ranks"])
 	for i, r in ipairs(ranks) do
 		local state = i <= current and L["learned"] .. " " .. TICK or i == current + 1 and GOLD .. L["next"] .. "|r" or GREY .. L["later"] .. "|r"
 		local row = lay.Row(L[r.name] .. SOFT .. "  " .. string.format(L["up to %d"], r.cap) .. "|r", state, function(tooltip)

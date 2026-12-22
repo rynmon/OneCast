@@ -378,7 +378,18 @@ function X.Waypoint()
 	return ok
 end
 
--- Whether you have an item: in the bags or bank, worn, or learned (a toy, a pet, an appearance).
+-- Whether an item is worn for its Fishing: having had its look isn't having it.
+local function IsGear(itemID)
+	for _, g in ipairs(ns.Journey and ns.Journey.GEAR or {}) do
+		if g.id == itemID then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether you have an item: in the bags or bank, worn, or learned (a toy, a pet, or for what isn't fishing
+-- gear, an appearance).
 function X.Owned(itemID)
 	local count = C_Item.GetItemCount and C_Item.GetItemCount(itemID, true) or 0
 	if (tonumber(count) or 0) > 0 then
@@ -399,7 +410,7 @@ function X.Owned(itemID)
 		end
 	end
 	local looks = C_TransmogCollection
-	if looks and looks.PlayerHasTransmog and looks.PlayerHasTransmog(itemID) == true then
+	if looks and not IsGear(itemID) and looks.PlayerHasTransmog and looks.PlayerHasTransmog(itemID) == true then
 		return true
 	end
 	return false
@@ -994,6 +1005,19 @@ local function PaintPlaces(y, bottom)
 	return y + GAP
 end
 
+-- What Fishbot 5000 gives, short enough to sit beside the fish's whole name (its own is on hover): its icon,
+-- what it's for and its Fishing.
+local function PrizeText(prize)
+	for _, g in ipairs(ns.Journey and ns.Journey.GEAR or {}) do
+		if g.id == prize[1] then
+			local bonus = g.bonus or ns.Gear.ItemBonus(g.id) or 0
+			return "|T" .. (ItemIcon(g.id) or 134400) .. ":14:14:0:0:64:64:5:59:5:59|t " .. ns.Gear.SlotName(g.kind)
+				.. (bonus > 0 and "  " .. string.format(L["%s+%d Fishing|r"], GOOD, bonus) or "")
+		end
+	end
+	return ItemName(prize[1], prize[2])
+end
+
 -- The rare fish and what Fishbot 5000 gives for each, those you still need first.
 local function PaintRares(c, y)
 	local f = page
@@ -1015,7 +1039,7 @@ local function PaintRares(c, y)
 		local today = c and c.rares and c.rares[rare.id] or 0
 		local caught = ns.Collection and ns.Collection.Get(rare.id).total or 0
 		SetLine(row, ItemName(rare.id, rare.name) .. (today > 0 and "  " .. GOOD .. string.format(L["%d today|r"], today) or ""),
-			rare.have and GREY .. L["have it"] .. "|r" or prize, ItemIcon(rare.id),
+			rare.have and GREY .. L["have it"] .. "|r" or PrizeText(rare.prize), ItemIcon(rare.id),
 			string.format(L["Fishbot 5000 in Booty Bay trades it for %s, during the contest.%s"], prize, rare.have and L[" You have it."] or "")
 				.. (caught > 0 and "\n" .. string.format(L["You've caught %d."], caught) or ""), rare.id)
 		row.hint = L["Click: a waypoint to Booty Bay."]
@@ -1126,7 +1150,7 @@ local function CreateContest(list, i, y)
 	row:SetScript("OnEnter", function(self)
 		local c = self.contest
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetText(date("%d %b %Y", c.start), 1, 0.82, 0)
+		GameTooltip:SetText(ns.Date("%d %b %Y", c.start), 1, 0.82, 0)
 		GameTooltip:AddLine(X.Facts(c) .. ".", 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
@@ -1136,7 +1160,7 @@ end
 
 local function PaintContest(row, c)
 	row.contest = c
-	row.day:SetText(date("%d %b", c.start))
+	row.day:SetText(ns.Date("%d %b", c.start))
 	row.caught:SetText(string.format("%d", c.caught or 0))
 	row.time:SetText(c.goalTime and string.format(L["40 in %s"], X.FormatWait(c.goalTime)) or GREY .. "-|r")
 	row.result:SetText(c.won and GOOD .. L["won|r"] or GREY .. L["no prize|r"])

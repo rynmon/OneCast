@@ -642,6 +642,11 @@ function ns.LargerText()
 	return ns.db and ns.db.largerText and true or false
 end
 
+-- date(), with the day of the month as you'd write it: "9 Dec", not "09 Dec".
+function ns.Date(format, t)
+	return date((format:gsub("%%d", tostring(tonumber(date("%d", t))))), t)
+end
+
 -- Every time in a finished text as the AM/PM option has it: "18:00" stays, or becomes "6:00 PM".
 -- Phrases and their translations are all written the 24-hour way, and go through this to be shown.
 function ns.Clock(text)

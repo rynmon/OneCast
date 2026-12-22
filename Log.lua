@@ -37,7 +37,7 @@ local function DayText(day, long)
 	elseif day == tonumber(date("%Y%m%d", TimeOf(today) - 86400)) then
 		return L["Yesterday"]
 	end
-	return date(long and "%A %d %B %Y" or "%a %d %b", TimeOf(day))
+	return ns.Date(long and "%A %d %B %Y" or "%a %d %b", TimeOf(day))
 end
 
 local function NewSum(key)
@@ -415,7 +415,7 @@ function Log.Paint(moved)
 	local any = shown ~= nil
 	page.note:SetShown(not any)
 	page.right:SetShown(any)
-	page.summary:SetText(any and string.format(L["Days fished: %d, since %s."], #days, date("%d %b %Y", TimeOf(days[#days]))) or "")
+	page.summary:SetText(any and string.format(L["Days fished: %d, since %s."], #days, ns.Date("%d %b %Y", TimeOf(days[#days]))) or "")
 
 	local entries = {}
 	page.best = 1

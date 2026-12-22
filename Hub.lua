@@ -1105,6 +1105,9 @@ local function CreateOptions()
 		for _, line in ipairs(f.rows) do
 			local changed = line.spec ~= nil and IsChanged(line.key, line.spec)
 			line.changedMark:SetShown(changed)
+			if line.value then
+				line.value:SetTextColor(1, changed and 0.82 or 1, changed and 0 or 1)
+			end
 			if changed then
 				counts[line.category] = (counts[line.category] or 0) + 1
 				total = total + 1
@@ -1115,6 +1118,7 @@ local function CreateOptions()
 		end
 		for name, b in pairs(f.navButtons) do
 			b.count:SetText(counts[name] or "")
+			b.label:SetPoint("RIGHT", counts[name] and -18 or -4, 0) -- the whole width with nothing to count
 		end
 		local shown = not detail.crowded and not f.query
 		changedHeader:SetShown(shown)
@@ -2008,17 +2012,17 @@ local function CreateOptions()
 		b.selectedEdge:Hide()
 		b.icon = b:CreateTexture(nil, "ARTWORK")
 		b.icon:SetSize(24, 24)
-		b.icon:SetPoint("LEFT", 6, 0)
+		b.icon:SetPoint("LEFT", 5, 0)
 		b.icon:SetTexture(info.item and C_Item.GetItemIconByID(info.item) or info.icon)
 		b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		b.label:SetPoint("LEFT", b.icon, "RIGHT", 8, 0)
-		b.label:SetPoint("RIGHT", -22, 0)
+		b.label:SetPoint("LEFT", b.icon, "RIGHT", 7, 0)
+		b.label:SetPoint("RIGHT", -18, 0)
 		b.label:SetJustifyH("LEFT")
 		b.label:SetText(L[cat.name])
 		b.label:SetWordWrap(false)
 		b.count = b:CreateFontString(nil, "OVERLAY", "OneCastFontNormalSmall") -- of its settings, changed
-		b.count:SetPoint("RIGHT", -8, 0)
+		b.count:SetPoint("RIGHT", -6, 0)
 		b:SetScript("OnClick", function()
 			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 			Select(cat.name)

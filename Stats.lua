@@ -2447,7 +2447,7 @@ local function NowView(zone)
 	local best = charDB.bests and charDB.bests.rate
 	local rateTip = L["Catches per hour of fishing this session. Breaks of over 2 minutes don't count."]
 	if best then
-		rateTip = rateTip .. string.format(L["\n\nYour best: %.0f an hour, %s%s."], best.value, date("%d %b %Y", best.time) or "?",
+		rateTip = rateTip .. string.format(L["\n\nYour best: %.0f an hour, %s%s."], best.value, ns.Date("%d %b %Y", best.time) or "?",
 			best.zone and string.format(L[" in %s"], best.zone) or "")
 		if rate and s.activeTime >= BEST_MIN_TIME then
 			rateTip = rateTip .. (rate >= best.value and L["\nThis session is your best yet."]
@@ -2652,13 +2652,13 @@ local function BestTip(text, best)
 	if not best then
 		return text .. L[" Set once a session has 15 minutes of fishing."]
 	end
-	return text .. string.format(L[" Set %s%s."], date("%d %b %Y", best.time), best.zone and string.format(L[" in %s"], best.zone) or "")
+	return text .. string.format(L[" Set %s%s."], ns.Date("%d %b %Y", best.time), best.zone and string.format(L[" in %s"], best.zone) or "")
 end
 
 -- A record's tile, with where and when it was set under it.
 function Stats.RecordTile(value, caption, tooltip, best)
 	local tile = Tile(value, caption, tooltip)
-	tile.where, tile.when = best and best.zone or "", best and best.time and date("%d %b", best.time) or ""
+	tile.where, tile.when = best and best.zone or "", best and best.time and ns.Date("%d %b", best.time) or ""
 	return tile
 end
 
@@ -2736,7 +2736,7 @@ local function RecordsView()
 	local lifeWorth = Worth(life)
 	local fished = life.activeTime >= 60 and string.format(L["%s fishing"], Stats.FormatDuration(life.activeTime)) or ""
 	local function Where(best)
-		return GREY .. SEP .. (best.zone and best.zone .. ", " or "") .. date("%d %b", best.time) .. "|r"
+		return GREY .. SEP .. (best.zone and best.zone .. ", " or "") .. ns.Date("%d %b", best.time) .. "|r"
 	end
 	-- A row that turns the list under it to what it's about.
 	local function Lists(title, key, text)
@@ -2768,7 +2768,7 @@ local function RecordsView()
 			tip = function(tooltip)
 				tooltip:SetItemByID(top.id)
 				tooltip:AddLine(" ")
-				tooltip:AddLine(string.format(L["Caught in %s, %s."], top.zone or "?", ns.Clock(date("%d %b %H:%M", top.time))), 1, 1, 1, true)
+				tooltip:AddLine(string.format(L["Caught in %s, %s."], top.zone or "?", ns.Clock(ns.Date("%d %b %H:%M", top.time))), 1, 1, 1, true)
 			end,
 		} }
 	end
@@ -2801,7 +2801,7 @@ local function RecordsView()
 		for i, h in ipairs(charDB.history or {}) do
 			local hourly = h.time and h.time >= 60 and h.catches / h.time * 3600
 			rows[i] = { icon = h.top and C_Item.GetItemIconByID(h.top) or 133888, session = h,
-				name = (h.start and date("%a %d %b", h.start) or "?") .. GREY .. "  " .. (h.zone or "?") .. "|r",
+				name = (h.start and ns.Date("%a %d %b", h.start) or "?") .. GREY .. "  " .. (h.zone or "?") .. "|r",
 				cells = Stats.RateCells(h.catches, hourly, math.max(h.auction or 0, h.vendor or 0)) }
 		end
 		return L["All-time records"], tiles, stats, rows, choice[3],
@@ -2826,11 +2826,11 @@ local function RecordsView()
 		for k, e in ipairs(n.list) do
 			if k <= 5 then
 				note[k] = (e.why == "new" and L["New for your collection. "] or e.why == "wanted" and L["Wanted. "] or "")
-					.. string.format(L["Caught in %s, %s."], e.zone or "?", ns.Clock(date("%d %b %H:%M", e.time)))
+					.. string.format(L["Caught in %s, %s."], e.zone or "?", ns.Clock(ns.Date("%d %b %H:%M", e.time)))
 			end
 		end
 		rows[i] = { id = n.id, icon = n.icon, quality = n.quality, name = n.name or "?", note = table.concat(note, "\n"),
-			cells = { n.count > 1 and "x" .. n.count or "", (n.why == "new" and GREEN or GREY) .. WHY[n.why] .. "|r", GREY .. date("%d %b", n.time) .. "|r" } }
+			cells = { n.count > 1 and "x" .. n.count or "", (n.why == "new" and GREEN or GREY) .. WHY[n.why] .. "|r", GREY .. ns.Date("%d %b", n.time) .. "|r" } }
 	end
 	return L["All-time records"], tiles, stats, rows, choice[3],
 		L["Nothing yet. Rare catches, wanted fish and new fish for your collection show here."], fished
@@ -4236,7 +4236,7 @@ local function ItemRow(parent, index, y)
 		if h then
 			-- A past session: everything it was.
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:SetText((h.start and ns.Clock(date("%A %d %B, %H:%M", h.start)) or L["Session"]) .. "  ·  " .. (h.zone or "?"))
+			GameTooltip:SetText((h.start and ns.Clock(ns.Date("%A %d %B, %H:%M", h.start)) or L["Session"]) .. "  ·  " .. (h.zone or "?"))
 			GameTooltip:AddDoubleLine(L["Caught"], string.format(L["%d of %d"], h.catches, h.casts or h.catches), 1, 0.82, 0, 1, 1, 1)
 			GameTooltip:AddDoubleLine(L["Fishing time"], Stats.FormatDuration(h.time), 1, 0.82, 0, 1, 1, 1)
 			local rate = h.time and h.time >= 60 and h.catches / h.time * 3600

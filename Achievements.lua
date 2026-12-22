@@ -465,7 +465,7 @@ local chosen = "near"
 
 -- "Earned", or the day if OneCast saw it.
 local function EarnedText(time)
-	return time and time > 0 and date("%d %b %Y", time) or L["Earned"]
+	return time and time > 0 and ns.Date("%d %b %Y", time) or L["Earned"]
 end
 
 local Go -- what a click on one does; below
