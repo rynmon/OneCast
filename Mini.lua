@@ -132,9 +132,13 @@ local function Create()
 		end)
 	end
 
-	-- Clicks on the body: the full stats, or close. It drags the window too.
+	-- Clicks anywhere on the bar, its title too: the full stats, or close. It drags the window as well.
+	-- Over the border, which is drawn over the panel, so nothing takes the mouse from it, and under the
+	-- two buttons.
 	local body = CreateFrame("Button", nil, inset)
-	body:SetAllPoints()
+	body:SetPoint("TOPLEFT", f, "TOPLEFT")
+	body:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT")
+	body:SetFrameLevel(f:GetFrameLevel() + 4)
 	body:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	body:RegisterForDrag("LeftButton")
 	body:SetScript("OnDragStart", function() f:StartMoving() end)
@@ -213,22 +217,22 @@ local function ZoneLine(zone, spot, escapes)
 	return (status.place or zone) .. (said and SEP .. color .. said .. "|r" or ""), lost and RED .. lost .. "|r"
 end
 
--- What the bar leaves out, for its tooltip: the skill the zone needs against yours, and the
--- session in full.
+-- What the bar leaves out, for its tooltip: the skill the zone needs, yours and what adds to it, and
+-- the session in full.
 function Mini.Explain(tooltip)
 	local Stats = ns.Stats
 	local zone = Stats and Stats.CurrentZone()
 	if zone then
 		local status = Stats.ZoneStatus(zone, GetSubZoneText and GetSubZoneText() or nil)
-		local rank, _, modifier = Stats.FishingSkill()
 		tooltip:AddDoubleLine(status.place or zone, status.needed and string.format(L["needs %d"], status.needed) or L["level unknown"],
 			1, 0.82, 0, 1, 1, 1)
-		if rank then
-			tooltip:AddDoubleLine(L["Your Fishing"], tostring(rank + (modifier or 0)), 1, 0.82, 0, 1, 1, 1)
-		end
+	end
+	if Stats then
+		Stats.SkillLines(tooltip)
 	end
 	local s = Stats and Stats.MiniSession()
 	if s then
+		tooltip:AddLine(" ")
 		tooltip:AddDoubleLine(L["Caught"], s.caught, 1, 0.82, 0, 1, 1, 1)
 		if s.goldRate then
 			tooltip:AddDoubleLine(L["Worth"], s.gold .. SEP .. string.format(L["%s an hour"], s.goldRate), 1, 0.82, 0, 1, 1, 1)

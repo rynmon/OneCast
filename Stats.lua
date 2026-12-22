@@ -392,6 +392,15 @@ local function SkillParts()
 			lureUnknown = true
 		end
 	end
+	-- Just after it goes on, the pole's own tooltip can give the lure with no time after it, which reads
+	-- as a lasting enchant: that's the lure again, not a second bonus. (A fishing line gives less than
+	-- any lure.) Seen as +65 for a +20 pole with a +25 lure, 22 December 2026.
+	local lureAsEnchant
+	for _, p in ipairs(gearParts or {}) do
+		if p.slot == 16 and lure > 0 and p.enchant >= lure then
+			lureAsEnchant, enchants = p, enchants - lure
+		end
+	end
 	local food = ns.Food and ns.Food.Active and ns.Food.Active() or 0
 	-- Forever's Shiny Silver Coin: a +30 Fishing buff (spell 1321323, build 1.60.1.71037), named
 	-- here so it's never taken for gear the game counts.
@@ -404,9 +413,10 @@ local function SkillParts()
 		if p.bonus > 0 then
 			parts[#parts + 1] = { kind = "gear", link = p.link, bonus = p.bonus }
 		end
-		if p.enchant > 0 then
+		local enchant = p.enchant - (p == lureAsEnchant and lure or 0)
+		if enchant > 0 then
 			local name = p.link:match("|h%[(.-)%]|h")
-			parts[#parts + 1] = { kind = "enchant", bonus = p.enchant,
+			parts[#parts + 1] = { kind = "enchant", bonus = enchant,
 				label = p.slot == 16 and L["Fishing line"] or string.format(L["Enchant on %s"], name or L["your gear"]) }
 		end
 	end
@@ -437,10 +447,14 @@ local function FishingSkill()
 	end
 end
 
--- The breakdown, for the Fishing bar's tooltip.
+-- The breakdown, for the Fishing bar's tooltip, and the mini bar's.
 function Stats.SkillTooltip(tooltip)
-	local s = SkillParts()
 	tooltip:SetText(ns.GetFishingName and ns.GetFishingName() or L["Fishing"])
+	Stats.SkillLines(tooltip)
+end
+
+function Stats.SkillLines(tooltip)
+	local s = SkillParts()
 	if not s then
 		tooltip:AddLine(L["Your Fishing skill isn't known yet."], 1, 1, 1, true)
 		return
@@ -1924,7 +1938,7 @@ local function GoldTile(value, seconds, what)
 	local auction = value.priced
 	local copper = auction and value.auction or value.vendor
 	local shown = copper > 0 and seconds and seconds >= 60 and ShortGold(copper / seconds * 3600)
-	return Tile(shown, auction and L["gold/hr (AH)"] or L["gold/hr (vendor)"],
+	return Tile(shown, auction and L["gold/hr (AH)"] or L["gold/hr"],
 		string.format(auction and L["What %s is worth per hour of fishing, at auction prices."]
 			or L["What %s is worth per hour of fishing, at vendor prices."], what)
 		.. (auction and (L["\n\nAuction prices from: "] .. PriceSources(value.sources) .. L[AUCTION_NOTE] .. AgeNote())
@@ -2801,7 +2815,7 @@ local function RecordsView()
 		for i, h in ipairs(charDB.history or {}) do
 			local hourly = h.time and h.time >= 60 and h.catches / h.time * 3600
 			rows[i] = { icon = h.top and C_Item.GetItemIconByID(h.top) or 133888, session = h,
-				name = (h.start and ns.Date("%a %d %b", h.start) or "?") .. GREY .. "  " .. (h.zone or "?") .. "|r",
+				name = (h.start and ns.Date("%d %b", h.start) or "?") .. GREY .. "  " .. (h.zone or "?") .. "|r",
 				cells = Stats.RateCells(h.catches, hourly, math.max(h.auction or 0, h.vendor or 0)) }
 		end
 		return L["All-time records"], tiles, stats, rows, choice[3],
@@ -4403,14 +4417,14 @@ function Stats.AlignRows(rows)
 	end
 	for _, row in ipairs(rows) do
 		if row:IsShown() and row.columns then
-			-- The name runs up to the first column this row has anything in.
+			-- The name runs up to the first thing this row has in a column: its own width, not the column's.
 			local x, used = PAD, PAD
 			for i = 3, 1, -1 do
 				row.cells[i]:SetPoint("RIGHT", -x, 0)
-				x = x + (widths[i] > 0 and math.ceil(widths[i]) + 8 or 0)
 				if (row.cells[i]:GetText() or "") ~= "" then
-					used = x
+					used = x + math.ceil(row.cells[i]:GetStringWidth() or 0) + 8
 				end
+				x = x + (widths[i] > 0 and math.ceil(widths[i]) + 8 or 0)
 			end
 			row.name:SetPoint("RIGHT", row, "RIGHT", -used, 0)
 		else
