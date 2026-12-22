@@ -97,12 +97,20 @@ local OUTFIT_SLOTS = {
 	INVTYPE_HAND = 10, INVTYPE_CLOAK = 15,
 }
 
+-- What a lasting Fishing enchant gives, by its ID in the item's link: Enchant Gloves - Fishing.
+local FISHING_ENCHANTS = { [846] = 2 }
+
+function Gear.KnownEnchant(link)
+	return FISHING_ENCHANTS[tonumber(link and link:match("item:%d+:(%d+)"))] or 0
+end
+
 -- Every Fishing line on an item added up: its own bonus and a lasting enchant on it (the fishing
 -- line's +5). Such a line names Fishing in the client's own language ("Angeln", "Pêche"...) with a
 -- "+N" on it: "Equip: Increased Fishing +5", "Fishing +2", "+5 Angeln"; the "+" keeps out "Requires
 -- Fishing (225)". A timed one is a lure, "Fishing Lure (+25 Fishing Skill) (10 min)": that's the
--- lure's, not the item's, so it's left out.
-local function FishingBonus(data)
+-- lure's, not the item's, so it's left out. With the item's `link`, an enchant OneCast knows by its ID
+-- counts even where the tooltip words it another way.
+local function FishingBonus(data, link)
 	local fishing = (ns.GetFishingName and ns.GetFishingName() or "Fishing"):lower()
 	local total = 0
 	for _, line in ipairs(data and data.lines or {}) do
@@ -116,6 +124,10 @@ local function FishingBonus(data)
 				end
 			end
 		end
+	end
+	local known = Gear.KnownEnchant(link)
+	if known > 0 then
+		total = math.max(total, known + (Gear.ItemBonus(C_Item.GetItemInfoInstant(link)) or 0))
 	end
 	return total
 end
@@ -136,7 +148,7 @@ function Gear.EquippedBonus()
 	for _, slot in ipairs(EQUIP_SLOTS) do
 		local link = GetInventoryItemLink("player", slot)
 		if link and tips and tips.GetInventoryItem then
-			local worn = FishingBonus(tips.GetInventoryItem("player", slot))
+			local worn = FishingBonus(tips.GetInventoryItem("player", slot), link)
 			if worn > 0 then
 				local id = C_Item.GetItemInfoInstant(link)
 				-- Not loaded yet (what's worn nearly always is): all of it counts as the item's.
@@ -194,7 +206,7 @@ function Gear.Candidates(invSlot)
 	if wornLink then
 		local id = C_Item.GetItemInfoInstant(wornLink)
 		local data = C_TooltipInfo and C_TooltipInfo.GetInventoryItem and C_TooltipInfo.GetInventoryItem("player", invSlot)
-		list[#list + 1] = { link = wornLink, id = id, bonus = FishingBonus(data), worn = true }
+		list[#list + 1] = { link = wornLink, id = id, bonus = FishingBonus(data, wornLink), worn = true }
 		seen[id] = true
 	end
 	for bag = 0, NUM_BAG_SLOTS or 4 do
@@ -207,7 +219,7 @@ function Gear.Candidates(invSlot)
 			if id and not seen[id] and OUTFIT_SLOTS[equipLoc] == invSlot then
 				seen[id] = true
 				local data = C_TooltipInfo and C_TooltipInfo.GetBagItem and C_TooltipInfo.GetBagItem(bag, slot)
-				list[#list + 1] = { link = link, id = id, bonus = FishingBonus(data) }
+				list[#list + 1] = { link = link, id = id, bonus = FishingBonus(data, link) }
 			end
 		end
 	end

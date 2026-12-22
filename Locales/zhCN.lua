@@ -1538,7 +1538,7 @@ L["Fishing Extravaganza: hand a Brownell's Blue Striped Racer to Fishbot 5000 in
 L["Extravaganza: Dezian Queenfish"] = "钓鱼大赛：Dezian Queenfish"
 L["Fishing Extravaganza: hand a Dezian Queenfish to Fishbot 5000 in Booty Bay. Used on your pole, it gives the pole +5 Fishing for good."] = "钓鱼大赛：把一条 Dezian Queenfish 交给藏宝海湾的 Fishbot 5000。对鱼竿使用后，鱼竿永久获得 +5 钓鱼。"
 L["Enchanters (Enchanting 145)"] = "附魔师（附魔 145）"
-L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."] = "手套 +2 钓鱼附魔：拥有 Formula: Enchant Gloves - Fishing（附魔 145）的附魔师可以附上。Forever 的物品形式附魔目前只在测试服上。"
+L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on."] = "手套 +2 钓鱼附魔：拥有 Formula: Enchant Gloves - Fishing（附魔 145）的附魔师可以附上。"
 L["Show on map: "] = "在地图上显示： "
 L[" Cooking"] = " 烹饪"
 L[" Fishing"] = " 钓鱼"

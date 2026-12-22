@@ -1538,7 +1538,7 @@ L["Fishing Extravaganza: hand a Brownell's Blue Striped Racer to Fishbot 5000 in
 L["Extravaganza: Dezian Queenfish"] = "Extravaganza : Dezian Queenfish"
 L["Fishing Extravaganza: hand a Dezian Queenfish to Fishbot 5000 in Booty Bay. Used on your pole, it gives the pole +5 Fishing for good."] = "Extravaganza de pêche : donnez un Dezian Queenfish à Fishbot 5000 à Baie-du-Butin. Utilisé sur votre canne, il lui donne +5 en pêche pour de bon."
 L["Enchanters (Enchanting 145)"] = "Enchanteurs (Enchantement 145)"
-L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."] = "L'enchantement +2 en pêche pour vos gants : un enchanteur avec Formula: Enchant Gloves - Fishing (Enchantement 145) peut le poser. L'enchantement de Forever en objet n'existe pour l'instant que sur le royaume de test."
+L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on."] = "L'enchantement +2 en pêche pour vos gants : un enchanteur avec Formula: Enchant Gloves - Fishing (Enchantement 145) peut le poser."
 L["Show on map: "] = "Montrer sur la carte : "
 L[" Cooking"] = " Cuisine"
 L[" Fishing"] = " en pêche"

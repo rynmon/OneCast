@@ -1538,7 +1538,7 @@ L["Fishing Extravaganza: hand a Brownell's Blue Striped Racer to Fishbot 5000 in
 L["Extravaganza: Dezian Queenfish"] = "Экстраваганца: Dezian Queenfish"
 L["Fishing Extravaganza: hand a Dezian Queenfish to Fishbot 5000 in Booty Bay. Used on your pole, it gives the pole +5 Fishing for good."] = "Рыбалка-экстраваганца: отдайте Dezian Queenfish Fishbot 5000 в Пиратской Бухте. Если применить на удочку, даёт ей +5 к рыбной ловле навсегда."
 L["Enchanters (Enchanting 145)"] = "Зачарователи (Наложение чар 145)"
-L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."] = "Чары +2 к рыбной ловле на перчатки: их может наложить зачарователь с Formula: Enchant Gloves - Fishing (Наложение чар 145). Чары Forever в виде предмета пока есть только на тестовом мире."
+L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on."] = "Чары +2 к рыбной ловле на перчатки: их может наложить зачарователь с Formula: Enchant Gloves - Fishing (Наложение чар 145)."
 L["Show on map: "] = "Показать на карте: "
 L[" Cooking"] = " Кулинария"
 L[" Fishing"] = " рыбной ловли"

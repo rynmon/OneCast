@@ -1538,7 +1538,7 @@ L["Fishing Extravaganza: hand a Brownell's Blue Striped Racer to Fishbot 5000 in
 L["Extravaganza: Dezian Queenfish"] = "낚시 대회: Dezian Queenfish"
 L["Fishing Extravaganza: hand a Dezian Queenfish to Fishbot 5000 in Booty Bay. Used on your pole, it gives the pole +5 Fishing for good."] = "낚시 대회: Dezian Queenfish를 무법항의 Fishbot 5000에게 주세요. 낚싯대에 쓰면 낚싯대에 영구히 낚시 +5를 줍니다."
 L["Enchanters (Enchanting 145)"] = "마법부여사 (마법부여 145)"
-L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."] = "장갑용 낚시 +2 마법부여: Formula: Enchant Gloves - Fishing (마법부여 145)을 가진 마법부여사가 부여할 수 있습니다. Forever의 아이템형 마법부여는 아직 테스트 서버에만 있습니다."
+L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on."] = "장갑용 낚시 +2 마법부여: Formula: Enchant Gloves - Fishing (마법부여 145)을 가진 마법부여사가 부여할 수 있습니다."
 L["Show on map: "] = "지도에 표시: "
 L[" Cooking"] = " 요리"
 L[" Fishing"] = " 낚시"

@@ -137,11 +137,12 @@ Journey.GEAR = ns.Retranslate({
 		where = { map = 1434, x = 0.274, y = 0.768, label = L["Fishbot 5000, Booty Bay"] }, source = { "quest", 8225, "Rare Fish - Brownell's Blue Striped Racer" } },
 	{ id = 19971, name = "High Test Eternium Fishing Line", short = L["Extravaganza: Dezian Queenfish"], kind = "Line", bonus = 5, from = L["Fishing Extravaganza: hand a Dezian Queenfish to Fishbot 5000 in Booty Bay. Used on your pole, it gives the pole +5 Fishing for good."],
 		where = { map = 1434, x = 0.274, y = 0.768, label = L["Fishbot 5000, Booty Bay"] }, source = { "quest", 8224, "Rare Fish - Dezian Queenfish" } },
-	{ id = 273495, name = "Enchant Gloves - Fishing", short = L["Enchanters (Enchanting 145)"], kind = "Hands", bonus = 2, enchant = true, from = L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on. Forever's enchant as an item is only on the test realm so far."], forever = true,
-		source = { "item", 11152, "Formula: Enchant Gloves - Fishing" } },
+	{ id = 273495, name = "Enchant Gloves - Fishing", short = L["Enchanters (Enchanting 145)"], kind = "Hands", bonus = 2, enchant = true, from = L["The +2 Fishing enchant for your gloves: an enchanter with Formula: Enchant Gloves - Fishing (Enchanting 145) can put it on."], forever = true,
+		-- Wowhead's page for the enchant itself: the item of the same name is only on the test realm.
+		page = { "spell", 13620 }, source = { "item", 11152, "Formula: Enchant Gloves - Fishing" } },
 })
 -- where: { map = uiMapID, x, y, label }, the spot to go to for it; source: { "quest", "npc" or
--- "item", ID, name }, the Wowhead page for where it comes from.
+-- "item", ID, name }, the Wowhead page for where it comes from; page: its own, where that isn't the item's.
 -- ifBonus: Forever's new items whose Fishing bonus its data doesn't say. They show once the
 -- game's tooltip for them has one, so a cosmetic hat or mantle never joins the list.
 -- bonus: the Fishing bonus where the tooltip doesn't give it as "+N" (the fishing line's).
@@ -307,7 +308,9 @@ local function GearMenu(g)
 	if spot then
 		entries[#entries + 1] = { L["Show on map: "] .. spot.label, function() ShowGearSpot(spot) end }
 	end
-	entries[#entries + 1] = { "Wowhead: " .. name, function() ns.UI.ShowWowhead("item", g.id, name) end }
+	entries[#entries + 1] = { "Wowhead: " .. name, function()
+		ns.UI.ShowWowhead(g.page and g.page[1] or "item", g.page and g.page[2] or g.id, name)
+	end }
 	if g.source then
 		entries[#entries + 1] = { "Wowhead: " .. g.source[3], function()
 			ns.UI.ShowWowhead(g.source[1], g.source[2], g.source[3])
@@ -1106,7 +1109,7 @@ function Journey.GearState()
 	end
 	local function Add(kind, c)
 		local own = math.min(c.bonus or 0, G.ItemBonus(c.id) or c.bonus or 0)
-		Consider(kind, c.id, c.bonus or 0, (c.bonus or 0) - own)
+		Consider(kind, c.id, c.bonus or 0, math.max((c.bonus or 0) - own, G.KnownEnchant(c.link)))
 	end
 	for _, pole in ipairs(G.Poles()) do
 		Add("Pole", pole)
@@ -1196,7 +1199,11 @@ local function GearTooltip(self)
 		return
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetItemByID(g.id)
+	if g.enchant and not C_Item.GetItemInfo(g.id) then
+		GameTooltip:SetText(ns.ItemName(g.id, g.name)) -- the game may not have it as an item
+	else
+		GameTooltip:SetItemByID(g.id)
+	end
 	if g.from then
 		GameTooltip:AddLine(" ")
 		GameTooltip:AddLine(g.from, 1, 1, 1, true)
@@ -1233,7 +1240,7 @@ end
 local function PaintGearItem(row, e)
 	local g = e.gear
 	row.entry = e
-	row.icon:SetTexture(C_Item.GetItemIconByID(g.id))
+	row.icon:SetTexture(C_Item.GetItemIconByID(g.id) or g.enchant and "Interface\\Icons\\Trade_Engraving")
 	row.icon:SetDesaturated(false)
 	local _, _, quality = C_Item.GetItemInfo(g.id)
 	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
