@@ -300,6 +300,20 @@ local function ShowGearSpot(spot)
 	end
 end
 
+-- A piece of gear's tooltip and chat link are its item's. The enchant has neither: the item of the same name
+-- is the test realm's, and says "PTR Only".
+local function GearTip(tooltip, g)
+	if g.enchant then
+		tooltip:SetText(ns.ItemName(g.id, g.name))
+	else
+		tooltip:SetItemByID(g.id)
+	end
+end
+
+local function GearLink(g)
+	return not g.enchant and select(2, C_Item.GetItemInfo(g.id)) or nil
+end
+
 -- A gear card's menu: the map, its Wowhead page and its source's, and a chat link.
 local function GearMenu(g)
 	local name = ns.ItemName(g.id, g.name)
@@ -316,7 +330,7 @@ local function GearMenu(g)
 			ns.UI.ShowWowhead(g.source[1], g.source[2], g.source[3])
 		end }
 	end
-	local _, link = C_Item.GetItemInfo(g.id)
+	local link = GearLink(g)
 	if link and ns.InsertChatLink then
 		entries[#entries + 1] = { L["Link in chat"], function() ns.InsertChatLink(link) end }
 	end
@@ -774,7 +788,7 @@ local function PaintLeft(lay, rank, short)
 	local row = lay.Row(L["Next piece of gear"], gear and ns.ItemName(gear.gear.id, gear.gear.name) .. (gear.gain > 0 and GOOD .. "  +" .. gear.gain .. "|r" or "")
 		or L["you have the best"] .. " " .. TICK, function(tooltip)
 			if gear then
-				tooltip:SetItemByID(gear.gear.id)
+				GearTip(tooltip, gear.gear)
 				if gear.gear.from then
 					tooltip:AddLine(gear.gear.from, 1, 1, 1, true)
 				end
@@ -1199,13 +1213,11 @@ local function GearTooltip(self)
 		return
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	if g.enchant and not C_Item.GetItemInfo(g.id) then
-		GameTooltip:SetText(ns.ItemName(g.id, g.name)) -- the game may not have it as an item
-	else
-		GameTooltip:SetItemByID(g.id)
-	end
+	GearTip(GameTooltip, g)
 	if g.from then
-		GameTooltip:AddLine(" ")
+		if not g.enchant then
+			GameTooltip:AddLine(" ")
+		end
 		GameTooltip:AddLine(g.from, 1, 1, 1, true)
 		GameTooltip:AddLine(g.forever and L["From Forever's own data."] or L["Classic's source: Forever may differ."],
 			0.6, 0.6, 0.6, true)
@@ -1223,7 +1235,7 @@ local function GearClick(self, button)
 	if not g then
 		return
 	end
-	local _, link = C_Item.GetItemInfo(g.id)
+	local link = GearLink(g)
 	if link and IsModifiedClick and IsModifiedClick("CHATLINK") and ns.InsertChatLink then
 		ns.InsertChatLink(link)
 		return

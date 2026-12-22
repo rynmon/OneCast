@@ -57,7 +57,7 @@ ns.CHANGELOG = {
 				{ "Extravaganza checklist.", "With no lures left in your bags, the one already on your pole was marked as a problem. Now it isn't.", open = "contest" },
 				{ "Lakes and towns in the mini bar.", "Where the water has a level of its own, the mini bar now goes by that, as the stats do." },
 				{ "Clean view.", "It hid Plan my session along with the game's interface. The page now stays on screen.", open = "plan" },
-				{ "Fishing enchant on gloves.", "The gear guide never noticed you had it, and its note made it sound like a test realm item. It now shows as on your gloves. Thanks to user_oggcth84cca6yh1b for reporting it!", open = "wardrobe" },
+				{ "Fishing enchant on gloves.", "The gear guide never noticed you had it, and called it PTR Only. It now shows as on your gloves. Thanks to user_oggcth84cca6yh1b for reporting it!", open = "wardrobe" },
 				{ "Gear guide.", "An item your game doesn't know could make the page redraw itself all the time it was open.", open = "wardrobe" },
 				{ "Links to the collection.", "With a search still typed there, clicking a zone or an achievement could show no fish. The link now clears it.", open = "collection" },
 				{ "Pop-out catch window.", "Names and prices that load late now show there without waiting for your next catch." },
