@@ -18,20 +18,13 @@ Theme.ORDER = { "forever", "dark", "tidal", "abyss", "golden", "marsh", "moonlit
 	"shadowmoon", "fel", "mechagon", "bastion", "revendreth", "ardenweald", "alliance", "horde",
 	"class" }
 
--- frame, inset, header and button tint those parts of a window, and parchment the book's pages.
--- ink is text on the pages, inkSoft quieter text, and lead, soft, good and bad are text colours.
+-- frame, inset, header and button tint those parts of a window.
 -- A theme with no tints leaves the game's own art alone. grain lays a tiled texture behind a
 -- window, and fromClass takes the tints from the character being played.
 Theme.LIST = ns.Retranslate({
 	forever = {
 		id = "forever",
 		label = L["Forever"],
-		ink = { 0.18, 0.10, 0.02 },
-		inkSoft = { 0.36, 0.25, 0.14 },
-		lead = "|cff7a2a00",
-		soft = "|cff6b5233",
-		good = "|cff1f6b1f",
-		bad = "|cffa01c1c",
 	},
 	dark = {
 		id = "dark",
@@ -40,13 +33,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.55, 0.56, 0.60 },
 		header = { 0.55, 0.56, 0.62 },
 		button = { 0.50, 0.51, 0.56 },
-		parchment = { 0.24, 0.25, 0.29 },
-		ink = { 0.93, 0.92, 0.88 },
-		inkSoft = { 0.68, 0.67, 0.63 },
-		lead = "|cffe6b85c",
-		soft = "|cffa9a89f",
-		good = "|cff62d862",
-		bad = "|cffff7466",
 	},
 	tidal = {
 		id = "tidal",
@@ -55,13 +41,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.42, 0.62, 0.76 },
 		header = { 0.40, 0.68, 0.86 },
 		button = { 0.30, 0.56, 0.78 },
-		parchment = { 0.62, 0.82, 0.92 },
-		ink = { 0.03, 0.11, 0.20 },
-		inkSoft = { 0.11, 0.26, 0.38 },
-		lead = "|cff0a4f7a",
-		soft = "|cff2a566f",
-		good = "|cff0a5730",
-		bad = "|cffa01a2c",
 	},
 	abyss = {
 		id = "abyss",
@@ -70,13 +49,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.30, 0.42, 0.50 },
 		header = { 0.26, 0.48, 0.56 },
 		button = { 0.24, 0.42, 0.52 },
-		parchment = { 0.11, 0.20, 0.27 },
-		ink = { 0.82, 0.95, 0.96 },
-		inkSoft = { 0.55, 0.74, 0.78 },
-		lead = "|cff5fdcd6",
-		soft = "|cff8fb8bd",
-		good = "|cff67e08a",
-		bad = "|cffff8478",
 	},
 	golden = {
 		id = "golden",
@@ -85,13 +57,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.88, 0.64, 0.36 },
 		header = { 0.95, 0.62, 0.25 },
 		button = { 0.85, 0.50, 0.22 },
-		parchment = { 1.00, 0.80, 0.58 },
-		ink = { 0.25, 0.11, 0.03 },
-		inkSoft = { 0.43, 0.24, 0.10 },
-		lead = "|cff8f3a00",
-		soft = "|cff6f4522",
-		good = "|cff1a5c1a",
-		bad = "|cff9c1414",
 	},
 	marsh = {
 		id = "marsh",
@@ -100,13 +65,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.44, 0.56, 0.34 },
 		header = { 0.46, 0.62, 0.34 },
 		button = { 0.40, 0.54, 0.28 },
-		parchment = { 0.76, 0.86, 0.62 },
-		ink = { 0.09, 0.17, 0.06 },
-		inkSoft = { 0.24, 0.33, 0.16 },
-		lead = "|cff3f5a10",
-		soft = "|cff465a30",
-		good = "|cff0b5f2a",
-		bad = "|cff9a1a1a",
 	},
 	moonlit = {
 		id = "moonlit",
@@ -115,13 +73,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.54, 0.52, 0.72 },
 		header = { 0.58, 0.54, 0.78 },
 		button = { 0.50, 0.47, 0.72 },
-		parchment = { 0.26, 0.23, 0.38 },
-		ink = { 0.94, 0.93, 0.98 },
-		inkSoft = { 0.73, 0.71, 0.82 },
-		lead = "|cffd9c7ff",
-		soft = "|cffaaa5c4",
-		good = "|cff7fe0a0",
-		bad = "|cffff8a8a",
 	},
 	lodge = {
 		id = "lodge",
@@ -130,15 +81,8 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.60, 0.44, 0.28 },
 		header = { 0.70, 0.46, 0.22 },
 		button = { 0.66, 0.44, 0.24 },
-		parchment = { 0.84, 0.68, 0.46 },
 		grain = "Interface\\BlackMarket\\BlackMarketBackground-Tile",
 		grainTint = { 0.95, 0.78, 0.60 },
-		ink = { 0.20, 0.10, 0.03 },
-		inkSoft = { 0.36, 0.22, 0.10 },
-		lead = "|cff6e2f08",
-		soft = "|cff4f3219",
-		good = "|cff124a16",
-		bad = "|cff7f1410",
 	},
 	-- The pirate port that hosts the Stranglethorn Fishing Extravaganza: sea-worn verdigris and
 	-- sun-bleached sand, with coral-red highlights.
@@ -149,13 +93,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.40, 0.60, 0.54 },
 		header = { 0.36, 0.64, 0.56 },
 		button = { 0.34, 0.56, 0.50 },
-		parchment = { 0.96, 0.86, 0.66 },
-		ink = { 0.16, 0.10, 0.05 },
-		inkSoft = { 0.34, 0.24, 0.14 },
-		lead = "|cffa0301c",
-		soft = "|cff5c4a32",
-		good = "|cff1d5e2c",
-		bad = "|cff9e1b1b",
 	},
 	-- Azeroth's most famous fishermen. Mrglglgl! Bright aqua-green, sea foam and an orange fin.
 	murloc = {
@@ -165,13 +102,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.30, 0.70, 0.60 },
 		header = { 0.26, 0.76, 0.62 },
 		button = { 0.24, 0.66, 0.54 },
-		parchment = { 0.80, 0.97, 0.90 },
-		ink = { 0.03, 0.17, 0.13 },
-		inkSoft = { 0.14, 0.31, 0.26 },
-		lead = "|cffa8400a",
-		soft = "|cff2e5a4e",
-		good = "|cff0b5a2a",
-		bad = "|cffa01c24",
 	},
 	-- The frozen lakes of Winterspring: frosted silver-blue and icy white, in deep navy ink.
 	winterspring = {
@@ -181,13 +111,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.76, 0.84, 0.94 },
 		header = { 0.72, 0.84, 0.98 },
 		button = { 0.66, 0.76, 0.90 },
-		parchment = { 0.92, 0.96, 1.00 },
-		ink = { 0.04, 0.09, 0.22 },
-		inkSoft = { 0.18, 0.25, 0.40 },
-		lead = "|cff2a4f9c",
-		soft = "|cff3f5270",
-		good = "|cff0e5a3a",
-		bad = "|cffa01c30",
 	},
 	-- The Wailing Caverns' Deviate Fish: purple scales and a toxic green glow.
 	deviate = {
@@ -197,13 +120,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.58, 0.42, 0.66 },
 		header = { 0.60, 0.38, 0.72 },
 		button = { 0.52, 0.34, 0.64 },
-		parchment = { 0.88, 0.82, 0.94 },
-		ink = { 0.15, 0.06, 0.20 },
-		inkSoft = { 0.32, 0.20, 0.38 },
-		lead = "|cff1d5208",
-		soft = "|cff5a4466",
-		good = "|cff17602a",
-		bad = "|cffa01c3c",
 	},
 	-- Un'Goro's hot springs and Fireplume Ridge: charcoal and ember-lit headers over smouldering
 	-- pages, in light ink.
@@ -214,13 +130,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.46, 0.34, 0.30 },
 		header = { 0.88, 0.42, 0.18 },
 		button = { 0.70, 0.34, 0.18 },
-		parchment = { 0.26, 0.17, 0.13 },
-		ink = { 0.97, 0.90, 0.80 },
-		inkSoft = { 0.80, 0.69, 0.58 },
-		lead = "|cffff9a40",
-		soft = "|cffc4a088",
-		good = "|cff86df6a",
-		bad = "|cffff7a6a",
 	},
 	-- Ashenvale's night forest: deep teal under the canopy, with fireflies.
 	ashenvale = {
@@ -230,13 +139,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.36, 0.48, 0.46 },
 		header = { 0.34, 0.56, 0.52 },
 		button = { 0.30, 0.48, 0.46 },
-		parchment = { 0.16, 0.24, 0.24 },
-		ink = { 0.86, 0.96, 0.92 },
-		inkSoft = { 0.60, 0.74, 0.70 },
-		lead = "|cff7fe8c8",
-		soft = "|cff9fbcb4",
-		good = "|cff7fe08a",
-		bad = "|cffff8a80",
 	},
 	-- Darkshore's misty coast: moon-silver blues, with bubbles rising.
 	darkshore = {
@@ -246,13 +148,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.48, 0.52, 0.62 },
 		header = { 0.50, 0.58, 0.72 },
 		button = { 0.44, 0.50, 0.64 },
-		parchment = { 0.78, 0.82, 0.90 },
-		ink = { 0.06, 0.09, 0.18 },
-		inkSoft = { 0.22, 0.27, 0.38 },
-		lead = "|cff2b4a8a",
-		soft = "|cff445066",
-		good = "|cff1a5c34",
-		bad = "|cff9c1c2c",
 	},
 	-- Azshara's endless autumn: crimson and orange, with leaves falling.
 	azshara = {
@@ -262,13 +157,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.74, 0.44, 0.36 },
 		header = { 0.86, 0.42, 0.30 },
 		button = { 0.74, 0.36, 0.28 },
-		parchment = { 0.98, 0.82, 0.66 },
-		ink = { 0.28, 0.08, 0.04 },
-		inkSoft = { 0.46, 0.24, 0.16 },
-		lead = "|cff9a2c10",
-		soft = "|cff6e4430",
-		good = "|cff1f5c1f",
-		bad = "|cffa01414",
 	},
 	-- Durotar's red rock and dust, by the shore of Razor Hill.
 	durotar = {
@@ -278,13 +166,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.66, 0.42, 0.30 },
 		header = { 0.78, 0.38, 0.20 },
 		button = { 0.66, 0.34, 0.20 },
-		parchment = { 0.92, 0.76, 0.56 },
-		ink = { 0.24, 0.09, 0.03 },
-		inkSoft = { 0.42, 0.24, 0.12 },
-		lead = "|cff8f2a08",
-		soft = "|cff694028",
-		good = "|cff2a5a14",
-		bad = "|cff9a1010",
 	},
 	-- Silverpine Forest: grey-green gloom and steady rain.
 	silverpine = {
@@ -294,13 +175,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.44, 0.48, 0.44 },
 		header = { 0.46, 0.54, 0.46 },
 		button = { 0.40, 0.46, 0.40 },
-		parchment = { 0.20, 0.23, 0.21 },
-		ink = { 0.86, 0.90, 0.86 },
-		inkSoft = { 0.62, 0.68, 0.62 },
-		lead = "|cffb8d8a0",
-		soft = "|cff9aa898",
-		good = "|cff7fd88a",
-		bad = "|cffff8070",
 	},
 	-- Hillsbrad's meadows: soft greens and gold, with pollen drifting.
 	hillsbrad = {
@@ -310,13 +184,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.58, 0.62, 0.38 },
 		header = { 0.64, 0.70, 0.34 },
 		button = { 0.54, 0.60, 0.30 },
-		parchment = { 0.94, 0.92, 0.70 },
-		ink = { 0.14, 0.16, 0.04 },
-		inkSoft = { 0.32, 0.34, 0.16 },
-		lead = "|cff4a6010",
-		soft = "|cff55583a",
-		good = "|cff17602a",
-		bad = "|cff9a1a1a",
 	},
 	-- Stormsong Valley: sea-green and slate, under a passing storm.
 	stormsong = {
@@ -326,13 +193,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.36, 0.50, 0.50 },
 		header = { 0.34, 0.56, 0.58 },
 		button = { 0.30, 0.48, 0.50 },
-		parchment = { 0.70, 0.82, 0.80 },
-		ink = { 0.04, 0.14, 0.14 },
-		inkSoft = { 0.18, 0.30, 0.30 },
-		lead = "|cff0e5a5a",
-		soft = "|cff36504e",
-		good = "|cff0e5a2a",
-		bad = "|cffa01a24",
 	},
 	-- Zuldazar's jungle temples: teal stone and gold, glinting.
 	zuldazar = {
@@ -342,13 +202,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.36, 0.58, 0.50 },
 		header = { 0.90, 0.70, 0.26 },
 		button = { 0.80, 0.60, 0.24 },
-		parchment = { 0.98, 0.90, 0.66 },
-		ink = { 0.18, 0.12, 0.02 },
-		inkSoft = { 0.38, 0.28, 0.12 },
-		lead = "|cff0a6a5a",
-		soft = "|cff5a4a2a",
-		good = "|cff1a5e22",
-		bad = "|cffa01818",
 	},
 	-- Vol'dun's dunes: sun-baked sand, with grains on the wind.
 	voldun = {
@@ -358,13 +211,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.82, 0.70, 0.48 },
 		header = { 0.88, 0.70, 0.40 },
 		button = { 0.80, 0.62, 0.36 },
-		parchment = { 1.00, 0.90, 0.70 },
-		ink = { 0.26, 0.16, 0.06 },
-		inkSoft = { 0.44, 0.32, 0.18 },
-		lead = "|cff8a4a10",
-		soft = "|cff6a5434",
-		good = "|cff2a5a14",
-		bad = "|cff9a1a10",
 	},
 	-- Drustvar's witch-wood at dusk: bruised purples and wisps.
 	drustvar = {
@@ -374,13 +220,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.46, 0.38, 0.40 },
 		header = { 0.56, 0.36, 0.46 },
 		button = { 0.48, 0.32, 0.40 },
-		parchment = { 0.22, 0.17, 0.19 },
-		ink = { 0.94, 0.88, 0.90 },
-		inkSoft = { 0.72, 0.62, 0.66 },
-		lead = "|cffe8a0c8",
-		soft = "|cffb09aa4",
-		good = "|cff8ad88a",
-		bad = "|cffff7a7a",
 	},
 	-- Suramar's nightborne city: violet and magenta, with arcane motes.
 	suramar = {
@@ -390,13 +229,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.46, 0.38, 0.64 },
 		header = { 0.62, 0.40, 0.80 },
 		button = { 0.50, 0.34, 0.70 },
-		parchment = { 0.20, 0.15, 0.30 },
-		ink = { 0.96, 0.92, 1.00 },
-		inkSoft = { 0.76, 0.70, 0.86 },
-		lead = "|cffe0a8ff",
-		soft = "|cffb0a0c8",
-		good = "|cff8ae0b0",
-		bad = "|cffff8aa0",
 	},
 	-- Shadowmoon Valley: deep violet night, full of stars.
 	shadowmoon = {
@@ -406,13 +238,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.32, 0.30, 0.48 },
 		header = { 0.40, 0.36, 0.62 },
 		button = { 0.34, 0.30, 0.54 },
-		parchment = { 0.12, 0.11, 0.20 },
-		ink = { 0.90, 0.90, 1.00 },
-		inkSoft = { 0.66, 0.66, 0.82 },
-		lead = "|cffb8b0ff",
-		soft = "|cff9a98c0",
-		good = "|cff80e0a8",
-		bad = "|cffff8a90",
 	},
 	-- Tanaan's fel-soaked jungle: sickly green fire, embers rising.
 	fel = {
@@ -422,13 +247,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.32, 0.44, 0.24 },
 		header = { 0.50, 0.80, 0.20 },
 		button = { 0.40, 0.66, 0.16 },
-		parchment = { 0.14, 0.18, 0.10 },
-		ink = { 0.90, 1.00, 0.84 },
-		inkSoft = { 0.66, 0.78, 0.60 },
-		lead = "|cffa0ff40",
-		soft = "|cff9ab088",
-		good = "|cff80ff80",
-		bad = "|cffff7060",
 	},
 	-- Mechagon: brushed steel and copper, with sparks.
 	mechagon = {
@@ -438,13 +256,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.52, 0.54, 0.56 },
 		header = { 0.78, 0.52, 0.30 },
 		button = { 0.70, 0.46, 0.26 },
-		parchment = { 0.82, 0.82, 0.80 },
-		ink = { 0.10, 0.11, 0.12 },
-		inkSoft = { 0.30, 0.31, 0.33 },
-		lead = "|cff8a4010",
-		soft = "|cff4a4c50",
-		good = "|cff1a5c2a",
-		bad = "|cffa01818",
 	},
 	-- Bastion's bright heavens: white marble and gold.
 	bastion = {
@@ -454,13 +265,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.88, 0.86, 0.80 },
 		header = { 0.92, 0.80, 0.50 },
 		button = { 0.86, 0.76, 0.50 },
-		parchment = { 1.00, 0.98, 0.92 },
-		ink = { 0.18, 0.14, 0.06 },
-		inkSoft = { 0.38, 0.34, 0.24 },
-		lead = "|cff8a6a10",
-		soft = "|cff5a5440",
-		good = "|cff1a5c2a",
-		bad = "|cff9a1a1a",
 	},
 	-- Revendreth's gothic halls: crimson and shadow.
 	revendreth = {
@@ -470,13 +274,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.48, 0.26, 0.28 },
 		header = { 0.72, 0.20, 0.24 },
 		button = { 0.60, 0.18, 0.22 },
-		parchment = { 0.20, 0.10, 0.11 },
-		ink = { 0.98, 0.88, 0.86 },
-		inkSoft = { 0.78, 0.64, 0.62 },
-		lead = "|cffff7070",
-		soft = "|cffc09a98",
-		good = "|cff86df6a",
-		bad = "|cffff6a6a",
 	},
 	-- Ardenweald's twilight grove: dusk blue, with faerie lights.
 	ardenweald = {
@@ -486,13 +283,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.30, 0.36, 0.56 },
 		header = { 0.36, 0.50, 0.80 },
 		button = { 0.30, 0.42, 0.70 },
-		parchment = { 0.13, 0.16, 0.28 },
-		ink = { 0.88, 0.94, 1.00 },
-		inkSoft = { 0.64, 0.72, 0.86 },
-		lead = "|cff90c8ff",
-		soft = "|cff98a8c4",
-		good = "|cff8ae0b0",
-		bad = "|cffff8a90",
 	},
 	-- The Alliance: Stormwind blue and gold.
 	alliance = {
@@ -502,13 +292,6 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.38, 0.46, 0.70 },
 		header = { 0.90, 0.74, 0.30 },
 		button = { 0.34, 0.44, 0.76 },
-		parchment = { 0.96, 0.92, 0.80 },
-		ink = { 0.06, 0.10, 0.24 },
-		inkSoft = { 0.24, 0.28, 0.40 },
-		lead = "|cff1a3a8a",
-		soft = "|cff40486a",
-		good = "|cff1a5c2a",
-		bad = "|cff9a1a1a",
 	},
 	-- The Horde: Orgrimmar's iron, red and black.
 	horde = {
@@ -518,25 +301,11 @@ Theme.LIST = ns.Retranslate({
 		inset = { 0.46, 0.28, 0.22 },
 		header = { 0.78, 0.22, 0.14 },
 		button = { 0.66, 0.20, 0.14 },
-		parchment = { 0.90, 0.78, 0.62 },
-		ink = { 0.24, 0.06, 0.02 },
-		inkSoft = { 0.42, 0.22, 0.14 },
-		lead = "|cff8f1a08",
-		soft = "|cff683828",
-		good = "|cff2a5a14",
-		bad = "|cff9a1010",
 	},
 	class = {
 		id = "class",
 		label = L["Class Colours"],
 		fromClass = true,
-		parchment = { 0.24, 0.25, 0.29 },
-		ink = { 0.93, 0.92, 0.88 },
-		inkSoft = { 0.68, 0.67, 0.63 },
-		lead = "|cffe6b85c",
-		soft = "|cffa9a89f",
-		good = "|cff62d862",
-		bad = "|cffff7466",
 	},
 })
 
@@ -549,7 +318,7 @@ local isGrain = setmetatable({}, { __mode = "k" })  -- grain textures, which are
 local tinted = false -- a theme has been applied this session, so there's art to restore
 
 -- Full class colours are too loud across a whole window, Priest white and Rogue yellow above
--- all, so they're mixed with grey and dimmed. The pages stay neutral so text reads the same.
+-- all, so they're mixed with grey and dimmed.
 local function FillClassTints(theme)
 	local _, classFile = UnitClass("player")
 	local color = classFile and RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile]
@@ -563,10 +332,6 @@ local function FillClassTints(theme)
 		return { Part(color.r), Part(color.g), Part(color.b) }
 	end
 	theme.frame, theme.inset, theme.header, theme.button = Tint(0.75), Tint(0.85), Tint(0.90), Tint(0.85)
-	local function Light(value)
-		return math.floor((value * 0.75 + 0.25) * 255 + 0.5)
-	end
-	theme.lead = string.format("|cff%02x%02x%02x", Light(color.r), Light(color.g), Light(color.b))
 end
 
 function Theme.Current()

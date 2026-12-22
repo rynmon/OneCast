@@ -143,7 +143,7 @@ Stats.RefreshIfShown = RefreshIfShown
 -- For events that come in bursts (item data loading, skill lines): one redraw shortly after.
 local refreshPending = false
 function Stats.ScheduleRefresh()
-	if refreshPending or not (frame and frame:IsShown()) then
+	if refreshPending or not (frame and frame:IsShown() or ns.CatchWindow and ns.CatchWindow.IsShown()) then
 		return
 	end
 	refreshPending = true
@@ -932,6 +932,7 @@ function Containers.Loot(containerID)
 	end
 	Add(Session())
 	Add(charDB.lifetime)
+	Stats.SeedBests()
 	for _, l in ipairs(loot) do
 		Stats.BestCatch(l.id, l.quantity, CurrentZone())
 	end
@@ -1175,19 +1176,24 @@ function Stats.SeedBests()
 			end
 		end
 	end
-	if not bests.catch then
+	if not bests.seeded then
+		local seeded = true
 		for _, e in ipairs(charDB.log) do
 			if e.id then
+				if not C_Item.GetItemInfo(e.id) then
+					ns.ItemName(e.id) -- no vendor price before the game has the item: ask, and again at the next catch
+					seeded = false
+				end
 				Stats.BestCatch(e.id, e.quantity, e.zone, e.time)
 			end
 		end
+		bests.seeded = seeded or nil
 	end
 end
 
 local function UpdateBests(zone)
 	local s = Session()
 	local v = Value(Worth(s))
-	Stats.SeedBests() -- the best of the past sessions first, or this one would count as the best yet
 	Best("worth", v.priced and v.auction or v.vendor, zone)
 	if s.activeTime >= BEST_MIN_TIME then
 		Best("rate", PerHour(s), zone)
@@ -1585,6 +1591,7 @@ local function OnLootReady(autoLooted)
 		end
 		s.newFish = (s.newFish or 0) + (ns.Collection.OnCatch(loot, zone) or 0)
 	end
+	Stats.SeedBests() -- the best of the past ones first, or this would count as the best yet
 	for _, l in ipairs(loot) do
 		local why = Stats.NotableReason(l, new[l.id])
 		if why then
@@ -1861,14 +1868,6 @@ local function Append(list, more)
 		list[#list + 1] = entry
 	end
 	return list
-end
-
-local function CountKeys(t)
-	local n = 0
-	for _ in pairs(t) do
-		n = n + 1
-	end
-	return n
 end
 
 local function ItemTotal(items)
@@ -2399,6 +2398,23 @@ local function PlacesFor(itemID)
 	return zones, spots
 end
 
+-- Where each item comes up most, by its rate: itemID -> { name, count, rate }. All in one pass, as a list of
+-- everything you've ever caught needs it.
+function Stats.BestZones()
+	local best = {}
+	for zoneName, z in pairs(charDB.zoneStats) do
+		for id, item in pairs(z.items or {}) do
+			if item.count > 0 then
+				local rate, b = Rate(item.count, z.activeTime), best[id]
+				if not b or (rate or -1) > (b.rate or -1) or (rate or -1) == (b.rate or -1) and item.count > b.count then
+					best[id] = { name = zoneName, count = item.count, rate = rate }
+				end
+			end
+		end
+	end
+	return best
+end
+
 local function PlaceText(place)
 	if not place then
 		return GREY .. "-|r"
@@ -2603,9 +2619,9 @@ local function FarmView(zone)
 
 	if charDB.farmList == "fish" then
 		-- By what an hour of fishing brings in of it, in the zone where it bites best.
-		local rows = SortedItems(charDB.lifetime.items)
+		local rows, zones = SortedItems(charDB.lifetime.items), Stats.BestZones()
 		for _, r in ipairs(rows) do
-			local best = PlacesFor(r.id)[1]
+			local best = zones[r.id]
 			local worth = Stats.CatchWorth(charDB.lifetime, r.id, r.count)
 			local each = worth and worth / math.max(r.count, 1) or 0
 			r.pick = true
@@ -3103,7 +3119,6 @@ local function SetPortrait(f, texture)
 		SetPortraitToTexture(f.portrait, texture)
 	end
 end
-ns.SetPortrait = SetPortrait -- shared with the collection book
 
 -- The game's close button (X) closes its window through the game's panel manager (HideUIPanel),
 -- which an addon's window can't use in combat: "Interface action failed because of an AddOn".
@@ -4545,7 +4560,6 @@ ns.UI = {
 	TryCreate = TryCreate,
 	HasAtlas = HasAtlas,
 	SizedFont = SizedFont,
-	CreateShell = CreateShell,
 	-- A window of OneCast's own, ready to fill: the shell above at a page's size (or `width` and `height`),
 	-- in the middle of the screen and dragged by any part of it. Where a page sits after that is the hub's
 	-- to remember (Hub.Attach).

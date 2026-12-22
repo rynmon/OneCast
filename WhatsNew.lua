@@ -600,7 +600,7 @@ local function CreateWindow()
 	f.nothing:SetTextColor(0.66, 0.66, 0.66)
 	f.nothing:SetText(L["No version mentions that. Try another word."])
 	f.nothing:Hide()
-	f.scroll, f.content, f.notesBar, f.ScrollTo = scroll, content, bar, ScrollTo
+	f.scroll, f.content, f.ScrollTo = scroll, content, ScrollTo
 
 	-- With a controller: the notes as one stop (the game's navigation can't reach a scroll bar
 	-- beside its text). There, the right stick and the D-pad's up and down scroll them.

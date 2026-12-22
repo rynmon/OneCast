@@ -628,7 +628,3 @@ function Feedback.Toggle()
 		Feedback.Show()
 	end
 end
-
-function Feedback.Page()
-	return page
-end

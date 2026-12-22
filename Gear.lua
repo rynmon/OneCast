@@ -150,17 +150,6 @@ function Gear.EquippedBonus()
 	return items, enchants, parts
 end
 
--- The Fishing an enchant on your pole gives (the fishing line's), 0 for none.
-function Gear.PoleEnchant()
-	local _, _, parts = Gear.EquippedBonus()
-	for _, p in ipairs(parts) do
-		if p.slot == MAIN then
-			return p.enchant
-		end
-	end
-	return 0
-end
-
 -- The wardrobe's slots, in the character sheet's order: left column, then right.
 Gear.WARDROBE_SLOTS = {
 	{ slot = 1, name = "Head" }, { slot = 2, name = "Neck" }, { slot = 3, name = "Shoulder" },

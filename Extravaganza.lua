@@ -1279,7 +1279,3 @@ function X.ShowPage()
 		page:Show() -- and paints
 	end
 end
-
-function X.Page()
-	return page
-end

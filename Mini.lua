@@ -399,10 +399,6 @@ function Mini.Hide()
 	end
 end
 
-function Mini.Frame()
-	return frame
-end
-
 function Mini.IsShown()
 	return frame and frame:IsShown() or false
 end
@@ -1122,7 +1118,7 @@ local function DrawGrid(m)
 		Line(false, y, false)
 	end
 	m.middleX = Line(true, cx, true)
-	m.middleY = Line(false, cy, true)
+	Line(false, cy, true)
 end
 
 local function Cursor()

@@ -518,12 +518,6 @@ local function RecipeSellers(spellID)
 	return list
 end
 
-local function ItemLink(itemID)
-	return function()
-		return ns.ItemLink(itemID)
-	end
-end
-
 local function SpellLink(spellID)
 	return function()
 		return C_Spell and C_Spell.GetSpellLink and C_Spell.GetSpellLink(spellID)
@@ -2102,6 +2096,11 @@ function Book.ShowZoneFish(zone, show)
 	if show then
 		state.show = show
 	end
+	-- A search left in the box would hide some of them.
+	state.search = nil
+	if frame then
+		frame.search:SetText("")
+	end
 	if not (frame and frame:IsShown()) then
 		state.view, state.where, state.fishID = "fish", zone, nil
 		Book.Show()
@@ -2225,8 +2224,8 @@ end
 local pending = false
 local events = CreateFrame("Frame")
 events:RegisterEvent("ITEM_DATA_LOAD_RESULT")
-events:SetScript("OnEvent", function()
-	if frame and frame:IsShown() and not pending then
+events:SetScript("OnEvent", function(_, _, _, success)
+	if success and frame and frame:IsShown() and not pending then
 		pending = true
 		C_Timer.After(0.2, function()
 			pending = false

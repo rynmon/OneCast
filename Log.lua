@@ -383,7 +383,6 @@ local function PaintTiles(sum)
 		end
 	end
 	Tile(4, sum.worth > 0 and Stats.ShortGold(sum.worth), L["worth"], worth)
-	local gained = sum.gained > 0 and GREEN .. "+" .. sum.gained .. "|r"
 	Tile(5, timed and sum.worth > 0 and Stats.Rough(Stats.ShortGold(sum.worth / sum.time * 3600), sum.time), L["gold/hr"],
 		L["What it was worth, for each hour of fishing."] .. Stats.RoughNote(sum.time))
 	local best, price = BestCatch(sum)
@@ -547,7 +546,11 @@ local function CreatePage()
 	f.nothing:SetText(L["Nothing caught."])
 
 	f:RegisterEvent("ITEM_DATA_LOAD_RESULT") -- a name or a price that wasn't loaded yet
-	f:SetScript("OnEvent", Log.Refresh)
+	f:SetScript("OnEvent", function(_, _, _, success)
+		if success then
+			Log.Refresh()
+		end
+	end)
 
 	f:Hide()
 	ns.Hub.Attach("log", f)

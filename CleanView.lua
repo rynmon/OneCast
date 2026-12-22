@@ -56,10 +56,6 @@ local function Keep(keep)
 	end
 end
 
-function Clean.Active()
-	return faded
-end
-
 -- Fade the interface out, if the setting's on and nothing stands in the way.
 function Clean.Hide()
 	if not (ns.db and ns.db.cleanView) or faded or lootOpen or InCombatLockdown() then

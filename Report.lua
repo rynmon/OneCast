@@ -363,15 +363,24 @@ function Report.Unshared()
 	return list
 end
 
--- After a catch or getaway: what's new shows quietly, as the Feedback tab's badge.
+-- After a catch or getaway: what's new shows quietly, as the Feedback tab's badge. It goes through all
+-- you've caught, so it waits until the loot is dealt with, once for all who ask.
+local checking = false
 function Report.Check()
 	Report.Forget()
-	if ns.Hub and ns.Hub.UpdateBadges then
-		ns.Hub.UpdateBadges()
+	if checking then
+		return
 	end
-	if Report.RefreshIfShown then
-		Report.RefreshIfShown()
-	end
+	checking = true
+	C_Timer.After(0.5, function()
+		checking = false
+		if ns.Hub and ns.Hub.UpdateBadges then
+			ns.Hub.UpdateBadges()
+		end
+		if Report.RefreshIfShown then
+			Report.RefreshIfShown()
+		end
+	end)
 end
 
 -- Copying the report shares what's in it: `findings`, those it listed when it was written, or every one.

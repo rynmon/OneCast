@@ -218,6 +218,10 @@ function CatchWindow.Show()
 	CatchWindow.Refresh()
 end
 
+function CatchWindow.IsShown()
+	return frame ~= nil and frame:IsShown()
+end
+
 function CatchWindow.Hide()
 	if frame then
 		frame:Hide()

@@ -18,7 +18,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 
 | File | What it holds |
 |---|---|
-| `Themes.lua` | Window themes: tints registered textures (`Theme.Register`, `Theme.Frame`), parchment ink, and each theme's scene (scenery, particles, emblem, Fishing bar water). Forever, the default, never touches a texture |
+| `Themes.lua` | Window themes: tints registered textures (`Theme.Register`, `Theme.Frame`), and each theme's scene (scenery, particles, emblem, Fishing bar water). Forever, the default, never touches a texture |
 | `Camp.lua` | Forever's camp fishing crafts, the Uncommon and Rare Fishing buffs, catches made under them, what those are worth against catches without (`Camp.Compare`), and the Camp page. Whether a recipe is learned comes from the Fishing and Cooking windows, as `Cooking.lua` reads them |
 | `CatchWindow.lua` | The catch window: this session's catch popped out of the stats window, with the stats window's own rows |
 | `Feedback.lua` | `/onecast feedback`: a bug report, an idea, the data report or (in a translated language) a better translation, as copyable text, and the links to paste it at |

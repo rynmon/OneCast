@@ -1145,7 +1145,7 @@ end
 
 -- The catch as a list's entries: { id, name, note, cells = { count, a trunk's chance, worth }, group, child }. What
 -- brings next to nothing goes in one row that opens.
-local function CatchEntries(goal, p)
+local function CatchEntries(p)
 	local entries, little = {}, {}
 	local count, worth = 0, 0
 	for _, r in ipairs(p.rows) do
@@ -1223,7 +1223,7 @@ local function PaintCatch(f, goal, p, fresh)
 	local width = PAGE_WIDTH - 20 - ZONES_WIDTH - PLAN_WIDTH - 2 * EDGE
 	f.catchHeader.text:SetText(goal == "trunks" and (p.trunks.mine and string.format(L["In the %d you've opened"], p.trunks.opened) or L["What a trunk can hold"]) or goal == "new" and L["What you could find"]
 		or goal == "cooking" and L["Fish to cook"] or p.byPools and L["An hour round the pools"] or L["An hour's catch"])
-	local entries = CatchEntries(goal, p)
+	local entries = CatchEntries(p)
 	f.catches:SetEntries(entries, fresh)
 	local y = LIST_TOP + math.min(#entries, #f.catches.rows) * ns.UI.ITEM_HEIGHT + 4
 	y = Note(f.catchNote, #entries == 0 and L["Nothing to list yet."] or nil, R, y, width)

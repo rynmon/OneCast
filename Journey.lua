@@ -1022,8 +1022,9 @@ local function CreateWindow()
 	end
 	-- A swap or a loot fires these in bursts: one refresh for the lot, a moment later.
 	local pending = false
-	events:SetScript("OnEvent", function()
-		if f:IsShown() and not pending then
+	events:SetScript("OnEvent", function(_, event, _, success)
+		local missing = (event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED") and not success
+		if f:IsShown() and not pending and not missing then
 			pending = true
 			C_Timer.After(0.1, function()
 				pending = false
@@ -1234,12 +1235,9 @@ local function PaintGearItem(row, e)
 	row.entry = e
 	row.icon:SetTexture(C_Item.GetItemIconByID(g.id))
 	row.icon:SetDesaturated(false)
-	local name, _, quality = C_Item.GetItemInfo(g.id)
-	if not name and C_Item.RequestLoadItemDataByID then
-		C_Item.RequestLoadItemDataByID(g.id) -- the page repaints when it arrives
-	end
+	local _, _, quality = C_Item.GetItemInfo(g.id)
 	local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-	row.name:SetText((color and color.hex or "|cffffffff") .. (name or g.name or (L["item "] .. g.id)) .. "|r")
+	row.name:SetText((color and color.hex or "|cffffffff") .. ns.ItemName(g.id, g.name) .. "|r") -- repainted when the game has it
 end
 
 local function GearRow(parent, index)
@@ -1457,12 +1455,13 @@ function Journey.GearView(parent)
 	v.note:SetTextColor(0.72, 0.66, 0.55)
 	v.Paint = PaintGearView
 	-- The game loads an item it's asked for a moment later: then its name, quality and bonus show. What
-	-- you put on, or a line used on your pole, moves it to what you have.
+	-- you put on, or a line used on your pole, moves it to what you have. One the game doesn't have
+	-- isn't painted for: that would only ask for it again, for as long as this is open.
 	local pending = false
 	v:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 	v:RegisterEvent("ITEM_DATA_LOAD_RESULT")
-	v:SetScript("OnEvent", function(self)
-		if self:IsVisible() and not pending then
+	v:SetScript("OnEvent", function(self, _, _, success)
+		if success and self:IsVisible() and not pending then
 			pending = true
 			C_Timer.After(0.1, function()
 				pending = false
