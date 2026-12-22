@@ -46,6 +46,7 @@ ns.CHANGELOG = {
 				{ "Extravaganza.", "The page follows the contest: a checklist before, the race while it runs, your result after. It also shows where the schools appear.", open = "contest" },
 				{ "Catch cards.", "They say what the catch is worth, and how often it's caught where you are." },
 				{ "Tooltips.", "A pool leads with what a catch is worth beside open water, a fish says whether it's biting now, and the world map card lists what you've still to catch in the zone." },
+				{ "Pool icon.", "Redrawn, with a plainer version for small sizes so it stays sharp." },
 				{ "Options.", "Search every setting, see which ones you've changed, and put one back to its default. Lures are under Fishing now.", open = "options" },
 				{ "Setup.", "Shorter steps, menus for the long lists, and a last page where you can click anything to change it. Run it again from Options > General.", open = "options:General" },
 				{ "What's new and Feedback.", "Search every version's notes. Feedback goes in three steps: pick, check and copy.", open = "feedback" },

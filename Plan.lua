@@ -676,8 +676,9 @@ local RARELY = 0.67 -- fewer an hour than this is one every two hours or more
 local LITTLE = 0.02 -- a catch bringing less of the hour's worth than this goes in with the others like it
 local LUCK_SHARE, LUCK_COUNT = 0.5, 10 -- one item this much of the worth, and fewer than this an hour, is luck
 local FACT_ROWS, POOL_ROWS = 8, 10
--- What a zone's money comes from: its pools, or open water.
-local POOLS_ICON, OPEN_ICON = "Interface\\AddOns\\OneCast\\Media\\Pool", "Interface\\Icons\\Trade_Fishing"
+-- What a zone's money comes from: its pools, or open water. PoolSmall is Pool drawn plainer, for
+-- a line of text's height, where the big one's detail would only blur.
+local POOLS_ICON, OPEN_ICON = "Interface\\AddOns\\OneCast\\Media\\PoolSmall", "Interface\\Icons\\Trade_Fishing"
 local GREY, GOOD, GOLD, RED = "|cff9d9d9d", "|cff20ff20", "|cffffd100", "|cffff4040"
 local page
 local built      -- the plans on show
@@ -1051,7 +1052,7 @@ end
 -- That as short text with the icon of the better way.
 function Plan.GoldText(zone)
 	local p = Plan.ZoneGold(zone)
-	return p and "|T" .. (p.byPools and POOLS_ICON or OPEN_ICON) .. ":14:14|t " .. string.format(L["%s an hour"], Money(p.value))
+	return p and "|T" .. (p.byPools and POOLS_ICON or OPEN_ICON) .. ":14:14:0:0:64:64:5:59:5:59|t " .. string.format(L["%s an hour"], Money(p.value))
 end
 
 -- And each way as a label and its value, the better one first.

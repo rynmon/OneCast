@@ -235,11 +235,13 @@ local function ShowTip(self)
 			end
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddDoubleLine(L["Still to catch"], tostring(#count.missing), 1, 0.82, 0, 1, 1, 1)
-			for i = 1, math.min(MAX_MISSING, #names) do
+			-- One over is named too: "+1 more" would take the same line.
+			local named = #names > MAX_MISSING + 1 and MAX_MISSING or #names
+			for i = 1, named do
 				GameTooltip:AddLine(names[i], 1, 1, 1)
 			end
-			if #names > MAX_MISSING then
-				GameTooltip:AddLine(string.format(L["+%d more"], #names - MAX_MISSING), 0.62, 0.62, 0.62)
+			if named < #names then
+				GameTooltip:AddLine(string.format(L["+%d more"], #names - named), 0.62, 0.62, 0.62)
 			end
 			if trophies > 0 then
 				GameTooltip:AddDoubleLine(L["Trophies"], tostring(trophies), 0.72, 0.66, 0.55, 1, 1, 1)

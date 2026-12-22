@@ -135,7 +135,7 @@ local function ChoiceRow(parent, index, key, spec)
 		nextButton:SetPoint("RIGHT", -2, 0)
 		prevButton = ns.UI.PageButton(line, "Prev", 22)
 		prevButton:SetPoint("LEFT", line, "RIGHT", -CONTROL - 2, 0)
-		value = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+		value = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		value:SetWordWrap(false)
 		value:SetPoint("RIGHT", nextButton, "LEFT", -4, 0)
 		if spec.list then
@@ -538,7 +538,7 @@ local function Summary()
 	if C and C.Glyph and Value("padFishing") then
 		local button = Value("padButton") or "PAD1"
 		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_EngGizmos_17", L["Controller"],
-			Level(C.Glyph(button, 18)) .. GREY .. L[" casts and reels with your pole on"] .. "|r", 3 }
+			Level(C.Glyph(button, 22)) .. L[" casts and reels with your pole on"], 3 }
 	end
 	local lure = Choice("lureChoice")
 	if lure then
