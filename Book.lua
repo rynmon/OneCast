@@ -123,8 +123,8 @@ local function AllFish()
 end
 
 -- Whether the fish is known to bite in `zone`, or has been caught there.
-local function FoundIn(fish, info, zone)
-	if info.zones[zone] then
+local function FoundIn(fish, zone)
+	if ns.Collection.CaughtIn(fish.id, zone) then
 		return true
 	end
 	for _, z in ipairs(fish.zones or {}) do
@@ -168,8 +168,8 @@ local function Filtered()
 		if (state.cat == "all" or fish.cat == state.cat)
 			and (not state.search or (ns.Search and ns.Search.MatchesFish(fish, state.search))
 				or FishName(fish):lower():find(state.search, 1, true)) then
-			local info = ns.Collection.Get(fish.id)
-			if not state.where or FoundIn(fish, info, state.where) then
+			if not state.where or FoundIn(fish, state.where) then
+				local info = { total = ns.Collection.Total(fish.id) }
 				local caught = info.total > 0
 				local kind = kinds[fish.cat] or { caught = 0, total = 0 }
 				kinds[fish.cat] = kind
@@ -1331,14 +1331,14 @@ end
 
 -- Zones ----------------------------------------------------------------------------------
 
--- One zone's fish: how many are known there and how many you've caught, for the world map.
+-- One zone's fish: how many are known there and how many you've caught, for the world map, and for the
+-- stats window at every cast and catch: so nothing's added up here that isn't needed.
 function Book.ZoneFishCount(zone)
 	local count = { caught = 0, total = 0, missing = {} }
 	for _, fish in ipairs(AllFish()) do
-		local info = ns.Collection.Get(fish.id)
-		if FoundIn(fish, info, zone) then
+		if FoundIn(fish, zone) then
 			count.total = count.total + 1
-			if info.total > 0 then
+			if ns.Collection.HasCaught(fish.id) then
 				count.caught = count.caught + 1
 			else
 				count.missing[#count.missing + 1] = fish

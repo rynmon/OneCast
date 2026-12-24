@@ -77,6 +77,12 @@ function ns.UseLanguage(choice)
 		end
 	end
 	retranslate = {}
+	-- The other languages are done with (a new choice needs a reload): their memory goes back.
+	for code in pairs(ns.LOCALES) do
+		if code ~= ns.locale then
+			ns.LOCALES[code] = nil
+		end
+	end
 end
 
 -- The languages this client can show: its letters come from the game's fonts, so a Latin-script

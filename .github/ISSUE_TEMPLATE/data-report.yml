@@ -11,9 +11,9 @@ body:
     id: report
     attributes:
       label: Report
-      description: The whole text from the report window.
+      description: The code from the Feedback page (the full report works too).
       render: text
-      placeholder: OneCast 0.7.0 data report
+      placeholder: OneCast:H,1,1.4.1,...
     validations:
       required: true
   - type: textarea

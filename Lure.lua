@@ -58,6 +58,7 @@ for _, lure in ipairs(LURES) do
 end
 
 local armed, armedAt          -- the lure a press has set up, not started yet
+local pressed, pressedAt      -- the lure the last press was for, whichever half of it that was
 local casting, castingAt      -- the lure being applied right now
 local appliedAt = 0
 local believedUntil = 0       -- when the last lure should end, if the pole can't tell us
@@ -356,6 +357,7 @@ end
 -- Key-down only sets up the macro: the key may yet be held, or a click dragged off and
 -- cancelled. The key-up half ends the press, so only then can it have failed to start.
 local function Arm(lure, down)
+	pressed, pressedAt = lure, GetTime()
 	if down then
 		return Macro(lure)
 	end
@@ -564,6 +566,8 @@ local function LureForSpell(spellID)
 		return casting
 	elseif armed and armed.spell == spellID then
 		return armed
+	elseif pressed and pressed.spell == spellID and GetTime() - pressedAt <= ARM_TIMEOUT then
+		return pressed -- keys acting on the way down: it starts before the key-up half arms it
 	end
 	return bySpell[spellID]
 end

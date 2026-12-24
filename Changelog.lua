@@ -11,6 +11,26 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.4.1",
+		date = "24 December 2026",
+		title = "Easier data reports",
+		sections = {
+			{ "Improved", {
+				{ "Shorter data reports.", "Your data report is now one short code to copy and paste. Pick Full report to read the same in words. It still holds no character name, realm or guild.", open = "feedback" },
+				{ "Where your report helps most.", "The Feedback page lists zones you've fished that few players have reported on.", open = "feedback" },
+				{ "Sharing again.", "The green dot now also comes back once you've 300 more catches to share, as each one makes the catch rates surer." },
+				{ "A reminder you can put away.", "With plenty to share, the Session page says so in one line. Right-click it to put it away.", open = "session" },
+				{ "Faster stats pages.", "Session, Spots and Records do much less work on each catch when you've a lot of fishing saved." },
+				{ "Faster collection.", "The collection page redraws quicker, the more so the more fishing you've saved.", open = "collection" },
+				{ "Lighter.", "OneCast takes less memory, keeping only the language you use, and does less as you log in." },
+			} },
+			{ "Fixed", {
+				{ "\"Secret\" Bait.", "It could be recorded as a Shiny Bauble. It now goes by its own name." },
+				{ "Finds left out of the report code.", "New lures, fishing foods and unrecognised messages are now in it, and so are the names of new zones in Russian, Chinese and Korean." },
+			} },
+		},
+	},
+	{
 		version = "1.4.0",
 		date = "22 December 2026",
 		title = "New look, achievements",

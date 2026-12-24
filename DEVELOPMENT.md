@@ -104,6 +104,8 @@ Copy this folder to `World of Warcraft\_<forever folder>_\Interface\AddOns\OneCa
 | `stats.lua` | Each catch counted once everywhere it's kept, and still there after a logout |
 | `upgrades.lua` | Saves written by older versions, opened by this one |
 | `pages.lua` | Every page opens and answers the mouse without an error, in every language |
+| `reports.lua` | The data report's code, what counts as shared, and the zones that want reports |
+| `atlas_test.py` | `tools/atlas.py` reads reports as they're pasted (`python3 tests/atlas_test.py`) |
 | `files.lua` | The TOC lists every Lua file, and the tests stay out of the release zip |
 
 - `client.lua` is the pretend game, `widgets.lua` its frames and `items.lua` its items. An event, frame method or CVar they don't know is an error, so a misspelled one fails; a real one OneCast starts using has to be added there.
@@ -118,9 +120,9 @@ Every player-facing string is looked up as `L["English text"]` (`Locale.lua`); a
 The Language setting (Options, General) picks one, or the game's own. Saved settings arrive only after every file has run, so:
 
 - every language's file loads into `ns.LOCALES`, and `L` looks a phrase up each time, in `ns.locale`;
-- while the files run, `L` gives English, and `ns.UseLanguage` sets the language at ADDON_LOADED;
+- while the files run, `L` gives English, and `ns.UseLanguage` sets the language at ADDON_LOADED and lets the other languages' tables go;
 - a table of text built at load (tabs, options, themes, popups) is wrapped in `ns.Retranslate(...)`, which swaps each phrase in it for the language in use at ADDON_LOADED. Fields that are keys (`zone`, `faction`, `key`, `id`, `kind`, `cmd`, `name`) are left alone. A plain string kept at load in a local needs `L[]` where it's shown instead;
-- key binding names are re-set at ADDON_LOADED the same way;
+- key binding names are re-set at ADDON_LOADED the same way, from a list in `OneCast.lua`: a new binding goes on it too;
 - Russian, Chinese and Korean are offered only on clients whose fonts have their letters (`ns.Languages`).
 
 - `python tools/l10n.py wrap` wraps new player-facing strings (safe to rerun after adding text); `unwrapped` lists sentence-like strings it left alone, to look over.
@@ -133,14 +135,14 @@ The Language setting (Options, General) picks one, or the game's own. Saved sett
 
 ## The fishing atlas
 
-Players paste data reports into CurseForge comments. To fold them into the atlas:
+Players paste data reports into CurseForge comments or GitHub's data report form. To fold them into the atlas:
 
 1. Copy the new comments off the page, just as they are (names, "2 hours ago", double spacing and all), into any `.txt` file under `reports/`. Only the new ones are needed: the script adds them to the atlas already in `AtlasData.lua`.
-2. Run `python tools/atlas.py` from the repository root.
-3. Read `reports/summary.md`: what this run added, each zone's verdict against its listed level, the trainers seen, problems (a code cut short in pasting is skipped and named there), and draft "Reported by" credits.
+2. Run `python tools/atlas.py` from the repository root. It fetches the reports on GitHub itself, from issues and their comments (`--offline` leaves them out).
+3. Read `reports/summary.md`: what this run added, each zone's verdict against its listed level, the trainers seen, new finds (lures, foods, drops, messages, zones with no area ID), problems (a code cut short in pasting is named there, and only the report's readable part, if there is one, is used), and draft "Reported by" credits.
 4. Commit `AtlasData.lua` and `tools/atlas-ledger.json` with the release.
 
-The script reads the one-line report code (`OneCast:H,...`, from 1.2.0; its format is described above `Report.Code` in `Report.lua`) and the readable reports of older versions. Reports hold all-time totals, so only each character's newest counts: codes carry a random per-character ID (no name), older reports go by commenter, and one pasted without its commenter by its own content. `tools/atlas-ledger.json` keeps what each character added, so a character's newer report replaces their older one and a report already in is skipped; running the script again with the same reports changes nothing. The 8 players in the atlas from before the ledger (to 23 November 2026) can't be replaced that way: a newer report from one of them is added as a new player. `python tools/atlas.py --rebuild` builds the atlas from `reports/` alone instead, for when every comment is pasted there.
+The script reads the one-line report code (`OneCast:H,...`, from 1.2.0; its format is described above `Report.Code` in `Report.lua`) and the readable reports of older versions. Reports hold all-time totals, so only each character's newest counts: codes carry a random per-character ID (no name), older reports go by commenter, and one pasted without its commenter by its own content. `tools/atlas-ledger.json` keeps what each character added, so a character's newer report replaces their older one and a report already in is skipped; running the script again with the same reports changes nothing. A code split over lines, or with other words after it, is still read: its checksum says where it ends. The 8 players in the atlas from before the ledger (to 23 November 2026) can't be replaced that way: a newer report from one of them is added as a new player. `python tools/atlas.py --rebuild` builds the atlas from `reports/` alone instead, for when every comment is pasted there.
 
 A zone's level changes only when getaways at or above the listed level overrule it (at least two), or a zone with no level has getaways and 10 clean catches above them; anything else is left for you in the summary. `tools/` and `reports/` stay out of the release zip.
 

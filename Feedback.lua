@@ -170,7 +170,8 @@ end
 function Feedback.Text()
 	local draft = Draft()
 	if draft.kind == "data" then
-		return ns.Report and ns.Report.Text() or ""
+		-- The code is all the atlas reads; the full report says the same in words, for you to look over.
+		return ns.Report and (draft.full and ns.Report.Text() or ns.Report.Code()) or ""
 	end
 	local kind = KINDS[draft.kind] or KINDS.bug
 	local body = DraftText(draft):gsub("^%s+", ""):gsub("%s+$", "")
@@ -316,6 +317,15 @@ local function CreateFound(list, i, y)
 end
 
 local function PaintFound(row, entry)
+	row.hint = nil
+	local wanted = entry.wanted
+	if wanted then
+		ns.UI.SetLine(row, wanted.zone, "|cffb8a88c" .. (wanted.reports == 0 and L["No reports yet"]
+			or wanted.reports == 1 and L["1 report so far"] or string.format(L["%d reports so far"], wanted.reports)) .. "|r", nil,
+			string.format(L["You have %d catches here to share. Few players have reported on this zone, so yours would show what it really holds."],
+				wanted.catches))
+		return
+	end
 	local finding = entry.finding
 	local why = WHY[finding.key:match("^journey:%a+") or finding.key:match("^%a+")] or L["New to OneCast"]
 	local detail = finding.detail or finding.text
@@ -334,20 +344,28 @@ local function PaintFinds(f)
 	for _, finding in ipairs(ns.Report and ns.Report.Findings() or {}) do
 		table.insert(unshared[finding.key] and entries or old, { finding = finding, new = unshared[finding.key] })
 	end
-	local new = #entries
+	local new, all = #entries, #entries + #old
+	-- Then the zones few have reported on.
+	for _, wanted in ipairs(ns.Report and ns.Report.WantedZones() or {}) do
+		entries[#entries + 1] = { wanted = wanted }
+	end
 	for _, entry in ipairs(old) do
 		entries[#entries + 1] = entry
 	end
 	f.found:SetEntries(entries)
 	f.foundEmpty:SetShown(#entries == 0)
-	f.count:SetText(#entries == 0 and "" or new > 0 and string.format(L["%d new of %d"], new, #entries)
-		or string.format(L["%s%d, all shared|r"], GREY, #entries))
+	f.count:SetText(all == 0 and "" or new > 0 and string.format(L["%d new of %d"], new, all)
+		or string.format(L["%s%d, all shared|r"], GREY, all))
 end
 
 -- What the report holds, in a line: "1 new find · 4 zones · 36 containers opened".
 local function SummaryText()
 	local new, zones, opened = ns.Report.Summary()
 	local parts = { new == 0 and L["No new finds"] or new == 1 and L["1 new find"] or string.format(L["%d new finds"], new) }
+	local more = ns.Report.MoreCatches()
+	if more > 0 then
+		parts[#parts + 1] = string.format(L["%d catches to share"], more)
+	end
 	if zones > 0 then
 		parts[#parts + 1] = zones == 1 and L["1 zone"] or string.format(L["%d zones"], zones)
 	end
@@ -398,6 +416,8 @@ local function Paint()
 		f.setup:SetChecked(draft.setup and true or false)
 		f.count:SetText(LettersText(text))
 	end
+	f.full:SetShown(data)
+	f.full:SetLabel(L["Show:"], draft.full and L["Full report"] or L["Code only"])
 	f.copy.edit:SetText(Feedback.Text())
 	f.copy.edit:SetCursorPosition(0)
 	for _, row in ipairs(f.links) do
@@ -546,6 +566,22 @@ local function CreatePage()
 	local selectAll = UI.HeaderButton(header)
 	selectAll:SetPoint("RIGHT", -4, 0)
 	selectAll:SetLabel(nil, L["Select all"])
+	f.full = UI.HeaderButton(header)
+	f.full:SetPoint("RIGHT", selectAll, "LEFT", -4, 0)
+	f.full:SetScript("OnClick", function()
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		Draft().full = not Draft().full or nil
+		f.Reset()
+		Paint()
+	end)
+	f.full:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:SetText(Draft().full and L["Show only the code"] or L["Show the full report"])
+		GameTooltip:AddLine(L["The code is one line with everything OneCast needs. The full report says the same in words, so you can read what you're sending."],
+			1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	f.full:SetScript("OnLeave", GameTooltip_Hide)
 	local copy = Box(R)
 	copy:SetPoint("BOTTOMRIGHT", -EDGE, EDGE) -- its top is Paint's: under the summary, when there's one
 	copy.edit:SetScript("OnTextChanged", function(self, userInput)

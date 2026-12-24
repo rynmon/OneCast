@@ -363,6 +363,83 @@ function Report.Unshared()
 	return list
 end
 
+-- More to share: catches since the report was last copied, by zone, as each one makes a zone's rates
+-- surer. MORE_CATCHES of them are worth another report.
+local MORE_CATCHES = 300
+local MANY_FINDS = 3  -- or this many finds, for the session page's reminder
+local ZONE_CATCHES = 10 -- in one zone, to ask for its numbers
+local FEW_REPORTS, MOST_ZONES = 2, 5 -- a zone still wants reports up to this many; zones listed at most
+
+local function NewCatches(zone, z)
+	local shared = Seen().catches
+	return math.max(0, (z.catches or 0) - (shared and shared[zone] or 0))
+end
+
+local waiting -- { finds, catches } not shared yet, as last counted
+
+-- Whether there's something worth sharing: the Feedback tab's dot.
+function Report.Waiting()
+	if not OneCastCharDB then
+		return false
+	end
+	local catches = 0
+	for zone, z in pairs(OneCastCharDB.zoneStats or {}) do
+		catches = catches + NewCatches(zone, z)
+	end
+	waiting = { finds = #Report.Unshared(), catches = catches }
+	return waiting.finds > 0 or catches >= MORE_CATCHES
+end
+
+-- Catches not shared yet, once there are enough to be worth another report; else 0.
+function Report.MoreCatches()
+	Report.Waiting()
+	return waiting and waiting.catches >= MORE_CATCHES and waiting.catches or 0
+end
+
+-- Plenty to share, for the session page's reminder: finds and catches, or nil. Hushed, it stays away
+-- until the report has been copied and there's plenty again. Counted as the tab's dot is, not on
+-- every redraw of the page.
+function Report.Reminder()
+	if not OneCastCharDB or Seen().hushed then
+		return nil
+	end
+	if not waiting then
+		Report.Waiting()
+	end
+	if waiting.finds >= MANY_FINDS or waiting.catches >= MORE_CATCHES then
+		return waiting.finds, waiting.catches
+	end
+end
+
+function Report.Hush()
+	Seen().hushed = true
+end
+
+-- Zones you've fished that few players have reported on, fewest first, with your catches there since
+-- you last shared: { zone, reports, catches } each.
+function Report.WantedZones()
+	local list = {}
+	for zone, z in pairs(OneCastCharDB and OneCastCharDB.zoneStats or {}) do
+		local atlas = ns.Atlas and ns.Atlas.Zone(zone)
+		local reports, catches = atlas and atlas.reports or 0, NewCatches(zone, z)
+		if reports <= FEW_REPORTS and catches >= ZONE_CATCHES then
+			list[#list + 1] = { zone = zone, reports = reports, catches = catches }
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.reports ~= b.reports then
+			return a.reports < b.reports
+		elseif a.catches ~= b.catches then
+			return a.catches > b.catches
+		end
+		return a.zone < b.zone
+	end)
+	for i = #list, MOST_ZONES + 1, -1 do
+		list[i] = nil
+	end
+	return list
+end
+
 -- After a catch or getaway: what's new shows quietly, as the Feedback tab's badge. It goes through all
 -- you've caught, so it waits until the loot is dealt with, once for all who ask.
 local checking = false
@@ -374,6 +451,7 @@ function Report.Check()
 	checking = true
 	C_Timer.After(0.5, function()
 		checking = false
+		waiting = nil -- counted again by the tab's dot, if the window's open
 		if ns.Hub and ns.Hub.UpdateBadges then
 			ns.Hub.UpdateBadges()
 		end
@@ -393,6 +471,11 @@ function Report.MarkShared(findings)
 	for _, f in ipairs(findings or Report.Findings()) do
 		seen.shared[f.key] = true
 	end
+	seen.catches, seen.hushed = {}, nil
+	for zone, z in pairs(OneCastCharDB.zoneStats or {}) do
+		seen.catches[zone] = z.catches
+	end
+	waiting = nil
 	if ns.Hub and ns.Hub.UpdateBadges then
 		ns.Hub.UpdateBadges()
 	end
@@ -453,6 +536,9 @@ end
 --   J,kind,id,how,npc,area,bonus              journey finds: r rank (by cap), s spell, g gear;
 --                                             how is t trainer, v vendor, q quest, l loot, u unseen
 --   D,item,npc,area,count,object              a camp item's drop
+--   L,item,enchant,spell,bonus,area,name      a lure OneCast doesn't know (from 1.4.1, as F and M are)
+--   F,item,spell,bonus,area,name              a fishing food it doesn't know
+--   M,count,id,text                           a fishing message it didn't recognise
 --   X,checksum                                over everything before it
 Report.CODE_VERSION = 1
 local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -497,12 +583,23 @@ local function ReportID()
 	return charDB.reportID
 end
 
+-- Words in any language: + for a space, and :hh for each byte that isn't a letter, a digit or '.
+local function Words(text)
+	text = tostring(text or ""):gsub("[^A-Za-z0-9' ]", function(c)
+		return string.format(":%02x", c:byte())
+	end):gsub(" ", "+")
+	return text
+end
+
 local function Place(zone)
 	local id = zone and AreaID(zone)
-	if id then
-		return B36(id)
-	end
-	return "@" .. tostring(zone or "?"):gsub("[^%w' ]", ""):gsub(" ", "+")
+	return id and B36(id) or "@" .. Words(zone or "?")
+end
+
+-- A message with your own name in it stays out of the report.
+local function NamesYou(text)
+	local name = UnitName and UnitName("player")
+	return type(name) == "string" and name ~= "" and text:lower():find(name:lower(), 1, true) ~= nil
 end
 
 local HOW = { trainer = "t", vendor = "v", quest = "q", loot = "l" }
@@ -591,6 +688,27 @@ function Report.Code()
 	for id, sources in pairs(charDB.campDrops or {}) do
 		for _, d in pairs(sources) do
 			add("D", B36(id), B36(d.npc), Place(d.zone), B36(d.count), d.object and "o" or "")
+		end
+	end
+	local new = charDB.newFinds or {}
+	for _, kind in ipairs({ "lures", "foods" }) do
+		local ids = {}
+		for id in pairs(new[kind] or {}) do
+			ids[#ids + 1] = id
+		end
+		table.sort(ids)
+		for _, id in ipairs(ids) do
+			local f = new[kind][id]
+			if kind == "lures" then
+				add("L", B36(f.item), B36(id), B36(f.spell), B36(f.bonus), Place(f.zone), Words(f.name))
+			else
+				add("F", B36(id), B36(f.spell), B36(f.bonus), Place(f.zone), Words(f.name))
+			end
+		end
+	end
+	for _, m in ipairs(charDB.messagesWhileFishing or {}) do
+		if not NamesYou(m.text) then
+			add("M", B36(m.count), Words(m.id), Words(m.text))
 		end
 	end
 	local body = "OneCast:" .. table.concat(rec, "!")
@@ -693,7 +811,9 @@ function Report.Text()
 		add("")
 		add("Unrecognised fishing messages:")
 		for _, m in ipairs(messages) do
-			add(string.format("- %q x%d (%s%s)", m.text, m.count, m.event, m.id and (", " .. m.id) or ""))
+			if not NamesYou(m.text) then
+				add(string.format("- %q x%d (%s%s)", m.text, m.count, m.event, m.id and (", " .. m.id) or ""))
+			end
 		end
 	end
 	-- The code last: one line that survives a CurseForge comment, for the atlas to read.

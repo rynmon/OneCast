@@ -3,7 +3,7 @@
 ## Notes: One-button fishing for WoW Forever: the same key (or a double right-click) casts and reels.
 ## Author: rynmon
 ## X-License: GPL-3.0
-## Version: 1.4.0
+## Version: 1.4.1
 ## SavedVariables: OneCastDB
 ## SavedVariablesPerCharacter: OneCastCharDB
 ## IconTexture: Interface\Icons\INV_Misc_Fish_68

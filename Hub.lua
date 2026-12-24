@@ -263,7 +263,7 @@ end
 -- A green dot on a tab with something waiting: findings to share, a version not yet read.
 local BADGES = {
 	feedback = function()
-		return ns.Report and #ns.Report.Unshared() > 0
+		return ns.Report and ns.Report.Waiting()
 	end,
 	news = function()
 		return ns.db and ns.db.seenVersion ~= ns.VERSION

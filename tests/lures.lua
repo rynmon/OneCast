@@ -104,9 +104,7 @@ end
 test("two lures with one spell are told apart (keys act on the way up)", function()
 	OneSpellTwoLures("0")
 end)
--- Lure.CastPress only notes which lure it armed on the way up, after the cast has begun: "Secret"
--- Bait is then shown as a Shiny Bauble (the same +25 and 10 minutes).
-T.known("two lures with one spell are told apart (keys act on the way down)", function()
+test("two lures with one spell are told apart (keys act on the way down)", function()
 	OneSpellTwoLures("1")
 end)
 

@@ -295,12 +295,34 @@ function Collection.CaughtAt(itemID, from, to)
 	return n
 end
 
+-- How many all your characters have caught: Get's total without building the rest.
+function Collection.Total(itemID)
+	local entry, total = Store().items[itemID], 0
+	for _, mine in pairs(entry and entry.byChar or {}) do
+		total = total + mine.count
+	end
+	return total
+end
+
 -- Any character has caught it: Get's answer without building the rest, for lists of every fish.
 function Collection.HasCaught(itemID)
 	local entry = Store().items[itemID]
 	if entry then
 		for _, mine in pairs(entry.byChar) do
 			if mine.count > 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Any character has caught it in `zone`: Get's answer for one zone, without adding up the rest.
+function Collection.CaughtIn(itemID, zone)
+	local entry = Store().items[itemID]
+	if entry then
+		for _, mine in pairs(entry.byChar) do
+			if mine.count > 0 and mine.zones[zone] then
 				return true
 			end
 		end

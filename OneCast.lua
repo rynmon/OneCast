@@ -1712,11 +1712,10 @@ events:SetScript("OnEvent", function(_, event, ...)
 			ns.db = db
 			ns.UseLanguage(db.language) -- before anything below builds text
 			-- Key binding names were set as the files ran, in English: now in the language in use.
-			for name, label in pairs(_G) do
-				if type(name) == "string" and name:find("^BINDING_NAME_") and (name:find("ONECAST") or name:find("OneCast"))
-					and type(label) == "string" then
-					_G[name] = L[label]
-				end
+			for _, command in ipairs({ BINDING_COMMAND, "CLICK OneCastApplyLureButton:LeftButton", "ONECAST_TACKLE", "ONECAST_RESTORE",
+				"ONECAST_DONE", "ONECAST_BOOK", "ONECAST_WARDROBE", "ONECAST_JOURNEY", "ONECAST_WINDOW", "ONECAST_COOK" }) do
+				local name = "BINDING_NAME_" .. command
+				_G[name] = L[_G[name]]
 			end
 			-- Settings 1.0 removed for good: gone from the saves.
 			for _, key in ipairs({ "pageTheme", "reportHint", "milestones", "milestonesSeeded", "milestonesOn",

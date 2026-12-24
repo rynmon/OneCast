@@ -1000,20 +1000,30 @@ end
 -- priced (any auction price at all) }. The auction worth is what you'd really get: grey junk
 -- and what can't be auctioned (bound on pickup, quest items) at the vendor's price, the rest at
 -- its auction price, or the vendor's when that's more or there's no auction price.
-local function Value(items)
+-- `prices`, an empty table to begin with, keeps each item's price for the next call it's given to: for
+-- pricing many places at once, as the same fish are in most of them. Never kept longer, as prices move.
+local function Value(items, prices)
 	local v = { vendor = 0, auction = 0, loading = false, unpriced = false, sources = {} }
 	for id, item in pairs(items) do
-		local vendor = VendorPrice(id)
+		local vendor, tradable, ah, source
+		local known = prices and prices[id]
+		if known then
+			vendor, tradable, ah, source = known.vendor, known.tradable, known.ah, known.source
+		else
+			vendor = VendorPrice(id)
+			local _, _, quality, _, _, _, _, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(id)
+			tradable = quality ~= 0 and bindType ~= 1 and bindType ~= 4
+			if tradable then
+				ah, source = AuctionPrice(id)
+			end
+			if prices then
+				prices[id] = { vendor = vendor, tradable = tradable, ah = ah, source = source }
+			end
+		end
 		if vendor then
 			v.vendor = v.vendor + vendor * item.count
 		elseif itemRequests[id] then -- not one the game has no data for, which would load for ever
 			v.loading = true
-		end
-		local _, _, quality, _, _, _, _, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(id)
-		local tradable = quality ~= 0 and bindType ~= 1 and bindType ~= 4
-		local ah, source
-		if tradable then
-			ah, source = AuctionPrice(id)
 		end
 		if ah and ah >= (vendor or 0) then
 			v.auction = v.auction + ah * item.count
@@ -2264,8 +2274,9 @@ function Stats.RateCells(count, rate, copper, seconds)
 end
 
 -- What a set of totals is worth at today's prices: at auction where it's priced, else to a vendor.
-function Stats.WorthNow(totals)
-	local value = Value(Worth(totals))
+-- `prices` as Value's.
+function Stats.WorthNow(totals, prices)
+	local value = Value(Worth(totals), prices)
 	return value.priced and value.auction or value.vendor
 end
 
@@ -2297,11 +2308,11 @@ end
 -- The zones you've fished, the best gold an hour first, then the most fish: { name, totals, rate, gold }.
 -- `all` has those without 5 minutes of fishing too, which have no rates yet, at the end.
 function Stats.ZoneList(all)
-	local list = {}
+	local list, prices = {}, {}
 	for name, z in pairs(charDB.zoneStats) do
 		local rate = Rate(z.catches, z.activeTime)
 		if rate or all and z.catches > 0 then
-			list[#list + 1] = { name = name, totals = z, rate = rate, gold = rate and Stats.WorthNow(z) / z.activeTime * 3600 }
+			list[#list + 1] = { name = name, totals = z, rate = rate, gold = rate and Stats.WorthNow(z, prices) / z.activeTime * 3600 }
 		end
 	end
 	table.sort(list, function(a, b)
@@ -2357,7 +2368,7 @@ end
 
 -- Each spot in a zone, best fish per hour first: { name, icon, cells, spot, zone }.
 local function SpotRows(z, zone)
-	local rows = {}
+	local rows, prices = {}, {}
 	for name, t in pairs(z.spots or {}) do
 		if t.casts > 0 then
 			local topID, topCount
@@ -2369,7 +2380,7 @@ local function SpotRows(z, zone)
 			local rate = PerHour(t)
 			rows[#rows + 1] = { name = name, spot = t, zone = zone, rate = rate,
 				icon = topID and C_Item.GetItemIconByID(topID) or "Interface\\Icons\\INV_Misc_Fish_68",
-				cells = Stats.RateCells(t.catches, rate, Stats.WorthNow(t), t.activeTime) }
+				cells = Stats.RateCells(t.catches, rate, Stats.WorthNow(t, prices), t.activeTime) }
 		end
 	end
 	table.sort(rows, function(a, b)
@@ -2523,6 +2534,11 @@ local function NowView(zone)
 	-- What the fish in your bags would do for your Cooking (Cooking.lua), when there's room.
 	if #stats < STAT_ROWS and ns.Cooking then
 		stats[#stats + 1] = ns.Cooking.SessionRow()
+	end
+
+	-- Plenty to share in a data report, when there's room: a click opens it, a right-click puts it away.
+	if #stats < STAT_ROWS then
+		stats[#stats + 1] = Stats.ReportRow()
 	end
 
 	local rows, listTitle
@@ -3854,6 +3870,8 @@ local function StatRowClick(self, button)
 	local extra = self.extra
 	if extra and extra.click and button == "LeftButton" then
 		extra.click()
+	elseif extra and extra.dismiss and button == "RightButton" then
+		extra.dismiss()
 	end
 end
 
@@ -5289,6 +5307,37 @@ function Stats.LatestRow()
 			else
 				ShowWowhead("item", last.id, name)
 			end
+		end,
+	} }
+end
+
+-- The data report's reminder, once there's plenty in it to share (Report.lua).
+function Stats.ReportRow()
+	local finds, catches
+	if ns.Report then
+		finds, catches = ns.Report.Reminder()
+	end
+	if not finds then
+		return nil
+	end
+	local text = finds == 0 and string.format(L["%d catches to share"], catches)
+		or finds == 1 and L["1 new find"] or string.format(L["%d new finds"], finds)
+	return { L["Data report"], GREEN .. text .. "|r", {
+		tip = function(tooltip)
+			tooltip:SetText(L["Your catches can help everyone"])
+			tooltip:AddLine(L["OneCast learns Forever's real fishing levels and catch rates from players' reports, and you have plenty to add. No names are sent."],
+				1, 1, 1, true)
+			tooltip:AddLine(" ")
+			tooltip:AddLine(L["Click: open your data report"], 0.6, 0.8, 1)
+			tooltip:AddLine(L["Right-click: put this away"], 0.6, 0.8, 1)
+		end,
+		click = function()
+			ns.Feedback.ShowReport()
+		end,
+		dismiss = function()
+			ns.Report.Hush()
+			GameTooltip:Hide()
+			Stats.RefreshIfShown()
 		end,
 	} }
 end

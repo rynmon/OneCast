@@ -320,3 +320,22 @@ test("skill-ups are counted from the session's first cast", function()
 	eq(char.skill.catches, 1, "catches since the skill-up")
 	eq(char.bests.skill.value, 1, "the best session's gain")
 end)
+
+test("the zones are priced the same together as one by one, and their fish counted as the book has them", function()
+	local game = T.Fisher({ saves = assert(loadfile("tests/saves/1.4.0.lua"))(), elapsed = 90000 })
+	local Stats, Book, Collection = game.ns.Stats, game.ns.Book, game.ns.Collection
+	local list = Stats.ZoneList(true)
+	eq(#list, 2, "zones fished")
+	local prices = {}
+	for _, z in ipairs(list) do
+		ok(Stats.WorthNow(z.totals) > 0, z.name .. " is worth something")
+		eq(Stats.WorthNow(z.totals, prices), Stats.WorthNow(z.totals), z.name)
+		local count = Book.ZoneFishCount(z.name)
+		eq(count.caught + #count.missing, count.total, "fish in " .. z.name)
+		for _, fish in ipairs(count.missing) do
+			eq(Collection.Get(fish.id).total, 0, fish.name .. " caught")
+		end
+	end
+	eq(Collection.CaughtIn(I.EEL, "Stranglethorn Vale"), true)
+	eq(Collection.CaughtIn(I.EEL, "Westfall"), false)
+end)

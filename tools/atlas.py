@@ -2,7 +2,10 @@
 reports/*.txt, read and merged into AtlasData.lua (shipped with the addon) and
 reports/summary.md (for you: what's confirmed, what's new, and draft changelog credits).
 
-Usage, from the repository root:  python tools/atlas.py [--rebuild]
+Usage, from the repository root:  python tools/atlas.py [--rebuild] [--offline]
+
+Reports sent as GitHub issues (or in their comments) are fetched by the script itself; --offline
+leaves them out.
 
 Paste comments into any .txt file under reports/ just as they come off the page: names, "2 hours
 ago", double-spaced lines and all. Reads the report code (OneCast:H,...) that 1.2 and later add,
@@ -17,7 +20,7 @@ The players in the atlas from before the ledger (8, to 23 November 2026) can't b
 way; their newer reports are added as new players. --rebuild builds the atlas from reports/ alone
 instead, for when every comment is pasted there.
 """
-import re, os, sys, json, glob, hashlib, datetime
+import re, os, sys, json, glob, hashlib, datetime, urllib.request, urllib.parse
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,10 +58,17 @@ for block in re.finditer(r"\[(\d+)\]\s*=\s*\{(.*?)\n\t\}", levels[:levels.index(
     for name in re.findall(r'"([^"]+)"', body):
         LISTED[name] = int(block.group(1))
 
+def words(token):
+    """Text from a code: + for a space, and :hh for each byte that isn't a letter, digit or '."""
+    out = bytearray()
+    for part in re.findall(r":[0-9a-f]{2}|.", token):
+        out += bytes([int(part[1:], 16)]) if len(part) == 3 else part.replace("+", " ").encode("utf-8")
+    return out.decode("utf-8", "replace")
+
 def zone_key(token):
     """A zone from a code: an area ID in base 36, or @Name+With+Plus."""
     if token.startswith("@"):
-        name = token[1:].replace("+", " ")
+        name = words(token[1:])
         return AREA_OF.get(name, name)
     return b36(token)
 
@@ -67,17 +77,30 @@ def zone_name(key):
 
 # --- Reading the pastes ----------------------------------------------------------------------
 AGO = re.compile(r"^(just now|\d+\s+(second|minute|hour|day|week|month|year)s?\s+ago)$", re.I)
-CODE = re.compile(r"OneCast:H,[0-9A-Za-z.,!@+:\-']+")
+HEADER = re.compile(r"\s*OneCast \S+ data report")
+CODE_START = "OneCast:H,"
+
+def find_code(text):
+    """The report code in `text`, whole: split over lines or with words run on after it, its checksum
+    says where it ends. Returns the code, or None, and whether one was started at all."""
+    at = text.find(CODE_START)
+    if at < 0:
+        return None, False
+    joined = re.sub(r"\s+", "", text[at:])
+    for m in re.finditer("!X,", joined):
+        check = checksum(joined[:m.start()])
+        if joined.startswith(check, m.end()):
+            return joined[:m.end()] + check, True
+    return None, True
 
 def new_report(source, author):
     return {"source": source, "author": author, "id": None, "date": "", "version": "",
-            "zones": {}, "camp": {}, "containers": {}, "journey": [], "drops": []}
+            "zones": {}, "camp": {}, "containers": {}, "journey": [], "drops": [],
+            "lures": [], "foods": [], "messages": []}
 
-def parse_code(code, source, author, problems):
-    body, _, check = code.rpartition("!X,")
-    if not body or checksum(body) != check.strip():
-        problems.append(f"{source}: a report code from {author or 'someone'} didn't add up (cut short or changed in pasting), skipped")
-        return None
+def parse_code(code, source, author):
+    """A report from its code, already checked by find_code."""
+    body = code.rpartition("!X,")[0]
     r = new_report(source, author)
     target = None  # the record I lines belong to
     for rec in body[len("OneCast:"):].split("!"):
@@ -106,6 +129,15 @@ def parse_code(code, source, author, problems):
             target = None
         elif kind == "D":
             r["drops"].append({"item": b36(f[1]), "npc": b36(f[2]), "zone": zone_key(f[3]), "count": b36(f[4]), "object": len(f) > 5 and f[5] == "o"})
+            target = None
+        elif kind == "L":
+            r["lures"].append({"item": b36(f[1]), "enchant": b36(f[2]), "spell": b36(f[3]), "bonus": b36(f[4]), "zone": zone_key(f[5]), "name": words(f[6])})
+            target = None
+        elif kind == "F":
+            r["foods"].append({"item": b36(f[1]), "spell": b36(f[2]), "bonus": b36(f[3]), "zone": zone_key(f[4]), "name": words(f[5])})
+            target = None
+        elif kind == "M":
+            r["messages"].append({"count": b36(f[1]), "id": words(f[2]), "text": words(f[3])})
             target = None
     return r
 
@@ -178,41 +210,88 @@ def parse_text(lines, source, author):
                 r["containers"][int(m.group(2))] = box
     return r
 
+def read_lines(lines, source, problems, author=None):
+    """The reports in some text. In comments pasted from CurseForge, who posted each line is a name,
+    then "2 hours ago" (or "Just now") under it; elsewhere `author` posted it all."""
+    lines = [l.rstrip() for l in lines if l.strip()]
+    comments, current = [], (author, [])  # (who, their lines)
+    for l in lines:
+        if AGO.match(l.strip()) and current[1]:
+            name = current[1].pop().strip()
+            comments.append(current)
+            current = (name, [])
+        else:
+            current[1].append(l)
+    comments.append(current)
+    reports = []
+    for who, said in comments:
+        # A comment can hold several reports: each starts at its "OneCast x data report", or at its
+        # code when that was pasted alone.
+        blocks, coded = [], False
+        for l in said:
+            header, code = HEADER.match(l), CODE_START in l
+            if header or (code and (coded or not blocks)):
+                blocks.append([])
+                coded = False
+            coded = coded or code
+            if blocks:
+                blocks[-1].append(l)
+        for block in blocks:
+            code, started = find_code("\n".join(block))
+            plain = parse_text(block, source, who)
+            if code:
+                r = parse_code(code, source, who)
+                r["plain"] = contribution(plain)
+            else:
+                r = plain
+                if started:
+                    problems.append(f"{source}: a report code from {who or 'someone'} didn't add up (cut short or changed in pasting); "
+                                    + ("only its readable part was used, which has no catch counts" if has_data(r) else "skipped"))
+            if has_data(r):
+                reports.append(r)
+    return reports
+
+def has_data(r):
+    return any(r[k] for k in ("zones", "camp", "containers", "journey", "drops", "lures", "foods", "messages"))
+
 def read_pastes(problems):
     reports = []
     for path in sorted(glob.glob(os.path.join(ROOT, "reports", "*.txt"))):
-        source = os.path.basename(path)
-        lines = [l.rstrip() for l in open(path, encoding="utf-8").read().splitlines()]
-        # Who posted each line: a name, then "2 hours ago" (or "Just now") under it.
-        author, authors = None, []
-        nonblank = [l for l in lines if l.strip()]
-        for i, l in enumerate(nonblank):
-            if AGO.match(l.strip()) and i > 0:
-                author = nonblank[i - 1].strip()
-            authors.append(author)
-        # Split into reports at each "OneCast x data report" (or a bare code).
-        blocks, block, block_author = [], [], None
-        for l, a in zip(nonblank, authors):
-            starts = re.match(r"\s*OneCast \S+ data report", l)
-            if starts and block:
-                blocks.append((block, block_author))
-                block = []
-            if starts or block:
-                if not block:
-                    block_author = a
-                block.append(l)
-            elif CODE.search(l):
-                blocks.append(([l], a))
-        if block:
-            blocks.append((block, block_author))
-        for block, a in blocks:
-            text = "\n".join(block)
-            code = CODE.search(text.replace("\n", "")) if "OneCast:H," in text else None
-            r = parse_code(code.group(0), source, a, problems) if code else None
-            if r is None:
-                r = parse_text(block, source, a)
-            if r["zones"] or r["camp"] or r["containers"] or r["journey"]:
-                reports.append(r)
+        lines = open(path, encoding="utf-8").read().splitlines()
+        reports += read_lines(lines, os.path.basename(path), problems)
+    return reports
+
+# --- Reports on GitHub -------------------------------------------------------------------------
+GITHUB = "https://api.github.com/repos/rynmon/OneCast/"
+BEFORE_LEDGER = "2026-11-24"  # reports from before this are in the atlas, but not in the ledger
+
+def fetch(path, **query):
+    """Every page of a GitHub list. The repository is public: no sign-in needed."""
+    found, page = [], 1
+    while True:
+        url = GITHUB + path + "?" + urllib.parse.urlencode({**query, "per_page": 100, "page": page})
+        request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "atlas-script"})
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            batch = json.load(answer)
+        found += batch
+        if len(batch) < 100:
+            return found
+        page += 1
+
+def read_github(problems, rebuild):
+    """Reports from the data report form, and from any other issue or comment that holds one."""
+    try:
+        posts = [i for i in fetch("issues", state="all") if "pull_request" not in i] + fetch("issues/comments")
+    except (OSError, ValueError) as why:
+        problems.append(f"GitHub's reports couldn't be fetched ({why}): only reports/ was read")
+        return []
+    reports = []
+    for post in posts:
+        if not rebuild and post["created_at"] < BEFORE_LEDGER:
+            continue
+        number = re.search(r"/(\d+)(?:#|$)", post["html_url"])
+        source = "GitHub #" + number.group(1) if number else "GitHub"
+        reports += read_lines((post.get("body") or "").splitlines(), source, problems, (post.get("user") or {}).get("login"))
     return reports
 
 # --- Merging ---------------------------------------------------------------------------------
@@ -453,6 +532,28 @@ def write(players, zones, camp, containers):
     out.append("}")
     open(os.path.join(ROOT, "AtlasData.lua"), "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
 
+def new_finds(chosen):
+    """What the reports found that OneCast may not know, for the summary: camp items' drops, lures,
+    foods, fishing messages, and zones that came by name, with no area ID."""
+    def zone(k):
+        return zone_name(k)
+    lines, seen = [], defaultdict(int)
+    for r in chosen:
+        for d in r["drops"]:
+            seen[f"Item {d['item']} dropped from {'npc ' + str(d['npc']) if d['npc'] else 'a chest or object' if d['object'] else 'somewhere'} in {zone(d['zone'])}"] += d["count"]
+        for l in r["lures"]:
+            seen[f"Lure: {l['name'] or 'no name'} ({l['item']}), +{l['bonus']} Fishing (enchant {l['enchant']}, spell {l['spell']}), in {zone(l['zone'])}"] += 1
+        for f in r["foods"]:
+            seen[f"Fishing food: {f['name'] or 'no name'} ({f['item']}), +{f['bonus']} Fishing (spell {f['spell']}), in {zone(f['zone'])}"] += 1
+        for m in r["messages"]:
+            seen[f"Unrecognised message ({r.get('locale', '?')}{', ' + m['id'] if m['id'] else ''}): {m['text']}"] += m["count"]
+        for k in r["zones"]:
+            if not isinstance(k, int):
+                seen[f"Zone with no area ID: {k} ({r.get('locale') or '?'})"] += 1
+    for what, n in sorted(seen.items()):
+        lines.append(f"- {what}" + (f" x{n}" if n > 1 else ""))
+    return lines
+
 def summary(chosen, zones, camp, containers, trainers, problems, players, run_note):
     """chosen: the reports this run put into the atlas (added or replacing), for the credits."""
     sources = ", ".join(sorted({r["source"] for r in chosen})) or "none"
@@ -467,6 +568,7 @@ def summary(chosen, zones, camp, containers, trainers, problems, players, run_no
     lines += ["", "## Trainers seen", ""]
     for (kind, ident), seen in sorted(trainers.items()):
         lines.append(f"- {'rank up to ' + str(ident) if kind == 'r' else 'spell ' + str(ident)}: " + "; ".join(f"npc {n} in {z}" for n, z in sorted(seen, key=str)))
+    lines += ["", "## New finds in this run", ""] + (new_finds(chosen) or ["None."])
     lines += ["", "## Draft changelog credits", ""]
     for r in sorted(chosen, key=lambda r: (r["author"] or "")):
         if r["author"]:
@@ -479,6 +581,8 @@ def main():
     rebuild = "--rebuild" in sys.argv[1:]
     problems = []
     reports = read_pastes(problems)
+    if "--offline" not in sys.argv[1:]:
+        reports += read_github(problems, rebuild)
     chosen = merge(reports)
     _, _, _, trainers = build(chosen)
     if rebuild:
@@ -494,6 +598,12 @@ def main():
         folded, added, replaced, skipped = [], 0, 0, 0
         for r in chosen:
             who, new = who_of(r), entry(r)
+            if who not in ledger["characters"]:
+                # In already by its readable part alone, when its code couldn't be read: the same report.
+                for other, had in list(ledger["characters"].items()):
+                    if not other.startswith("id:") and r.get("plain") and had["contribution"] == r["plain"]:
+                        ledger["characters"][who] = ledger["characters"].pop(other)
+                        break
             old = ledger["characters"].get(who)
             if old is not None:
                 # Already in: skip it unless it's this character's newer report.
