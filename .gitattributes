@@ -9,5 +9,6 @@
 /.gitattributes export-ignore
 /assets export-ignore
 /DEVELOPMENT.md export-ignore
+/tests export-ignore
 /tools export-ignore
 /reports export-ignore

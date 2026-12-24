@@ -1,14 +1,14 @@
 name: Build and release
 
-# Every push and pull request: syntax-check the Lua and make sure the TOC version has
-# notes in Changelog.lua. Pushing a tag like v0.1.0 also builds OneCast-0.1.0.zip,
-# publishes a GitHub release with it, and uploads it to CurseForge once that's set up
-# (see "Releasing" in DEVELOPMENT.md). Running it by hand (Actions > Run workflow) lists
-# CurseForge's WoW game versions, to find CURSEFORGE_GAME_VERSION_ID.
+# Every push and pull request: syntax-check the Lua, run the tests (tests/) and make sure the
+# TOC version has notes in Changelog.lua. Pushing a tag like v0.1.0 also builds
+# OneCast-0.1.0.zip, publishes a GitHub release with it, and uploads it to CurseForge once
+# that's set up (see "Releasing" in DEVELOPMENT.md). Running it by hand (Actions > Run
+# workflow) lists CurseForge's WoW game versions, to find CURSEFORGE_GAME_VERSION_ID.
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -27,9 +27,17 @@ jobs:
 
       - name: Syntax-check Lua files
         run: |
-          for file in *.lua Locales/*.lua .github/scripts/*.lua; do
+          for file in *.lua Locales/*.lua tests/*.lua tests/saves/*.lua .github/scripts/*.lua; do
             luac5.1 -p "$file"
           done
+
+      - name: Tests
+        run: lua5.1 tests/run.lua
+
+      - name: Tests, with every phrase changed
+        env:
+          ONECAST_PSEUDO: "1"
+        run: lua5.1 tests/run.lua
 
       - name: Translations keep their placeholders and colour codes
         run: python3 tools/l10n.py check
