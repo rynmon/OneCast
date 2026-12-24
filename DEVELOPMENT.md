@@ -93,6 +93,24 @@ Where fish are caught is server-side and not in the client data. `zones` came fr
 
 Copy this folder to `World of Warcraft\_<forever folder>_\Interface\AddOns\OneCast`. New files or a changed TOC need a full game restart; other changes need only `/reload`.
 
+## Tests
+
+`lua5.1 tests/run.lua`, from the repository root, loads the addon into a pretend game and fishes with it. It takes a few seconds, needs only Lua 5.1, and runs on every push; a release needs it to pass. `lua5.1 tests/run.lua lure` runs only the tests with "lure" in their file or name.
+
+| File | What it checks |
+|---|---|
+| `casting.lua` | The cast key, reeling, borrowed keys and settings, combat, the pole and your weapons |
+| `lures.lua` | Lures from the cast key, the tackle box and its key, and the Fishing bonus |
+| `stats.lua` | Each catch counted once everywhere it's kept, and still there after a logout |
+| `upgrades.lua` | Saves written by older versions, opened by this one |
+| `pages.lua` | Every page opens and answers the mouse without an error, in every language |
+| `files.lua` | The TOC lists every Lua file, and the tests stay out of the release zip |
+
+- `client.lua` is the pretend game, `widgets.lua` its frames and `items.lua` its items. An event, frame method or CVar they don't know is an error, so a misspelled one fails; a real one OneCast starts using has to be added there.
+- It goes by what's known of Forever, not by the real client, and shows nothing: how pages look, and anything new in the game, still needs a look in game.
+- After a release, add its saved game to `tests/saves/` (see `tests/old-save.lua`) and its version to `VERSIONS` in `upgrades.lua`.
+- `T.known` marks a bug that's known but not fixed: it's listed without failing the run, and fails once it's fixed, to be made an ordinary `test`.
+
 ## Translations
 
 Every player-facing string is looked up as `L["English text"]` (`Locale.lua`); a phrase with no translation is its English self. `Locales/<lang>.lua` hold the translations for German, French, Spanish (Spain and Mexico), Brazilian Portuguese, Russian, Simplified Chinese and Korean. They were machine-translated and are kept in the repo; corrections from players are welcome.
@@ -128,7 +146,7 @@ A zone's level changes only when getaways at or above the listed level overrule 
 
 ## Releasing
 
-`.github/workflows/release.yml` checks every push and pull request: it syntax-checks the Lua files and makes sure `Changelog.lua` has notes for the TOC's `## Version:`.
+`.github/workflows/release.yml` checks every push and pull request: it syntax-checks the Lua files, runs the tests and makes sure `Changelog.lua` has notes for the TOC's `## Version:`.
 
 To release:
 
