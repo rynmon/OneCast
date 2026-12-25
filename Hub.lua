@@ -1310,10 +1310,7 @@ local function CreateOptions()
 
 	-- The cast key, set right here: click its button, then press the key. It's the game's own
 	-- binding, the one under Key Bindings > OneCast.
-	local KEY_TIP = L["The key that does all of OneCast's fishing: press it to cast, and again when "]
-		.. L["the bobber splashes to reel in.\n\nClick the button, then press the key you want. "]
-		.. L["Shift, Ctrl and Alt combinations and side mouse buttons work too; Escape cancels. "]
-		.. L["It's the same key as Key Bindings > OneCast > Cast / reel."]
+	local KEY_TIP = ns.Onboarding.KeyTip()
 	-- A row that sets a key: its name on the left, and on the right a button that takes the next key pressed.
 	-- `keyText`: the key now, in words, or nil; `cmd`: its chat command, if it has one.
 	local function CaptureRow(key, label, tip, keyText, unbound, cmd, captureOptions)
@@ -1354,14 +1351,10 @@ local function CreateOptions()
 	end
 
 	-- A second key of your own that fishes only while the pole is on, and is itself otherwise.
-	local POLE_KEY_TIP = L["Optional: a second key that casts and reels only while your fishing pole is on. The rest of the time "]
-		.. L["it does what it always does: choose Space, and Space jumps again once your weapons are back on. "]
-		.. L["In a fight it's always back to normal. As it's only OneCast's with the pole on, it can't put your pole on: "]
-		.. L["the cast and reel key does that, and can be another key or left unbound."]
-		.. L["\n\nClick the button, then press the key. Right-click clears it."]
+	local POLE_KEY_TIP = ns.Onboarding.PoleKeyTip()
 	local function PoleKeyRow()
 		return CaptureRow("poleKey", L["Key while your pole is on"], POLE_KEY_TIP, ns.Onboarding.PoleKeyText, L["none"], nil,
-			{ pole = true, unbound = "|cff9d9d9d" .. L["Optional|r"] })
+			{ pole = true, unbound = "|cff9d9d9d" .. L["Not bound|r"] })
 	end
 
 	-- A row that's a button: its name on the left, the button on the right.

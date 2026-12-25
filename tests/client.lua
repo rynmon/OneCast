@@ -881,9 +881,9 @@ local function Game(self)
 	G.SOUNDKIT = setmetatable({}, { __index = function() return 1 end })
 	G.ReloadUI = function() self.reloads = self.reloads + 1 end
 	G.StaticPopupDialogs, G.UISpecialFrames, G.SlashCmdList = {}, {}, {}
-	G.StaticPopup_Show = function(name)
+	G.StaticPopup_Show = function(name, text1, text2, data)
 		assert(G.StaticPopupDialogs[name], "no popup called " .. name)
-		self.popup = name
+		self.popup, self.popupText, self.popupData = name, text1, data
 	end
 	G.StaticPopup_Hide, G.SetItemRef = Nothing, Nothing
 	G.GameTooltip_Hide = function() G.GameTooltip:Hide() end

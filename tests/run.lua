@@ -4,7 +4,7 @@
 --   lua5.1 tests/run.lua lure                only those with "lure" in their file or name
 --   ONECAST_PSEUDO=1 lua5.1 tests/run.lua    with every phrase changed, to show code that leans on English
 
-local FILES = { "casting", "lures", "stats", "upgrades", "reports", "pages", "files" }
+local FILES = { "casting", "keys", "lures", "stats", "upgrades", "reports", "pages", "files" }
 
 assert(_VERSION == "Lua 5.1", "the game runs Lua 5.1, so the tests do too")
 local Client = assert(loadfile("tests/client.lua"), "run the tests from the repository's root: lua5.1 tests/run.lua")("tests/")

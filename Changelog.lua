@@ -11,6 +11,22 @@ local _, ns = ...
 
 ns.CHANGELOG = {
 	{
+		version = "1.4.2",
+		date = "25 December 2026",
+		title = "Better cast key setup",
+		sections = {
+			{ "Improved", {
+				{ "Space without losing your jump.", "Choose a key you already use, like Space, and the setup has it fish only while your pole is on. With the pole off, it does its normal job." },
+				{ "Clearer key setup.", "The setup now asks for one key, then when it should fish: all the time, or only while your pole is on. A line under it says what that key will do." },
+				{ "Asked first in Options.", "Choose a cast key there that the game already uses, and OneCast asks before taking it.", open = "options:Fishing" },
+			} },
+			{ "Fixed", {
+				{ "Clearing the cast key.", "Right-click it, in the setup or in Options, and it's cleared.", open = "options:Fishing" },
+				{ "Keys get their old job back.", "Clear or change your cast key and the old one does what it did before. If Space lost its jump to an older version, clearing it brings the jump back." },
+			} },
+		},
+	},
+	{
 		version = "1.4.1",
 		date = "24 December 2026",
 		title = "Easier data reports",

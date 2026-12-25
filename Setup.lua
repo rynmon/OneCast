@@ -304,50 +304,6 @@ local function ChoiceRow(parent, index, key, spec)
 	return line
 end
 
--- A key chosen by pressing it (Onboarding's button): the cast key, or the one while the pole is on.
-local function KeyRow(parent, index, title, tooltip, labels)
-	local line = RowFrame(parent, index)
-	line:EnableMouse(true)
-	local label = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	label:SetPoint("LEFT", ROW + 8, 0)
-	label:SetJustifyH("LEFT")
-	label:SetWordWrap(false)
-	label:SetText(title)
-	labels.gold = true
-	local button = ns.Onboarding.CaptureButton(line, CONTROL, ROW - 2, RefreshAll, labels)
-	button:SetPoint("RIGHT", -2, 0)
-	label:SetPoint("RIGHT", button, "LEFT", -6, 0)
-	-- With a controller, the stop is a key at the left, in line with the other rows': A presses
-	-- the button, X right-clicks it (clears the key while your pole is on).
-	local stop = CreateFrame("Button", nil, line)
-	stop:SetSize(ROW, ROW)
-	stop:SetPoint("LEFT", 2, 0)
-	stop:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	local icon = stop:CreateTexture(nil, "ARTWORK")
-	icon:SetSize(18, 18)
-	icon:SetPoint("CENTER")
-	icon:SetTexture("Interface\\Icons\\INV_Misc_Key_03")
-	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	stop:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-	stop:SetScript("OnClick", function(_, mouse)
-		button:GetScript("OnClick")(button, mouse)
-	end)
-	Tip(line, title, tooltip)
-	Tip(stop, title, tooltip)
-	button:HookScript("OnEnter", line:GetScript("OnEnter"))
-	button:HookScript("OnLeave", GameTooltip_Hide)
-	if ns.Controller then
-		ns.Controller.NoStop(line)
-		ns.Controller.NoStop(button)
-	end
-	line.button = button
-	function line.Update()
-		button:Refresh()
-	end
-	function line.SetActive() end
-	return line
-end
-
 local function OptionByKey(key)
 	for _, opt in ipairs(ns.OPTIONS or {}) do
 		if opt.key == key then
@@ -413,6 +369,53 @@ local function Panel(parent)
 	edge:SetWidth(2)
 	edge:SetColorTexture(1, 0.82, 0, 0.6)
 	return p
+end
+
+-- One of two answers, only one of them picked: a round button, its name and a line on it. The whole
+-- of it's a click. `picked()` says whether it's this one.
+local RADIO = 54
+local function RadioRow(page, y, title, text, picked, onClick)
+	local line = CreateFrame("Button", nil, page)
+	line:SetPoint("TOPLEFT", 0, y)
+	line:SetSize(INNER, RADIO)
+	line.bg = line:CreateTexture(nil, "BACKGROUND")
+	line.bg:SetAllPoints()
+	line:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	-- The game's art: the ring, and the dot that goes in it.
+	local ring = line:CreateTexture(nil, "ARTWORK")
+	ring:SetSize(18, 18)
+	ring:SetPoint("LEFT", 12, 0)
+	ring:SetTexture("Interface\\Buttons\\UI-RadioButton")
+	ring:SetTexCoord(0, 0.25, 0, 1)
+	local dot = line:CreateTexture(nil, "OVERLAY")
+	dot:SetAllPoints(ring)
+	dot:SetTexture("Interface\\Buttons\\UI-RadioButton")
+	dot:SetTexCoord(0.25, 0.5, 0, 1)
+	local name = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	name:SetWidth(INNER - 42 - 12)
+	name:SetJustifyH("LEFT")
+	name:SetWordWrap(false)
+	name:SetText(title)
+	local about = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	about:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+	about:SetWidth(INNER - 42 - 12)
+	about:SetJustifyH("LEFT")
+	about:SetText(text)
+	name:SetPoint("TOPLEFT", line, "LEFT", 42, ((name:GetStringHeight() or 12) + 4 + (about:GetStringHeight() or 12)) / 2)
+	line:SetScript("OnClick", function()
+		if not picked() then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			onClick()
+		end
+	end)
+	function line:Refresh()
+		local on = picked()
+		dot:SetShown(on)
+		self.bg:SetColorTexture(on and 1 or 0, on and 0.82 or 0, 0, on and 0.12 or 0.3)
+		name:SetTextColor(1, on and 0.82 or 1, on and 0 or 1)
+		about:SetTextColor(on and 0.9 or 0.6, on and 0.9 or 0.6, on and 0.9 or 0.6)
+	end
+	return line
 end
 
 -- A step's top: its icon in a ring, its heading, and a line or two on what it's for, over a rule.
@@ -525,9 +528,11 @@ end
 local function Summary()
 	local lines = {}
 	local key = ns.Onboarding.KeyText()
-	lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Key_03", L["Cast and reel key"],
-		key and (WHITE .. key .. "|r") or (GREY .. L["not bound"] .. "|r"), 2 }
 	local pole = ns.Onboarding.PoleKeyText()
+	if key or not pole then
+		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Key_03", L["Cast and reel key"],
+			key and (WHITE .. key .. "|r") or (GREY .. L["not bound"] .. "|r"), 2 }
+	end
 	if pole then
 		lines[#lines + 1] = { "Interface\\Icons\\INV_Fishingpole_02", L["Key while your pole is on"], WHITE .. pole .. "|r", 2 }
 	end
@@ -566,7 +571,7 @@ end
 local HEADINGS = { "Welcome to OneCast", "Your cast key", "Controller", "Fishing", "Make it yours", "You're all set" }
 local NAMES = { "Welcome", "Cast key", "Controller", "Fishing", "Look", "Done" }
 -- SECTIONS: the steps' section headers below, here so they go to translators.
-local SECTIONS = { "Other ways to fish", "Fishing button", "Pole and gear", "Your lure", "While fishing", "Loot and bags",
+local SECTIONS = { "When should this key fish?", "Other ways to fish", "Fishing button", "Pole and gear", "Your lure", "While fishing", "Loot and bags",
 	"Look", "General", "Alerts" }
 -- l10n: end
 
@@ -598,25 +603,42 @@ local STEPS = {
 			return L["Press it to cast. When the bobber splashes, press it again to reel in. "]
 		end,
 		build = function(page, y)
+			local Key = ns.Onboarding
 			local holder = Panel(page)
 			holder:SetPoint("TOPLEFT", 0, y)
-			holder:SetSize(INNER, 96)
-			local big = ns.Onboarding.CaptureButton(holder, 340, 44, RefreshAll, {
-				gold = true,
+			holder:SetSize(INNER, 92)
+			local big = Key.CaptureButton(holder, 340, 44, RefreshAll, {
+				main = true, gold = true,
 				unbound = L["Click, then press a key"],
-				bound = function(text) return L["Your key: "] .. WHITE .. text .. "|r  " .. GREY .. L["(change)|r"] end,
 			})
 			big:SetPoint("TOP", 0, -14)
 			big:SetNormalFontObject("GameFontNormalLarge")
 			big:SetHighlightFontObject("GameFontHighlightLarge")
-			page.capture = big
 			local hint = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 			hint:SetPoint("TOP", big, "BOTTOM", 0, -10)
 			hint:SetTextColor(0.62, 0.62, 0.62)
-			hint:SetText(L["A Shift, Ctrl or Alt combination or a side mouse button works too."])
-			return y - 96 - 16
+			hint:SetText(L["Click to change it, right-click to clear it. Side mouse buttons work too."])
+			page.capture = big
+			y = Section(page, y - 92 - 14, "When should this key fish?")
+			page.when = {}
+			for i, choice in ipairs({
+				{ "always", L["All the time"], L["Puts your pole on for you, then casts. Best for a key you don't use for anything else."] },
+				{ "pole", L["Only while my pole is on"], L["With your pole off, the key does its normal job. Best for a key you already use, like Space."] },
+			}) do
+				page.when[i] = RadioRow(page, y, choice[2], choice[3], function()
+					return Key.When(big) == choice[1]
+				end, function()
+					Key.SetWhen(big, choice[1])
+					RefreshAll()
+				end)
+				y = y - RADIO - 4
+			end
+			-- What that comes to for the key chosen: room for two lines.
+			page.keyNote = Text(page, y - 8, "", "GameFontHighlight")
+			page.keyNote:SetTextColor(1, 0.82, 0)
+			return y - 8 - 32 - 8
 		end,
-		rows = { "#Other ways to fish", "poleKey", "doubleClick" } },
+		rows = { "#Other ways to fish", "doubleClick" } },
 	{ icon = "Interface\\Icons\\INV_Misc_EngGizmos_17",
 		subtitle = function()
 			local text = L["Playing with a controller? Choose the button that fishes while your pole is on: "]
@@ -786,13 +808,6 @@ local KEY_ROWS = {
 					ns.Mini.MoveNewCatchCard()
 				end
 			end } })
-	end,
-	poleKey = function(page, index)
-		return KeyRow(page, index, L["Key while your pole is on"],
-			L["Optional: a second key that casts and reels only while your fishing pole is on. The rest of the time "]
-				.. L["it does what it always does: choose Space, and Space jumps again once your weapons are back on. "]
-				.. L["\n\nClick the button, then press the key. Right-click clears it."],
-			{ pole = true, unbound = GREY .. L["Optional|r"] })
 	end,
 }
 
@@ -995,6 +1010,10 @@ local function CreateWindow()
 		end
 		if page.capture then
 			page.capture:Refresh()
+			for _, line in ipairs(page.when) do
+				line:Refresh()
+			end
+			page.keyNote:SetText(ns.Onboarding.MainKeyNote() or "")
 		end
 		if page.padText then
 			page.padText:SetText(PadText())

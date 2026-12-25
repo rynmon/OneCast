@@ -61,7 +61,7 @@ Each cast and reel is still one hardware press; nothing is automated.
 | `Search.lua` | One search across catches, zones, pools, recipes, gear, ranks and settings |
 | `Controller.lua` | Controller support: the fishing and window buttons, window navigation in the gamepad interface, button icons and rumble |
 | `CleanView.lua` | "Hide the game's interface while fishing": UIParent faded (never hidden: that taints Blizzard's frames), OneCast's own frames and the tooltips kept |
-| `Onboarding.lua` | The cast key capture, bound with the game's own `SetBinding`, and the key while your pole is on |
+| `Onboarding.lua` | The cast key capture, bound with the game's own `SetBinding`, and the key while your pole is on. What a key did before is kept in `keyBefore` (saved for the account or the character, as the binding set in use is) and given back when it's cleared or changed |
 | `Setup.lua` | The setup window: a few steps on first install (and from Options > General), its rows built from the same settings as the Options page |
 | `Bobber.lua` | The light beam on your bobber, drawn on the nameplate the game gives the soft-interact target |
 | `Media/*.tga` | Button glyphs: white with a dark outline, tinted gold in game. `Pool.tga` is a full-colour icon: a zone's money comes from its pools |
@@ -100,6 +100,7 @@ Copy this folder to `World of Warcraft\_<forever folder>_\Interface\AddOns\OneCa
 | File | What it checks |
 |---|---|
 | `casting.lua` | The cast key, reeling, borrowed keys and settings, combat, the pole and your weapons |
+| `keys.lua` | Choosing and clearing the cast key and the one for your pole, and other keys getting their jobs back |
 | `lures.lua` | Lures from the cast key, the tackle box and its key, and the Fishing bonus |
 | `stats.lua` | Each catch counted once everywhere it's kept, and still there after a logout |
 | `upgrades.lua` | Saves written by older versions, opened by this one |
