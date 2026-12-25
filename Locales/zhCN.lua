@@ -1,6 +1,7 @@
 -- OneCast in zhCN. Written with tools/l10n.py
 -- (apply); a phrase not here stays English. Corrections welcome.
 local _, ns = ...
+if not ns.WantLocale("zhCN") then return end
 local L = {}
 ns.LOCALES["zhCN"] = L
 

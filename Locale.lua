@@ -1,17 +1,51 @@
 -- OneCast's translations. Every player-facing string is looked up as L["English text"]; a phrase
 -- with no translation in the language in use is its English self, so nothing can go missing.
--- Each language's file (Locales/) puts its phrases in ns.LOCALES. All of them load, so OneCast's
--- Language setting can pick any. The setting is saved, and saved settings only arrive after every
--- file has run (ADDON_LOADED), so:
--- - L looks the phrase up each time rather than once at load;
--- - while the files run, L gives English. Text kept in a table at load (labels, tab names) is then
---   its English phrase, and is looked up again, L[text], where it's shown. Looking up a phrase that's
---   already translated gives it back unchanged, so a second L[] never hurts.
+-- With LoadSavedVariablesFirst in the TOC, OneCastDB is already loaded before the locale files
+-- run, so only the language this session will use populates ns.LOCALES (none on English clients
+-- using the default). While the files run, L gives English; UseLanguage switches to the target
+-- language at ADDON_LOADED and retranslates load-time tables.
 
 local _, ns = ...
 
 -- Clients that read another language's phrases.
 local SHARED = { esMX = "esES", enGB = "enUS" }
+
+-- The languages this client can show: its letters come from the game's fonts, so a Latin-script
+-- client can't draw Russian, Chinese or Korean (they'd come out blank), while those clients' fonts
+-- also hold Latin letters.
+local LATIN = { "enUS", "deDE", "frFR", "esES", "ptBR" }
+local OWN_SCRIPT = { ruRU = true, zhCN = true, zhTW = "zhCN", koKR = true }
+function ns.Languages()
+	local list = {}
+	for _, code in ipairs(LATIN) do
+		list[#list + 1] = code
+	end
+	local client = GetLocale()
+	local own = OWN_SCRIPT[client]
+	if own then
+		list[#list + 1] = own == true and client or own
+	end
+	return list
+end
+
+local function ResolveLocale(choice)
+	-- Settings are shared by the account: Russian picked on a Russian client mustn't come out blank
+	-- on an English one, so only a language this client can show is used.
+	if choice and choice ~= "" then
+		for _, code in ipairs(ns.Languages()) do
+			if code == choice then
+				return choice
+			end
+		end
+	end
+	return SHARED[GetLocale()] or GetLocale()
+end
+
+-- The language this session will load (nil-safe on a first install, before OneCastDB exists).
+local wanted = ResolveLocale(type(OneCastDB) == "table" and OneCastDB.language or nil)
+function ns.WantLocale(code)
+	return code == wanted
+end
 
 ns.LOCALES = {}
 ns.locale = "enUS" -- until ADDON_LOADED (UseLanguage)
@@ -59,14 +93,9 @@ end
 -- The language OneCast speaks: the setting's choice, or "" for the game's own. Once, at
 -- ADDON_LOADED, before anything shows.
 function ns.UseLanguage(choice)
-	-- Settings are shared by the account: Russian picked on a Russian client mustn't come out blank
-	-- on an English one, so only a language this client can show is used.
-	local showable = false
-	for _, code in ipairs(ns.Languages()) do
-		showable = showable or code == choice
-	end
-	if showable and (choice == "enUS" or ns.LOCALES[choice]) then
-		ns.locale = choice
+	local resolved = ResolveLocale(choice)
+	if resolved == "enUS" or ns.LOCALES[resolved] then
+		ns.locale = resolved
 	else
 		ns.locale = SHARED[GetLocale()] or GetLocale()
 	end
@@ -83,24 +112,6 @@ function ns.UseLanguage(choice)
 			ns.LOCALES[code] = nil
 		end
 	end
-end
-
--- The languages this client can show: its letters come from the game's fonts, so a Latin-script
--- client can't draw Russian, Chinese or Korean (they'd come out blank), while those clients' fonts
--- also hold Latin letters.
-local LATIN = { "enUS", "deDE", "frFR", "esES", "ptBR" }
-local OWN_SCRIPT = { ruRU = true, zhCN = true, zhTW = "zhCN", koKR = true }
-function ns.Languages()
-	local list = {}
-	for _, code in ipairs(LATIN) do
-		list[#list + 1] = code
-	end
-	local client = GetLocale()
-	local own = OWN_SCRIPT[client]
-	if own then
-		list[#list + 1] = own == true and client or own
-	end
-	return list
 end
 
 -- Each language's name, in that language.

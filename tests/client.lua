@@ -974,6 +974,12 @@ function Client.new(options)
 	if self.prepare then
 		self.prepare(self.env)
 	end
+	local savesFirst = self.toc.fields.LoadSavedVariablesFirst == "1"
+	if savesFirst then
+		for name, value in pairs(options.saves or {}) do
+			self.env[name] = Client.Reload(value)
+		end
+	end
 	self.ns = {}
 	for _, file in ipairs(self.toc.files) do
 		local chunk = Source(self.dir, file)
@@ -983,15 +989,24 @@ function Client.new(options)
 	-- text a player sees, shows itself.
 	if self.pseudo and not options.locale and self.ns.LOCALES then
 		self.locale = "pseudo"
+		local source = self.ns.LOCALES.deDE
+		if not source then
+			local temp = { LOCALES = {}, WantLocale = function() return true end }
+			local chunk = Source(self.dir, "Locales/deDE.lua")
+			setfenv(chunk, self.env)(ADDON, temp)
+			source = temp.LOCALES.deDE
+		end
 		local pseudo = {}
-		for phrase in pairs(self.ns.LOCALES.deDE) do
+		for phrase in pairs(source) do
 			pseudo[phrase] = "<" .. phrase .. ">"
 		end
 		self.ns.LOCALES.pseudo = pseudo
 	end
-	-- The saves arrive once every file has run.
-	for name, value in pairs(options.saves or {}) do
-		self.env[name] = Client.Reload(value)
+	-- The saves arrive once every file has run, unless LoadSavedVariablesFirst loaded them above.
+	if not savesFirst then
+		for name, value in pairs(options.saves or {}) do
+			self.env[name] = Client.Reload(value)
+		end
 	end
 	return self
 end

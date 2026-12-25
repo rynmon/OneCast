@@ -263,6 +263,65 @@ test("casts on a client in another language", function()
 	eq(game.env.OneCastCharDB.session.catches, 1, "catches")
 end)
 
+test("a saved language loads only that language's phrases", function()
+	local english = T.Login({ locale = "enUS" })
+	eq(english.ns.locale, "enUS")
+	eq(next(english.ns.LOCALES), nil, "no translation table loaded for default English")
+
+	local german = T.Login({ locale = "enUS", saves = { OneCastDB = { language = "deDE" } } })
+	eq(german.ns.locale, "deDE")
+	eq(german.ns.L["Larger text"], "Größerer Text")
+	eq(german.ns.LOCALES.frFR, nil, "unused languages aren't loaded")
+
+	local unshowable = T.Login({ locale = "enUS", saves = { OneCastDB = { language = "ruRU" } } })
+	eq(unshowable.ns.locale, "enUS", "a script this client can't draw falls back to the game's")
+end)
+
+test("a controller's triggers lend the fishing button without a pole, and idle frames stay hidden without a pad", function()
+	local buttons = { false, false }
+	local names = { "PADLTRIGGER", "PADRTRIGGER" }
+	local game = T.Login({
+		gamepad = false,
+		bindings = { PAD1 = "JUMP" },
+		prepare = function(G)
+			G.C_GamePad.GetDeviceMappedState = function() return { buttonCount = 2, buttons = buttons } end
+			G.C_GamePad.ButtonIndexToBinding = function(i) return names[i + 1] end
+		end,
+	})
+	-- Without a controller, no OnUpdate frame is running.
+	local activeUpdaters = 0
+	for _, f in ipairs(game.frames) do
+		if f.__scripts.OnUpdate and f:IsVisible() then
+			activeUpdaters = activeUpdaters + 1
+		end
+	end
+	eq(activeUpdaters, 0, "no idle OnUpdate without a controller")
+
+	-- Connecting a controller wakes the watcher; holding both triggers lends PAD1 to put the pole on.
+	game.gamepad = true
+	game:Fire("GAME_PAD_CONNECTED")
+	game:Wait(0.1)
+	eq(game:Bound("PAD1"), "JUMP", "without triggers")
+	buttons[1], buttons[2] = true, true
+	game:Wait(0.1)
+	eq(game:Bound("PAD1"), "CLICK OneCastButton:LeftButton", "with both triggers held")
+	buttons[2] = false
+	game:Wait(0.1)
+	eq(game:Bound("PAD1"), "JUMP", "after releasing a trigger")
+
+	-- Disconnecting hides the polling frame again.
+	game.gamepad = false
+	game:Fire("GAME_PAD_DISCONNECTED")
+	game:Wait(0.1)
+	activeUpdaters = 0
+	for _, f in ipairs(game.frames) do
+		if f.__scripts.OnUpdate and f:IsVisible() then
+			activeUpdaters = activeUpdaters + 1
+		end
+	end
+	eq(activeUpdaters, 0, "polling frame hides again after disconnect")
+end)
+
 -- The weapons -------------------------------------------------------------------------------
 
 test("your weapons go back on after fishing", function()

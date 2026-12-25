@@ -49,8 +49,17 @@ Controller.STARTS = {
 	{ "off", L["Off"] },
 }
 
+local BUTTON_BY_KEY, START_BY_ID = {}, {}
+for _, entry in ipairs(Controller.BUTTONS) do
+	BUTTON_BY_KEY[entry[1]] = entry
+end
+for _, entry in ipairs(Controller.STARTS) do
+	START_BY_ID[entry[1]] = entry
+end
+
 local told = {}          -- OneCast's windows the gamepad interface has been told about
 local startHeld = false  -- the triggers are held, and the fishing button puts the pole on
+local SyncActive         -- keeps the polling frame hidden when no controller is active
 -- One of OneCast's windows: told to the game, or named as OneCast's own.
 local function IsOurs(frame)
 	if not frame then
@@ -90,6 +99,10 @@ function Controller.Active()
 	return false
 end
 
+local function IsFrameVisible(frame)
+	return frame and frame.IsVisible and frame:IsVisible()
+end
+
 -- The gamepad interface has a window focused: its own navigation owns the buttons. Its own
 -- flag isn't enough: when another addon's error interrupts the game closing a window, the flag
 -- stays set with nothing on screen. So the focused window has to be there too.
@@ -99,13 +112,19 @@ local function WindowFocused()
 		return false
 	end
 	local focused = manager.focusedFrame
-	local ok, visible = pcall(function()
-		return focused and focused.IsVisible and focused:IsVisible()
-	end)
+	if not focused then
+		return false
+	end
+	local ok, visible = pcall(IsFrameVisible, focused)
 	return ok and visible == true
 end
 
 local function Valid(key, list)
+	if list == Controller.BUTTONS then
+		return key and BUTTON_BY_KEY[key] or nil
+	elseif list == Controller.STARTS then
+		return key and START_BY_ID[key] or nil
+	end
 	for _, entry in ipairs(list) do
 		if entry[1] == key then
 			return entry
@@ -317,7 +336,11 @@ function Controller.Update()
 	held = false
 	local wasGiven = given
 	given = {}
-	local key = Controller.Active() and Controller.FishingKey()
+	local active = Controller.Active()
+	if active and SyncActive then
+		SyncActive(true)
+	end
+	local key = active and Controller.FishingKey()
 	-- While a line is out, the reel bindings (OneCast.lua) have the keys.
 	if not key or (ns.IsFishing and ns.IsFishing()) or WindowFocused() then
 		return
@@ -389,6 +412,9 @@ function Controller.WindowShown(frame, popup)
 		return
 	end
 	told[frame] = true
+	if SyncActive then
+		SyncActive(true)
+	end
 	Controller.ApplyNoStops()
 	Controller.UpdateGlyphs(not popup and frame or nil)
 	pcall(manager.FrameShown, manager, frame, popup and true or false)
@@ -927,8 +953,13 @@ end
 -- The game's gamepad interface binds the triggers itself (to move between open windows) and
 -- sets its bindings again whenever its own state changes, and the latest binding wins. So a
 -- binding of OneCast's is checked, and claimed back if the game has taken it.
+local clickActions = {}
 local function Claim(bindOwner, key, buttonName)
-	local want = "CLICK " .. buttonName .. ":LeftButton"
+	local want = clickActions[buttonName]
+	if not want then
+		want = "CLICK " .. buttonName .. ":LeftButton"
+		clickActions[buttonName] = want
+	end
 	local ok, action = pcall(GetBindingAction, key, true)
 	if not ok or action ~= want then
 		SetOverrideBindingClick(bindOwner, true, key, buttonName, "LeftButton")
@@ -1031,6 +1062,8 @@ local function UpdateContext()
 		for key, b in pairs(pageButtons) do
 			SetOverrideBindingClick(navOwner, true, key, b:GetName(), "LeftButton")
 		end
+	else
+		wheelOwed = 0
 	end
 end
 
@@ -1325,8 +1358,7 @@ end
 local startOwner = CreateFrame("Frame", "OneCastControllerStartBindings", UIParent)
 local buttonIndex -- binding name -> place in the mapped state's buttons
 
--- The controller's buttons held now, by binding name ("PADLTRIGGER"), or nil if unreadable.
-function Controller.HeldButtons()
+local function MappedButtons()
 	if not (C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.ButtonIndexToBinding) then
 		return nil
 	end
@@ -1345,27 +1377,40 @@ function Controller.HeldButtons()
 			end
 		end
 	end
-	local held = {}
+	return state.buttons
+end
+
+-- The controller's buttons held now, by binding name ("PADLTRIGGER"), or nil if unreadable.
+-- Passing a table reuses it instead of allocating a new one.
+function Controller.HeldButtons(out)
+	local buttons = MappedButtons()
+	if not buttons then
+		return nil
+	end
+	local pressed = out and wipe(out) or {}
 	for name, at in pairs(buttonIndex) do
-		if state.buttons[at] == true then
-			held[name] = true
+		if buttons[at] == true then
+			pressed[name] = true
 		end
 	end
-	return held
+	return pressed
 end
 
 local function TriggersHeld()
-	local start = ns.db and ns.db.padStart or "both"
-	local held = Controller.HeldButtons()
-	if not held then
+	local buttons = MappedButtons()
+	if not buttons then
 		return false
 	end
+	local start = ns.db and ns.db.padStart or "both"
 	if start == "both" then
-		return held.PADLTRIGGER and held.PADRTRIGGER or false
+		local lt, rt = buttonIndex.PADLTRIGGER, buttonIndex.PADRTRIGGER
+		return (lt and buttons[lt] == true and rt and buttons[rt] == true) or false
 	elseif start == "left" then
-		return held.PADLTRIGGER or false
+		local lt = buttonIndex.PADLTRIGGER
+		return (lt and buttons[lt] == true) or false
 	elseif start == "right" then
-		return held.PADRTRIGGER or false
+		local rt = buttonIndex.PADRTRIGGER
+		return (rt and buttons[rt] == true) or false
 	end
 	return false
 end
@@ -1390,8 +1435,8 @@ function Controller.WatchStart(elapsed)
 		return
 	end
 	sinceStart = 0
-	local want = Controller.Active() and Controller.FishingKey() and Controller.StartPrefix()
-		and not InCombatLockdown() and not (ns.HasFishingPole and ns.HasFishingPole())
+	local want = not InCombatLockdown() and Controller.Active() and Controller.FishingKey() and Controller.StartPrefix()
+		and not (ns.HasFishingPole and ns.HasFishingPole())
 		and not (ns.IsFishing and ns.IsFishing()) and not WindowFocused()
 	SetStart(want and TriggersHeld() and true or false)
 end
@@ -1399,37 +1444,48 @@ end
 -- /onecast pad watch: for ten seconds, each controller button as it's pressed, as the game
 -- reports it. To see what a controller's triggers are called, and whether they're read at all.
 local watchUntil
+local watchedNow, watchedLast = {}, {}
+local events = CreateFrame("Frame")
+events:Hide() -- shown only while a controller is active or /onecast pad watch is running
+
 function Controller.Watch()
-	if not Controller.HeldButtons() then
+	if not MappedButtons() then
 		ns.Print(L["controller watch: the game isn't reporting a controller's buttons."])
 		return
 	end
 	watchUntil = GetTime() + 10
+	wipe(watchedLast)
+	events:Show()
 	ns.Print(L["controller watch: press buttons for the next 10 seconds, the triggers too."])
 end
 
-local watchedLast = {}
+local activeLook, activeNow = 0, false
+
 local function WatchTick()
 	if not watchUntil then
 		return
 	end
 	if GetTime() > watchUntil then
 		watchUntil = nil
+		wipe(watchedLast)
+		events:SetShown(activeNow)
 		ns.Print(L["controller watch: done."])
 		return
 	end
-	local held = Controller.HeldButtons() or {}
-	for name in pairs(held) do
+	local pressed = Controller.HeldButtons(watchedNow)
+	if not pressed then
+		pressed = wipe(watchedNow)
+	end
+	for name in pairs(pressed) do
 		if not watchedLast[name] then
 			ns.Print(string.format(L["pressed %s (%s) | Shift: %s, Ctrl: %s"], name, Controller.Glyph(name, 20),
 				IsShiftKeyDown() and "down" or "up", IsControlKeyDown() and "down" or "up"))
 		end
 	end
-	watchedLast = held
+	watchedLast, watchedNow = pressed, watchedLast
 end
 
 -- Events -------------------------------------------------------------------------------------
-local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
@@ -1437,18 +1493,43 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:RegisterEvent("UPDATE_BINDINGS")
 -- Each only if this client has it: an unknown event's name is an error.
 for _, name in ipairs({ "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "GAME_PAD_ACTIVE_CHANGED",
-	"GAME_PAD_CONFIGS_CHANGED", "PLAYER_SOFT_INTERACT_CHANGED", "INPUT_DEVICE_INTERFACE_TRANSITION" }) do
+	"GAME_PAD_CONFIGS_CHANGED", "PLAYER_SOFT_INTERACT_CHANGED", "INPUT_DEVICE_INTERFACE_TRANSITION",
+	"CVAR_UPDATE" }) do
 	if ns.RegisterAnyEvent then
 		ns.RegisterAnyEvent(events, { name })
 	end
 end
+
+SyncActive = function(skipUpdate)
+	local now = Controller.Active()
+	if now ~= activeNow then
+		activeNow = now
+		if not now then
+			-- Put down: legends away, and every button back to the game.
+			Controller.UpdateLegend(nil)
+			Controller.UpdateMiniLegend(nil)
+			if adjustOn and not InCombatLockdown() then
+				ClearOverrideBindings(adjustOwner) -- the D-pad back to the game
+				adjustOn, padHeld = nil, nil
+			end
+			UpdateContext() -- and X, the bumpers and the triggers
+			SetStart(false)
+			if not skipUpdate then
+				Controller.Update()
+			end
+		end
+	end
+	events:SetShown(activeNow or watchUntil ~= nil)
+end
+
 -- Several events at once (a swap of gear, a set of bindings) are one look.
 local queued = false
 local function RunQueued()
 	queued = false
+	SyncActive(true)
 	Controller.Update()
 end
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, arg1)
 	if event == "PLAYER_REGEN_DISABLED" then
 		-- The last moment bindings can change: every button back to its own job.
 		ClearOverrideBindings(owner)
@@ -1456,15 +1537,25 @@ events:SetScript("OnEvent", function(_, event)
 		ClearOverrideBindings(startOwner)
 		ClearOverrideBindings(adjustOwner)
 		held, navBound, startHeld = false, false, false
-		adjustOn, padHeld = nil, nil
+		adjustOn, padHeld, wheelOwed = nil, nil, 0
 	elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
 		if held then
 			C_Timer.After(0, CheckInFront)
 		end
-	elseif not queued and not (event == "UPDATE_BINDINGS" and binding) then
-		-- After OneCast's own handlers, and the pole's swap, have settled.
-		queued = true
-		C_Timer.After(0, RunQueued)
+	elseif event == "CVAR_UPDATE" then
+		if type(arg1) == "string" and not Secret(arg1) and arg1:lower():find("gamepad", 1, true) and not queued then
+			queued = true
+			C_Timer.After(0, RunQueued)
+		end
+	else
+		if event == "GAME_PAD_CONNECTED" or event == "GAME_PAD_DISCONNECTED" or event == "GAME_PAD_CONFIGS_CHANGED" then
+			buttonIndex = nil
+		end
+		if not queued and not (event == "UPDATE_BINDINGS" and binding) then
+			-- After OneCast's own handlers, and the pole's swap, have settled.
+			queued = true
+			C_Timer.After(0, RunQueued)
+		end
 	end
 end)
 
@@ -1478,7 +1569,9 @@ function Controller.Tick(elapsed)
 	end
 	since = 0
 	if not Controller.Native() or InCombatLockdown() then
-		Controller.UpdateLegend(nil) -- no legend outside the gamepad interface
+		if legend and legend:IsShown() then
+			Controller.UpdateLegend(nil) -- no legend outside the gamepad interface
+		end
 		if navBound then
 			UpdateContext() -- the interface was turned off with a window open: X and the triggers back
 		end
@@ -1500,34 +1593,24 @@ function Controller.Tick(elapsed)
 		Claim(owner, Controller.FishingKey(), BUTTON_NAME)
 	end
 end
-local activeLook, activeNow = 0, nil
 events:SetScript("OnUpdate", function(_, elapsed)
-	WatchTick()
+	if watchUntil then
+		WatchTick()
+	end
 	activeLook = activeLook + elapsed
-	if activeNow == nil or activeLook >= 0.5 then
+	if activeLook >= 0.5 then
 		activeLook = 0
-		local now = Controller.Active()
-		if now ~= activeNow then
-			activeNow = now
-			if not now then
-				-- Put down: legends away, and every button back to the game.
-				Controller.UpdateLegend(nil)
-				Controller.UpdateMiniLegend(nil)
-				if adjustOn and not InCombatLockdown() then
-					ClearOverrideBindings(adjustOwner) -- the D-pad back to the game
-					adjustOn, padHeld = nil, nil
-				end
-				UpdateContext() -- and X, the bumpers and the triggers
-				SetStart(false)
-				Controller.Update()
-			end
-		end
+		SyncActive()
 	end
 	if not activeNow then
 		return -- no controller: nothing to do, every frame
 	end
-	Controller.WheelTick(elapsed)
-	UpdateAdjust() -- every frame: the D-pad is ready the moment a setting is selected
+	if navBound or next(told) then
+		Controller.WheelTick(elapsed)
+	end
+	if navBound or adjustOn then
+		UpdateAdjust() -- every frame: the D-pad is ready the moment a setting is selected
+	end
 	Controller.Tick(elapsed)
 	Controller.WatchStart(elapsed)
 end)

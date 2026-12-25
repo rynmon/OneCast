@@ -367,7 +367,7 @@ end
 -- The loop and its places on the world map, while its zone is on show.
 
 local DOT, LINE = 9, 2.5 -- on screen, whatever the map's zoom
-local overlay
+local overlay, watch
 
 local function DotEnter(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -450,6 +450,9 @@ local function Placed(route, shownMap)
 end
 
 local function Draw()
+	if watch then
+		watch:SetShown(active ~= nil or preview ~= nil)
+	end
 	if not overlay then
 		return
 	end
@@ -529,22 +532,34 @@ local function MakeOverlay()
 		C_Timer.After(0, function()
 			if not WorldMapFrame:IsShown() then
 				preview = nil
+				if watch and not active then
+					watch:Hide()
+				end
 			end
 		end)
 	end)
 	-- Zoomed, resized, or the art under it changed: the dots and lines keep their size on screen and
-	-- stay on top. A frame of its own, so it also notices while the overlay is hidden.
-	local watch = CreateFrame("Frame", nil, canvas)
-	watch:SetScript("OnUpdate", function(self)
+	-- stay on top. A frame of its own, so it also notices while the overlay is hidden, but kept
+	-- hidden itself when no route is active or previewed.
+	watch = CreateFrame("Frame", nil, canvas)
+	watch:Hide()
+	local sinceLevel = 0
+	watch:SetScript("OnUpdate", function(self, elapsed)
 		if not (active or preview) then
+			self:Hide()
 			return
 		end
 		local zoom = WorldMapFrame.GetCanvasScale and WorldMapFrame:GetCanvasScale()
-		local width, level, mapID = WorldMapFrame:GetCanvas():GetWidth(), OverlayLevel(), WorldMapFrame:GetMapID()
-		if zoom ~= self.zoom or width ~= self.width or level ~= self.level or mapID ~= self.mapID
-			or (overlay:GetFrameLevel() ~= level and not InCombatLockdown()) then
-			self.zoom, self.width, self.level, self.mapID = zoom, width, level, mapID
-			Draw()
+		local width, mapID = canvas:GetWidth(), WorldMapFrame:GetMapID()
+		local changed = zoom ~= self.zoom or width ~= self.width or mapID ~= self.mapID
+		sinceLevel = sinceLevel + elapsed
+		if changed or sinceLevel >= 0.2 then
+			sinceLevel = 0
+			local level = OverlayLevel()
+			if changed or level ~= self.level or (overlay:GetFrameLevel() ~= level and not InCombatLockdown()) then
+				self.zoom, self.width, self.level, self.mapID = zoom, width, level, mapID
+				Draw()
+			end
 		end
 	end)
 end
