@@ -238,7 +238,7 @@ local OPTIONS = ns.Retranslate({
 -- l10n: keys (page and section names are keys: Hub.lua translates them as it shows them)
 local OPTION_PAGES = {
 	{ name = "Fishing",
-		{ "Casting", "castKey", "poleKey", "doubleClick", "softInteract" },
+		{ "Casting", "castKey", "castWhen:always", "castWhen:pole", "doubleClick", "softInteract", "poleKey" },
 		{ "Pole and gear", "autoEquip", "fishingOutfit", "restoreDelay", "restoreOnCombat" },
 		{ "Lures", "lureChoice", "conjuredFirst", "autoLure", "tackleBox", "lureVendorHint" },
 	},
@@ -293,6 +293,8 @@ local OPTION_PARENT = {
 	padWindow = "padFishing",
 	alertQuality = "alert",
 	skillToastStyle = "skillToast",
+	["castWhen:always"] = "castKey", -- when the key over them fishes (Hub.lua): indented, never greyed out
+	["castWhen:pole"] = "castKey",
 }
 
 local UpdateQuiet -- below: quiet other sounds while fishing
@@ -595,7 +597,7 @@ local SOUND_CVARS = {
 	Sound_SFXVolume = "1",
 }
 
-_G["BINDING_NAME_" .. BINDING_COMMAND] = L["Cast / reel (one button fishing)"]
+_G["BINDING_NAME_" .. BINDING_COMMAND] = L["Cast and reel key (all the time)"]
 _G.BINDING_NAME_ONECAST_RESTORE = L["Re-equip weapons"]
 _G.BINDING_NAME_ONECAST_DONE = L["Done fishing (weapons and gear back on)"]
 _G.BINDING_NAME_ONECAST_BOOK = L["Fishing collection"]
@@ -1169,8 +1171,7 @@ local function OpenSettings()
 		-- scrolls to it. It opens with a click on its +: opening it from here would mean writing
 		-- into the game's own settings, which is what got an action blocked on the Social page.
 		Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, "OneCast")
-		Print(string.format(L["your cast key: open OneCast (its +), then \"%s\"."],
-			_G["BINDING_NAME_" .. BINDING_COMMAND] or L["Cast / reel"]))
+		Print(L["OneCast's other keys are here, under OneCast (click its +). Your cast key is easier to set in OneCast's own options, under Fishing."])
 	elseif settingsCategory then
 		Settings.OpenToCategory(settingsCategory:GetID())
 	end
@@ -1832,7 +1833,7 @@ SlashCmdList.ONECAST = function(msg)
 			or L["new catch card test: off."])
 		return
 	elseif cmd == "keys" or cmd == "settings" then
-		OpenSettings() -- the game's options: the cast key is set there
+		OpenSettings() -- the game's options: OneCast's other keys are set there
 		return
 	elseif cmd == "beam" then
 		-- The bobber beam's own colour, from the game's colour picker.

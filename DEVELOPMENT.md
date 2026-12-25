@@ -100,7 +100,7 @@ Copy this folder to `World of Warcraft\_<forever folder>_\Interface\AddOns\OneCa
 | File | What it checks |
 |---|---|
 | `casting.lua` | The cast key, reeling, borrowed keys and settings, combat, the pole and your weapons |
-| `keys.lua` | Choosing and clearing the cast key and the one for your pole, and other keys getting their jobs back |
+| `keys.lua` | Choosing and clearing the cast key, when it fishes and the extra key, in Options and the setup, and keys getting their jobs back |
 | `lures.lua` | Lures from the cast key, the tackle box and its key, and the Fishing bonus |
 | `stats.lua` | Each catch counted once everywhere it's kept, and still there after a logout |
 | `upgrades.lua` | Saves written by older versions, opened by this one |

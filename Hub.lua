@@ -1337,6 +1337,7 @@ local function CreateOptions()
 		button:HookScript("OnEnter", Enter)
 		button:HookScript("OnLeave", function() Unhover(line) end)
 		button:HookScript("OnClick", Enter)
+		line.button, line.text = button, text
 		if ns.Controller then
 			ns.Controller.NoStop(line) -- the button's the stop
 		end
@@ -1346,15 +1347,77 @@ local function CreateOptions()
 		line.SetActive = function() end
 		return line
 	end
+	local keyButton
 	local function KeyRow()
-		return CaptureRow("castKey", L["Cast and reel key"], KEY_TIP, ns.Onboarding.KeyText, L["not bound"], "key")
+		local line = CaptureRow("castKey", L["Cast and reel key"], KEY_TIP, ns.Onboarding.MainKeyNote, L["not bound"], "key")
+		keyButton = line.button
+		return line
 	end
 
-	-- A second key of your own that fishes only while the pole is on, and is itself otherwise.
-	local POLE_KEY_TIP = ns.Onboarding.PoleKeyTip()
-	local function PoleKeyRow()
-		return CaptureRow("poleKey", L["Key while your pole is on"], POLE_KEY_TIP, ns.Onboarding.PoleKeyText, L["none"], nil,
-			{ pole = true, unbound = "|cff9d9d9d" .. L["Not bound|r"] })
+	-- When that key fishes, under it: one choice or the other, as in the setup.
+	local function WhenRow(which)
+		local when, label, tip = unpack(ns.Onboarding.Whens()[which])
+		local line = Line("castWhen:" .. when)
+		line:EnableMouse(true)
+		local stop = CreateFrame("Button", nil, line)
+		stop:SetSize(ROW, ROW)
+		stop:SetPoint("LEFT", 2, 0)
+		local ring, dot = ns.Onboarding.Radio(stop, 16)
+		ring:SetPoint("CENTER")
+		local text = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		text:SetPoint("LEFT", LABEL_LEFT, 0)
+		text:SetPoint("RIGHT", -6, 0)
+		text:SetJustifyH("LEFT")
+		text:SetWordWrap(false)
+		text:SetText(label)
+		line.words = label .. " " .. tip
+		local function Enter()
+			Hover(line, label, tip, ns.Onboarding.MainKeyNote() or L["not bound"])
+		end
+		local function Pick()
+			if ns.Onboarding.When(keyButton) ~= when then
+				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+				ns.Onboarding.SetWhen(keyButton, when)
+				f:Refresh()
+				Enter()
+			end
+		end
+		stop:SetScript("OnClick", Pick)
+		stop:SetScript("OnEnter", Enter)
+		stop:SetScript("OnLeave", function() Unhover(line) end)
+		line:SetScript("OnEnter", Enter)
+		line:SetScript("OnLeave", Unhover)
+		line:SetScript("OnMouseUp", function(_, button)
+			if button == "LeftButton" then
+				Pick()
+			end
+		end)
+		if ns.Controller then
+			ns.Controller.NoStop(line) -- the round button's the stop
+		end
+		line.Update = function()
+			dot:SetShown(ns.Onboarding.When(keyButton) == when)
+		end
+		line.SetActive = function() end
+		return line
+	end
+
+	-- For the few who want two: another key, beside a cast key that fishes all the time.
+	local function ExtraKeyRow()
+		local function Now()
+			return ns.Onboarding.KeyText() and ns.Onboarding.PoleKeyText()
+		end
+		local line = CaptureRow("poleKey", L["Extra key while my pole is on"], ns.Onboarding.ExtraKeyTip(), Now, L["none"], nil,
+			{ extra = true, unbound = "|cff9d9d9d" .. L["Optional|r"] })
+		local Update = line.Update
+		line.Update = function()
+			Update()
+			local on = ns.Onboarding.KeyText() ~= nil
+			line.button:SetEnabled(on)
+			line.button:SetAlpha(on and 1 or 0.45)
+			line.text:SetAlpha(on and 1 or 0.45)
+		end
+		return line
 	end
 
 	-- A row that's a button: its name on the left, the button on the right.
@@ -1758,7 +1821,8 @@ local function CreateOptions()
 	end
 
 	-- The rows that aren't a setting of OneCast's: keys and buttons.
-	local ownRows = { castKey = KeyRow, poleKey = PoleKeyRow, setup = SetupRow, newCatchCardMove = CardPlaceRow,
+	local ownRows = { castKey = KeyRow, ["castWhen:always"] = function() WhenRow(1) end,
+		["castWhen:pole"] = function() WhenRow(2) end, poleKey = ExtraKeyRow, setup = SetupRow, newCatchCardMove = CardPlaceRow,
 		alertPreview = PreviewRow }
 
 	local function Section(section)
@@ -2058,8 +2122,8 @@ local function CreateOptions()
 	keys:SetScript("OnLeave", GameTooltip_Hide)
 	f.all = keys
 
-	-- Every setting on the page on show back to its default, after asking. Not your cast key
-	-- or the key while your pole is on: they're keys you chose, not settings.
+	-- Every setting on the page on show back to its default, after asking. Not your
+	-- cast key, when it fishes or the extra key: they're keys you chose, not settings.
 	function f.ResetPage(name)
 		local count = 0
 		for _, cat in ipairs(categories) do
@@ -2091,7 +2155,7 @@ local function CreateOptions()
 	reset:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_TOP")
 		GameTooltip:SetText(L["Reset page"])
-		GameTooltip:AddLine(L["Puts every setting on this page back to its default, after asking. Your cast key and the key while your pole is on stay as they are."], 1, 1, 1, true)
+		GameTooltip:AddLine(L["Puts every setting on this page back to its default, after asking. The keys you chose stay as they are."], 1, 1, 1, true)
 		GameTooltip:Show()
 	end)
 	reset:SetScript("OnLeave", GameTooltip_Hide)

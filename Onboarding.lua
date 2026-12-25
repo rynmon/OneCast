@@ -120,7 +120,7 @@ function Onboarding.UsedFor(key)
 	end
 end
 
--- The setup shows one key, and when it fishes: the cast key ("always"), or with none, the key while
+-- Options and the setup show one key, and when it fishes: the cast key ("always"), or with none, the key while
 -- your pole is on ("pole"). Nil with neither.
 function Onboarding.MainKey()
 	local key = GetBindingKey(Command())
@@ -133,7 +133,7 @@ function Onboarding.MainKey()
 	end
 end
 
--- What the setup's key does as it's set now, in a line or two; nil with no key.
+-- What that key does as it's set now, in a line or two; nil with no key.
 function Onboarding.MainKeyNote()
 	local key, when = Onboarding.MainKey()
 	if not key then
@@ -154,7 +154,7 @@ function Onboarding.MainKeyNote()
 	end
 	local pole = Onboarding.PoleKeyText()
 	if pole then
-		note = note .. " " .. string.format(L["%s fishes too while your pole is on (see Options > Fishing)."], WHITE .. pole .. "|r")
+		note = note .. " " .. string.format(L["%s fishes too while your pole is on (the extra key in Options > Fishing)."], WHITE .. pole .. "|r")
 	end
 	return note
 end
@@ -200,21 +200,39 @@ function Onboarding.Unbind(key)
 	return true, table.concat(said, " ")
 end
 
--- What the two keys are for, on Options > Fishing and in the setup.
+-- The words for all of it, the same on Options > Fishing and in the setup.
 function Onboarding.KeyTip()
 	return L["The key that does all of OneCast's fishing: press it to cast, and again when "]
 		.. L["the bobber splashes to reel in.\n\nClick the button, then press the key you want. "]
 		.. L["Shift, Ctrl and Alt combinations and side mouse buttons work too; Escape cancels. "]
 		.. L["Right-click clears it, and the key does what it did before. "]
-		.. L["It's the same key as Key Bindings > OneCast > Cast / reel."]
 end
 
-function Onboarding.PoleKeyTip()
-	return L["A key that casts and reels only while your fishing pole is on. The rest of the time "]
-		.. L["it does what it always does: choose Space, and Space jumps again once your weapons are back on. "]
-		.. L["In a fight it's always back to normal. As it's only OneCast's with the pole on, it can't put your pole on: "]
-		.. L["the cast and reel key does that, and can be another key or left unbound."]
+-- When the key fishes: { choice, name, what it means } each.
+function Onboarding.Whens()
+	return {
+		{ "always", L["All the time"], L["Puts your pole on for you, then casts. Best for a key you don't use for anything else."] },
+		{ "pole", L["Only while my pole is on"], L["With your pole off, the key does its normal job. Best for a key you already use, like Space."] },
+	}
+end
+
+function Onboarding.ExtraKeyTip()
+	return L["Most people don't need this. If your cast key fishes all the time, you can add another that fishes only while your pole is on, and does its normal job the rest of the time. "]
+		.. L["For example, F puts your pole on, then Space casts and reels."]
 		.. L["\n\nClick the button, then press the key. Right-click clears it."]
+end
+
+-- A round button's art, for one choice of a few: the game's ring, and `SetPicked(on)` for the dot in it.
+function Onboarding.Radio(parent, size)
+	local ring = parent:CreateTexture(nil, "ARTWORK")
+	ring:SetSize(size, size)
+	ring:SetTexture("Interface\\Buttons\\UI-RadioButton")
+	ring:SetTexCoord(0, 0.25, 0, 1)
+	local dot = parent:CreateTexture(nil, "OVERLAY")
+	dot:SetAllPoints(ring)
+	dot:SetTexture("Interface\\Buttons\\UI-RadioButton")
+	dot:SetTexCoord(0.25, 0.5, 0, 1)
+	return ring, dot
 end
 
 -- The capture button --------------------------------------------------------------------------
@@ -248,11 +266,11 @@ local function Say(text, more)
 	ns.Print(more and more ~= "" and text .. " " .. more or text)
 end
 
--- `key` fishes only while the pole is on. If it was the cast key, it isn't any more; from the setup's
--- one key (`button.main`), no other key casts all the time either.
+-- `key` fishes only while the pole is on. If it was the cast key, it isn't any more; and unless it's the
+-- extra key (`button.extra`), no other key casts all the time either.
 local function TakePoleKey(button, key)
 	local ok, detail = true, nil
-	if button.main then
+	if not button.extra then
 		ok, detail = Onboarding.Unbind()
 	elseif tContains({ GetBindingKey(Command()) }, key) then
 		ok, detail = Onboarding.Unbind(key)
@@ -286,8 +304,8 @@ local function TakeCastKey(button, key)
 	else
 		Say(string.format(L["your cast key is %s now."], text), more)
 	end
-	if button.main and when == "pole" then
-		Onboarding.BindPole(nil) -- the setup's one key was that one: this takes its place
+	if when == "pole" then
+		Onboarding.BindPole(nil) -- the one key was that one: this takes its place
 	end
 	-- It was the key while your pole is on as well: that's the cast key's job now.
 	if ns.db and ns.db.poleKey == key and Onboarding.BindPole(nil) then
@@ -296,24 +314,7 @@ local function TakeCastKey(button, key)
 	Changed(button)
 end
 
--- A key that already does something in the game: asked first, as fishing all the time takes that away.
-StaticPopupDialogs["ONECAST_KEY_IN_USE"] = ns.Retranslate({
-	text = "%s", -- made in Finish
-	button1 = L["Only with my pole on"],
-	button2 = CANCEL or "Cancel",
-	button3 = L["All the time"],
-	OnAccept = function(_, data)
-		TakePoleKey(data.button, data.key)
-	end,
-	OnAlt = function(_, data)
-		TakeCastKey(data.button, data.key)
-	end,
-	timeout = 0,
-	whileDead = true,
-	hideOnEscape = true,
-})
-
--- The setup's choice of when its key fishes. With no key yet, the one chosen next starts with it.
+-- The choice of when the key fishes. With no key yet, the one chosen next starts with it.
 function Onboarding.SetWhen(button, when)
 	local key, now = Onboarding.MainKey()
 	button.when = when
@@ -326,7 +327,7 @@ function Onboarding.SetWhen(button, when)
 	end
 end
 
--- When the setup's key fishes, or would.
+-- When the key fishes, or would.
 function Onboarding.When(button)
 	local _, now = Onboarding.MainKey()
 	return now or button.when or "always"
@@ -334,25 +335,16 @@ end
 
 local function Finish(button, key)
 	StopCapture(button)
-	if button.main then
-		-- No question: a key the game uses starts out keeping its job, and the choice under it shows so.
-		if Onboarding.UsedFor(key) or Onboarding.When(button) == "pole" then
-			TakePoleKey(button, key)
-		else
-			TakeCastKey(button, key)
-		end
-		return
-	end
-	if button.pole then
+	if button.extra then
 		TakePoleKey(button, key)
 		return
 	end
-	local used = Onboarding.UsedFor(key)
-	if used then
-		StaticPopup_Show("ONECAST_KEY_IN_USE", string.format(L["%s is your key for %s."], WHITE .. KeyName(key) .. "|r", WHITE .. used .. "|r")
-			.. "\n\n" .. L["Only with your pole on: with the pole off, the key does its normal job."]
-			.. "\n\n" .. L["All the time: it puts your pole on and casts, but no longer does its normal job."],
-			nil, { button = button, key = key })
+	-- A key the game uses starts out keeping its job, and the choice under it shows so. Not with an extra
+	-- key set, which that would take the place of: the choice stays as it is.
+	local pole = ns.db and ns.db.poleKey
+	local extra = GetBindingKey(Command()) and pole and pole ~= key
+	if Onboarding.When(button) == "pole" or Onboarding.UsedFor(key) and not extra then
+		TakePoleKey(button, key)
 	else
 		TakeCastKey(button, key)
 	end
@@ -361,7 +353,7 @@ end
 -- Right-click: no key, and what it was gets its job back.
 local function Clear(button)
 	local _, when = Onboarding.MainKey()
-	if button.pole or button.main and when == "pole" then
+	if button.extra or when == "pole" then
 		if not Onboarding.PoleKeyText() then
 			return
 		end
@@ -417,14 +409,14 @@ local function StartCapture(button)
 	end)
 end
 
--- `labels.pole`: the button sets the key while your pole is on instead. `labels.main`: it's the setup's
--- one key, whichever of the two that is (Onboarding.SetWhen).
+-- It sets the one key, which fishes all the time or only while the pole is on (Onboarding.SetWhen).
+-- `labels.extra`: it's for another, only while the pole is on, beside one that fishes all the time.
 function Onboarding.CaptureButton(parent, width, height, onChange, labels)
 	labels = labels or {}
 	-- `labels.gold`: bronze, as Options' other controls are.
 	local b = labels.gold and ns.UI.GoldButton(parent, width, height) or CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	b:SetSize(width, height)
-	b.pole, b.main = labels.pole, labels.main
+	b.extra = labels.extra
 	-- Not "AnyUp": a side or middle mouse button chosen as the key would end the capture on its
 	-- press, then start another on its release.
 	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -435,18 +427,15 @@ function Onboarding.CaptureButton(parent, width, height, onChange, labels)
 			return
 		end
 		local text
-		if self.pole then
-			text = Onboarding.PoleKeyText()
-		elseif self.main then
-			text = Onboarding.KeyText() or Onboarding.PoleKeyText()
+		if self.extra then
+			text = Onboarding.KeyText() and Onboarding.PoleKeyText()
 		else
-			text = Onboarding.KeyText()
+			text = Onboarding.KeyText() or Onboarding.PoleKeyText()
 		end
 		if text then
 			self:SetText(labels.bound and labels.bound(text) or text)
 		else
-			-- Red only while there's no key to fish with at all.
-			self:SetText(labels.unbound or ((Onboarding.Bound() and GREY or RED) .. L["Not bound|r"]))
+			self:SetText(labels.unbound or (RED .. L["Not bound|r"]))
 		end
 	end
 	b:SetScript("OnClick", function(self, mouse)

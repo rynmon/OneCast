@@ -16,9 +16,8 @@ ns.CHANGELOG = {
 		title = "Better cast key setup",
 		sections = {
 			{ "Improved", {
-				{ "Space without losing your jump.", "Choose a key you already use, like Space, and the setup has it fish only while your pole is on. With the pole off, it does its normal job." },
-				{ "Clearer key setup.", "The setup now asks for one key, then when it should fish: all the time, or only while your pole is on. A line under it says what that key will do." },
-				{ "Asked first in Options.", "Choose a cast key there that the game already uses, and OneCast asks before taking it.", open = "options:Fishing" },
+				{ "Space without losing your jump.", "Choose a key you already use, like Space, and it fishes only while your pole is on. With the pole off, it does its normal job.", open = "options:Fishing" },
+				{ "Clearer key setup.", "The setup and Options now ask for one key, then when it should fish: all the time, or only while your pole is on." },
 			} },
 			{ "Fixed", {
 				{ "Clearing the cast key.", "Right-click it, in the setup or in Options, and it's cleared.", open = "options:Fishing" },

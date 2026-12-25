@@ -171,7 +171,7 @@ function Search.Find(query)
 		end
 	end
 	-- The cast key: a setting of the game's, chosen in OneCast's own window.
-	for _, name in ipairs({ L["Cast and reel key"], L["Key binding"] }) do
+	for _, name in ipairs({ L["Cast and reel key"], L["Key binding"], L["Only while my pole is on"] }) do
 		if Has(name, query) and ns.Onboarding then
 			Add("setting", "castKey", name, name .. GREY .. L[" (setting, Fishing)|r"], ns.Onboarding.Show)
 		end
@@ -181,8 +181,8 @@ function Search.Find(query)
 	if (Has(setup, query) or Has(L["OneCast setup"], query)) and ns.Setup then
 		Add("setting", "setup", setup, setup .. GREY .. string.format(L[" (setting, %s)|r"], L["General"]), function() ns.Setup.Show(1) end)
 	end
-	-- The key while your pole is on: OneCast's own, on the Fishing page under the cast key.
-	local poleKey = L["Key while your pole is on"]
+	-- The extra key while your pole is on: OneCast's own, on the Fishing page.
+	local poleKey = L["Extra key while my pole is on"]
 	if Has(poleKey, query) then
 		Add("setting", "poleKey", poleKey, poleKey .. GREY .. L[" (setting, Fishing)|r"], OpenSetting("Fishing"))
 	end

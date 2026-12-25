@@ -381,16 +381,8 @@ local function RadioRow(page, y, title, text, picked, onClick)
 	line.bg = line:CreateTexture(nil, "BACKGROUND")
 	line.bg:SetAllPoints()
 	line:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-	-- The game's art: the ring, and the dot that goes in it.
-	local ring = line:CreateTexture(nil, "ARTWORK")
-	ring:SetSize(18, 18)
+	local ring, dot = ns.Onboarding.Radio(line, 18)
 	ring:SetPoint("LEFT", 12, 0)
-	ring:SetTexture("Interface\\Buttons\\UI-RadioButton")
-	ring:SetTexCoord(0, 0.25, 0, 1)
-	local dot = line:CreateTexture(nil, "OVERLAY")
-	dot:SetAllPoints(ring)
-	dot:SetTexture("Interface\\Buttons\\UI-RadioButton")
-	dot:SetTexCoord(0.25, 0.5, 0, 1)
 	local name = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	name:SetWidth(INNER - 42 - 12)
 	name:SetJustifyH("LEFT")
@@ -527,14 +519,16 @@ end
 -- What's set, for the last step: { icon, name, value, step it's set on } a line, and whether there's a way to cast.
 local function Summary()
 	local lines = {}
-	local key = ns.Onboarding.KeyText()
-	local pole = ns.Onboarding.PoleKeyText()
-	if key or not pole then
-		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Key_03", L["Cast and reel key"],
-			key and (WHITE .. key .. "|r") or (GREY .. L["not bound"] .. "|r"), 2 }
+	local key, pole = ns.Onboarding.KeyText(), ns.Onboarding.PoleKeyText()
+	local text = GREY .. L["not bound"] .. "|r"
+	if key then
+		text = WHITE .. key .. "|r"
+	elseif pole then
+		text = string.format(L["%s with your pole on"], WHITE .. pole .. "|r")
 	end
-	if pole then
-		lines[#lines + 1] = { "Interface\\Icons\\INV_Fishingpole_02", L["Key while your pole is on"], WHITE .. pole .. "|r", 2 }
+	lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Key_03", L["Cast and reel key"], text, 2 }
+	if key and pole then
+		lines[#lines + 1] = { "Interface\\Icons\\INV_Fishingpole_02", L["Extra key while my pole is on"], WHITE .. pole .. "|r", 2 }
 	end
 	if Value("doubleClick") then
 		lines[#lines + 1] = { "Interface\\Icons\\INV_Misc_Gear_01", L["Mouse"], L["Double right-click to cast"], 2 }
@@ -608,7 +602,7 @@ local STEPS = {
 			holder:SetPoint("TOPLEFT", 0, y)
 			holder:SetSize(INNER, 92)
 			local big = Key.CaptureButton(holder, 340, 44, RefreshAll, {
-				main = true, gold = true,
+				gold = true,
 				unbound = L["Click, then press a key"],
 			})
 			big:SetPoint("TOP", 0, -14)
@@ -621,10 +615,7 @@ local STEPS = {
 			page.capture = big
 			y = Section(page, y - 92 - 14, "When should this key fish?")
 			page.when = {}
-			for i, choice in ipairs({
-				{ "always", L["All the time"], L["Puts your pole on for you, then casts. Best for a key you don't use for anything else."] },
-				{ "pole", L["Only while my pole is on"], L["With your pole off, the key does its normal job. Best for a key you already use, like Space."] },
-			}) do
+			for i, choice in ipairs(Key.Whens()) do
 				page.when[i] = RadioRow(page, y, choice[2], choice[3], function()
 					return Key.When(big) == choice[1]
 				end, function()

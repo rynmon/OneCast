@@ -18,8 +18,11 @@ Every cast, reel and lure is still your own press. OneCast never fishes for you.
 ### 🎣 One-button fishing
 - One key casts, then the same key reels in your bobber using the game's soft-interact.
 - With no pole on, the key equips the best one in your bags.
-- **Key while your pole is on:** a key, such as Space, that casts and reels only while your pole is on and does its usual job (jumping) the rest of the time and in a fight. The game's own key bindings aren't changed. In the setup, pick **Only while my pole is on** under your key. To have one of each, use **Options → Fishing**.
-- **Your keys stay yours:** a key the game already uses is never taken without you knowing: the setup keeps its normal job, and Options asks first. Right-click a key to clear it, and it does what it did before.
+- **You choose when the key fishes**, in the setup or in **Options → Fishing**:
+  - **All the time:** it puts your pole on for you, then casts. Best for a key you don't use for anything else.
+  - **Only while my pole is on:** with your pole off, or in a fight, the key does its normal job. Best for a key you already use, like Space, which still jumps.
+- **Your keys stay yours:** a key you already use starts out keeping its normal job. Clear or change your cast key (right-click clears it), and the old one does what it did before.
+- **Extra key (optional):** with a cast key that fishes all the time, you can add another that fishes only while your pole is on.
 - Your weapons are remembered and put back after a break (you choose how long), when combat starts, or with **Done fishing**.
 - Your keys go straight back to normal when the line comes in or combat starts.
 - **Auto loot while fishing:** auto loot comes on with your pole and goes back to how you had it after.
