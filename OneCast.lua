@@ -597,14 +597,15 @@ local SOUND_CVARS = {
 	Sound_SFXVolume = "1",
 }
 
-_G["BINDING_NAME_" .. BINDING_COMMAND] = L["Cast and reel key (all the time)"]
+-- Short: the game's Key Bindings list cuts a name off after about 28 letters.
+_G["BINDING_NAME_" .. BINDING_COMMAND] = L["Cast and reel key"]
 _G.BINDING_NAME_ONECAST_RESTORE = L["Re-equip weapons"]
-_G.BINDING_NAME_ONECAST_DONE = L["Done fishing (weapons and gear back on)"]
+_G.BINDING_NAME_ONECAST_DONE = L["Done fishing"]
 _G.BINDING_NAME_ONECAST_BOOK = L["Fishing collection"]
 _G.BINDING_NAME_ONECAST_WARDROBE = L["Fishing wardrobe"]
 _G.BINDING_NAME_ONECAST_JOURNEY = L["Fisherman's journey"]
-_G.BINDING_NAME_ONECAST_WINDOW = L["OneCast window (the page you last used)"]
-_G.BINDING_NAME_ONECAST_COOK = L["Cook next (with your Cooking window open)"]
+_G.BINDING_NAME_ONECAST_WINDOW = L["OneCast window"]
+_G.BINDING_NAME_ONECAST_COOK = L["Cook next"]
 
 local db
 local fishingName
@@ -1171,7 +1172,7 @@ local function OpenSettings()
 		-- scrolls to it. It opens with a click on its +: opening it from here would mean writing
 		-- into the game's own settings, which is what got an action blocked on the Social page.
 		Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID, "OneCast")
-		Print(L["OneCast's other keys are here, under OneCast (click its +). Your cast key is easier to set in OneCast's own options, under Fishing."])
+		Print(L["OneCast's other keys are here, under OneCast (click its +). A cast key set here fishes all the time: to have it fish only while your pole is on, set it in OneCast's own options, under Fishing."])
 	elseif settingsCategory then
 		Settings.OpenToCategory(settingsCategory:GetID())
 	end
