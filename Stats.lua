@@ -5598,9 +5598,10 @@ events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 events:RegisterEvent("ZONE_CHANGED") -- a new sub-zone: a lake can have its own level
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("PLAYER_ENTERING_WORLD") -- what's equipped, for "Open stats when your pole goes on"
-events:SetScript("OnEvent", function(_, event, ...)
+events:SetScript("OnEvent", function(self, event, ...)
 	if event == "ADDON_LOADED" then
 		if ... == ADDON then
+			self:UnregisterEvent("ADDON_LOADED")
 			OneCastCharDB = OneCastCharDB or {}
 			charDB = OneCastCharDB
 			ns.Collection.FinishStartOver() -- before its tables are made and kept here

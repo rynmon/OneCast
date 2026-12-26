@@ -336,27 +336,50 @@ local function Init()
 	WorldMapFrame:HookScript("OnShow", Update)
 	-- On a continent, the zone under the mouse: the map's own area label says which.
 	local areaName = MAP_AREA_LABEL_TYPE and MAP_AREA_LABEL_TYPE.AREA_NAME
+	local watch, lastRawLabel, lastParsedZone
+	local function EnsureWatch()
+		if not watch then
+			-- Runs for a single frame only when the hovered zone actually changes, coalescing
+			-- the map's per-frame ClearLabel + SetLabel pair without idling every frame.
+			watch = CreateFrame("Frame", nil, parent)
+			watch:Hide()
+			watch:SetScript("OnUpdate", function(self)
+				self:Hide()
+				if seen ~= hovered then
+					hovered = seen
+					Update()
+				end
+			end)
+			WorldMapFrame:HookScript("OnHide", function()
+				watch:Hide()
+			end)
+		end
+		return watch
+	end
 	for provider in pairs(WorldMapFrame.dataProviders or {}) do
 		local label = type(provider) == "table" and provider.Label
 		if label and label.SetLabel and label.ClearLabel then
+			local w = EnsureWatch()
 			-- The label clears and sets its area name every frame: note what it says, and redraw
 			-- only when that changes (checked once a frame, after the label's own update).
 			hooksecurefunc(label, "SetLabel", function(_, labelType, name)
 				if labelType == areaName then
-					seen = ZoneOf(name)
+					if type(name) ~= "string" or ns.Secret(name) then
+						seen = nil
+					else
+						if name ~= lastRawLabel then
+							lastRawLabel = name
+							lastParsedZone = ZoneOf(name)
+						end
+						seen = lastParsedZone
+					end
+					w:SetShown(seen ~= hovered)
 				end
 			end)
 			hooksecurefunc(label, "ClearLabel", function(_, labelType)
 				if labelType == areaName then
 					seen = nil
-				end
-			end)
-			-- A watcher of our own on the map: it runs only while the map is open.
-			local watch = CreateFrame("Frame", nil, parent)
-			watch:SetScript("OnUpdate", function()
-				if seen ~= hovered then
-					hovered = seen
-					Update()
+					w:SetShown(seen ~= hovered)
 				end
 			end)
 		end
@@ -368,8 +391,11 @@ WorldMap.Init = Init -- for the tests
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", function(_, event, name)
+events:SetScript("OnEvent", function(self, event, name)
 	if event == "PLAYER_LOGIN" or name == "Blizzard_WorldMap" then
 		Init()
+		if card then
+			self:UnregisterAllEvents()
+		end
 	end
 end)

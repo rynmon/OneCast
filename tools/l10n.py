@@ -218,11 +218,12 @@ def read_locale(lang):
 def write_locale(lang, table):
     clients = LANGS[lang]
     order = all_phrases()
-    # Every language loads (Locale.lua picks the one in use, from the Language setting), so no
-    # GetLocale() guard here.
+    # Only the language this session uses populates ns.LOCALES (LoadSavedVariablesFirst in the TOC).
     lines = [f"-- OneCast in {lang}{' (and ' + ', '.join(clients[1:]) + ')' if len(clients) > 1 else ''}. Written with tools/l10n.py",
              "-- (apply); a phrase not here stays English. Corrections welcome.",
-             "local _, ns = ...", "local L = {}", f'ns.LOCALES["{lang}"] = L', ""]
+             "local _, ns = ...",
+             f'if not ns.WantLocale("{lang}") then return end',
+             "local L = {}", f'ns.LOCALES["{lang}"] = L', ""]
     for literal in order:
         if literal in table:
             lines.append(f"L[{literal}] = {table[literal]}")

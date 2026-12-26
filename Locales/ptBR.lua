@@ -1,6 +1,7 @@
 -- OneCast in ptBR. Written with tools/l10n.py
 -- (apply); a phrase not here stays English. Corrections welcome.
 local _, ns = ...
+if not ns.WantLocale("ptBR") then return end
 local L = {}
 ns.LOCALES["ptBR"] = L
 

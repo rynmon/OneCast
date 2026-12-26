@@ -1,6 +1,7 @@
 -- OneCast in koKR. Written with tools/l10n.py
 -- (apply); a phrase not here stays English. Corrections welcome.
 local _, ns = ...
+if not ns.WantLocale("koKR") then return end
 local L = {}
 ns.LOCALES["koKR"] = L
 

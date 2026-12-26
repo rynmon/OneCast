@@ -1,6 +1,7 @@
 -- OneCast in deDE. Written with tools/l10n.py
 -- (apply); a phrase not here stays English. Corrections welcome.
 local _, ns = ...
+if not ns.WantLocale("deDE") then return end
 local L = {}
 ns.LOCALES["deDE"] = L
 

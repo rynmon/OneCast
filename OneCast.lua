@@ -1700,9 +1700,10 @@ events:RegisterEvent("SPELLS_CHANGED")
 events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_START", "player")
 events:RegisterUnitEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player")
 
-events:SetScript("OnEvent", function(_, event, ...)
+events:SetScript("OnEvent", function(self, event, ...)
 	if event == "ADDON_LOADED" then
 		if ... == ADDON then
+			self:UnregisterEvent("ADDON_LOADED")
 			ns.newInstall = OneCastDB == nil -- the first time OneCast runs: the setup comes up
 			OneCastDB = OneCastDB or {}
 			for k, v in pairs(defaults) do
